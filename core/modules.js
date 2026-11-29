@@ -13,6 +13,10 @@
 //   overview()                Beitrag zu /api/admin/overview, unter dem Namen des Moduls
 //   on: { '<ereignis>': fn }  Reaktion auf interne Ereignisse (core/events.js), z. B. 'stream.new', 'module.switched';
 //                             beim Anmelden in den Ereignisbus eingetragen, Katalog in docs/ARCHITEKTUR.md
+//   chatCommands: [{ name: '!befehl', modOnly, cooldownMs, handle(evt, args) }]   (seit 3d)
+//                             Chat-Befehle: erstes Wort der Nachricht, ohne Groß-/Kleinschreibung, nur aus dem eigenen Kanal.
+//                             modOnly: nur Mods und Broadcaster; cooldownMs: Abstand je Befehl für alle Zuschauer zusammen.
+//                             Die Chat-Brücke leitet diese Befehle nicht an Verbraucher weiter (chatCommandNames).
 //   eventsub: { afterWelcome: [fn(sessionId)], on: { '<typ>': fn(event, msg) } }   (seit 3d)
 //                             Schritte nach jedem frischen EventSub-Welcome (eigene Abos, Ausgangsstand) und Empfänger
 //                             je Ereignistyp; eingehängt in core/eventsub.js über mountEventSub.
@@ -25,9 +29,13 @@ const { createEvents } = require('./events');
 
 // options.events: gemeinsamer Ereignisbus aus core/events.js (server.js gibt ihn mit); ohne: ein eigener
 // options.builtInCommands: Konsolenbefehle, die server.js selbst behandelt; ein Modul darf sie nicht noch einmal anmelden
+// options.builtInChatCommands: ebenso für Chat-Befehle (z. B. !bdu, !raidstats)
 function createModuleHost(options = {}) {
   const modules = [];
   const builtIn = new Set(options.builtInCommands || []);
+  const builtInChat = new Set((options.builtInChatCommands || []).map(c => String(c).toLowerCase()));
+  const lastChatUse = new Map();   // '<modul>:<befehl>' -> Zeitpunkt der letzten Ausführung (cooldownMs)
+  const chatCommandsOf = m => m.chatCommands || [];
   const events = options.events || createEvents();
   const placed = new Set();   // '<teil>:<modul>' schon an eigener Stelle eingehängt
 
@@ -53,6 +61,13 @@ function createModuleHost(options = {}) {
         if (builtIn.has(c.name)) throw new Error(`Modul ${mod.name}: Konsolenbefehl ${c.name} behandelt server.js schon selbst`);
         const other = modules.find(m => (m.consoleCommands || []).some(x => x.name === c.name));
         if (other) throw new Error(`Modul ${mod.name}: Konsolenbefehl ${c.name} hat schon Modul ${other.name} angemeldet`);
+      }
+      for (const c of chatCommandsOf(mod)) {
+        if (typeof c.name !== 'string' || !/^\S+$/.test(c.name) || c.name !== c.name.toLowerCase()) throw new Error(`Modul ${mod.name}: Chat-Befehl ${c.name} muss ein Wort in Kleinbuchstaben sein`);
+        if (typeof c.handle !== 'function') throw new Error(`Modul ${mod.name}: Chat-Befehl ${c.name} hat keine Funktion handle`);
+        if (builtInChat.has(c.name)) throw new Error(`Modul ${mod.name}: Chat-Befehl ${c.name} behandelt server.js schon selbst`);
+        const other = modules.find(m => chatCommandsOf(m).some(x => x.name === c.name));
+        if (other) throw new Error(`Modul ${mod.name}: Chat-Befehl ${c.name} hat schon Modul ${other.name} angemeldet`);
       }
       for (const [event, fn] of Object.entries(mod.on || {})) {
         if (typeof fn !== 'function') throw new Error(`Modul ${mod.name}: Empfänger für Ereignis ${event} ist keine Funktion`);
@@ -85,6 +100,40 @@ function createModuleHost(options = {}) {
         }
       }
       return false;
+    },
+    // Chat-Nachricht an den passenden Befehl eines Moduls; true, wenn ein Modul den Befehl kennt.
+    // opts.isMod(evt): Mod oder Broadcaster (für modOnly). Fehler im Befehl: Logzeile mit Modulname, die Kette läuft weiter.
+    async handleChat(evt, opts = {}) {
+      if (!evt || !evt.message || typeof evt.message.text !== 'string') return false;
+      if (evt.source_broadcaster_user_id && evt.source_broadcaster_user_id !== evt.broadcaster_user_id) return false;   // Shared Chat
+      const words = evt.message.text.trim().split(/\s+/);
+      const word = words[0].toLowerCase();
+      for (const m of modules) {
+        const c = chatCommandsOf(m).find(x => x.name === word);
+        if (!c) continue;
+        const login = evt.chatter_user_login;
+        if (c.modOnly && !(opts.isMod && opts.isMod(evt))) {
+          console.log(`[${m.name}] ${word} von @${login} ignoriert – nur für Mods und den Broadcaster`);
+          return true;
+        }
+        const key = `${m.name}:${c.name}`;
+        const now = Date.now();
+        if (c.cooldownMs && now - (lastChatUse.get(key) || 0) < c.cooldownMs) {
+          console.log(`[${m.name}] ${word} von @${login} ignoriert – Abklingzeit, noch ${Math.ceil((c.cooldownMs - (now - lastChatUse.get(key))) / 1000)} s`);
+          return true;
+        }
+        lastChatUse.set(key, now);
+        try {
+          await c.handle(evt, words.slice(1));
+        } catch (err) {
+          console.error(`[Module] ${m.name}: Fehler bei Chat-Befehl ${word}: ${err && err.message !== undefined ? err.message : String(err)}`);
+        }
+        return true;
+      }
+      return false;
+    },
+    chatCommandNames() {
+      return modules.flatMap(m => chatCommandsOf(m).map(c => c.name));
     },
     helpLines(name) {
       return pick('help', name).flatMap(m => (m.consoleCommands || []).flatMap(c => c.help || []));

@@ -57,7 +57,7 @@ Von Claude festgelegt, nicht einzeln zur Wahl gestellt:
 - Nur Nachrichten aus dem eigenen Kanal. Nachrichten aus einem fremden Kanal im geteilten Chat gehen nicht weiter.
 - Nachrichten des Broadcasters gehen weiter, zum Beispiel für Admin-Befehle im Spiel.
 - Nachrichten des Bot-Kontos und der Bots aus `STATS_EXCLUDED_CHATTERS` gehen **nicht** weiter. Sonst antwortet sich ein Spiel selbst.
-- Die eigenen Befehle des Servers gehen nicht weiter: erstes Wort `!bdu`, `!soldbuch`, `!privat` oder `!raidstats`.
+- Die eigenen Befehle des Servers gehen nicht weiter: erstes Wort `!bdu`, `!soldbuch`, `!privat` oder `!raidstats`, dazu die Chat-Befehle der Module (`chatCommands`, ADR 0027; Stand 29.11.2026: keine).
 - Je Nachricht höchstens einmal je Verbindung. Doppelt zugestellte EventSub-Nachrichten filtert der Server schon vorher (ADR 0009).
 - Mehrere Verbindungen gleichzeitig sind möglich, jede mit eigener Anmeldung. Eine neue Anmeldung ist eine neue Verbindung; die alte schließt der Verbraucher.
 

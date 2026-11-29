@@ -604,7 +604,7 @@ let effectMode = loadEffectMode();       // Startet mit dem zuletzt gespeicherte
 // ═══════════════════════════════════════════════════════════════════
 
 // builtInCommands: die Konsolenbefehle, die server.js im rl.on('line')-Handler noch selbst behandelt (Liste schrumpft beim Umzug)
-const moduleHost = createModuleHost({ events, builtInCommands: CONSOLE_COMMANDS_IN_SERVER });
+const moduleHost = createModuleHost({ events, builtInCommands: CONSOLE_COMMANDS_IN_SERVER, builtInChatCommands: SERVER_CHAT_COMMANDS });
 moduleHost.add(createTopicsModule({
   state,
   writeJson: writeJsonAtomic,
@@ -860,7 +860,7 @@ function writeChatBridgeEvent(client, event, data) {
 
 function forwardChatToBridge(evt) {
   if (!chatBridgeClients.length) return;
-  if (!chatBridge.isForwardable(evt, { excludedLogins: chatBridgeExcludedLogins(), serverCommands: SERVER_CHAT_COMMANDS })) return;
+  if (!chatBridge.isForwardable(evt, { excludedLogins: chatBridgeExcludedLogins(), serverCommands: [...SERVER_CHAT_COMMANDS, ...moduleHost.chatCommandNames()] })) return;
   let payload = null;
   for (const client of chatBridgeClients) {
     if (!chatBridge.matches(client, evt.message.text)) continue;
@@ -1620,6 +1620,7 @@ eventsub.on('channel.chat.message', 'chat', async evt => {
   handleBduCommand(evt);
   await handleUboatCommand(evt);
   await handleWhitelistShoutout(evt);
+  await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster });   // Chat-Befehle der Module (chatCommands), zuletzt
 });
 
 eventsub.on('channel.update', 'state', evt => {
