@@ -112,7 +112,7 @@ Aufteilung nach ADR 0027: Kern in `core/`, Funktionen ziehen nach und nach in `m
 
 Eine Abweichung ist nur erlaubt, wenn sie in `ERLAUBT` im Test mit ihrem PR steht. Eine erlaubte Abweichung, die nicht mehr auftritt, macht den Test ebenfalls rot. Eine geänderte Reihenfolge meldet der Test seit Schritt 4 je vertauschtem Paar („`<a>` jetzt vor `<b>`“), damit eine erlaubte Vertauschung keine späteren verdeckt. Erlaubt sind Stand 29.11.2026:
 - `unhandled_errors` (PR #113)
-- `POST /api/bdu/answer` jetzt vor `GET /api/privacy/optouts`: Das Modul BdU-Chat hängt beide Routen an einer Stelle ein, die Pfade überschneiden sich nicht
+- `POST /api/bdu/answer` jetzt vor `GET /api/privacy/optouts` (PR #124): Das Modul BdU-Chat hängt beide Routen an einer Stelle ein, die Pfade überschneiden sich nicht
 - **Neu aufnehmen:** `node test/vertrag-test.js <alter-stand>/server.js aufnehmen <datei>`, zum Beispiel in einem Arbeitsbaum von `5e44516`.
 
 **Golden Master (ADR 0027, zweiter Nachtrag, Befund Z1):** `test/golden-test.js` prüft die Inhalte, nicht nur die Form. Er spielt einen festen Ablauf ab:

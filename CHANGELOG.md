@@ -5,7 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Changed
-- BdU-Chat ist ein Modul (`modules/bdu/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens:
+- BdU-Chat ist ein Modul (`modules/bdu/`, ADR 0027, Schritt 4, PR #124), ohne Änderung des Verhaltens:
   - **Im Modul:** `!bdu` mit Limits und Funkstille, `GET /api/bdu/stream`, `POST /api/bdu/answer`, Konsole `bdu …`, Konstanten `BDU_*` und der Zustand im Arbeitsspeicher.
   - **An der bisherigen Stelle:** `server.js` hängt Routen, Hilfezeilen, `!bdu` in der Chat-Kette und den Empfänger für `stream.online` mit Namen ein. Dafür kann `moduleHost.handleChat` jetzt auch ein einzelnes Modul aufrufen.
   - **`/status` und Webkonsole:** `bdu_widget_connected` und `bdu_silence_until` bleiben unverändert, die Werte kommen aus dem Modul.
