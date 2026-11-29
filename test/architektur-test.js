@@ -10,8 +10,20 @@ const root = path.join(__dirname, '..');
 const PRODUCTION = ['server.js', 'core', 'lib', 'modules'];
 
 // axios und ws lädt nur die Zusammensetzung in server.js; alle anderen bekommen den Client über ctx (ADR 0024, 0027).
-// Eine Ausnahme kommt nur mit Begründung im Kommentar dazu.
-const EXTERNAL_ONLY_IN = { axios: ['server.js'], ws: ['server.js'] };
+// Ebenso Nodes http/https (Zwischenprüfung Z6): http.request oder https.get wären ein Weg an twitchApi vorbei; server.js
+// braucht http nur für http.createServer. Eine Ausnahme kommt nur mit Begründung im Kommentar dazu.
+const EXTERNAL_ONLY_IN = {
+  axios: ['server.js'], ws: ['server.js'],
+  http: ['server.js'], 'node:http': ['server.js'], https: ['server.js'], 'node:https': ['server.js'],
+};
+
+// Wege, die der Import-Check nicht sieht (Zwischenprüfung Z6): dynamisches import(), createRequire, das eingebaute fetch.
+// Gilt in allen Produktionsdateien; Netzwerk nur über den Client aus ctx, Laden nur über prüfbares require('…').
+const HIDDEN_PATHS = [
+  { re: /\bimport\s*\(/, what: 'import()' },
+  { re: /\bcreateRequire\b/, what: 'createRequire' },
+  { re: /(^|[^.\w])fetch\s*\(/m, what: 'fetch()' },
+];
 
 // Direkte Schreibzugriffe außerhalb von core/store.js (AGENTS.md: writeJsonAtomic). Seit 28.11.2026 keine mehr:
 // Alle Laufzeitdateien gehen über writeJsonAtomic bzw. writeTextAtomic. Eine Ausnahme kommt nur mit Begründung hier dazu.
@@ -59,6 +71,8 @@ function checkArchitecture(files, options = {}) {
     const { literal, dynamic } = requiresOf(src);
     edges[rel] = [];
     for (const d of dynamic) out.push({ rule: 'dynamisch', text: `${rel}: require(${d}) ist nicht prüfbar` });
+    const code = stripComments(src);
+    for (const h of HIDDEN_PATHS) if (h.re.test(code)) out.push({ rule: 'versteckt', text: `${rel}: ${h.what} – nicht prüfbar bzw. an twitchApi vorbei` });
     for (const spec of literal) {
       if (!spec.startsWith('.')) {
         const allowed = externalOnlyIn[spec];
@@ -140,6 +154,13 @@ check('T7 Dynamisches require', rulesOf(bad({ 'lib/k.js': 'require(name)' })) ==
 check('T8 axios außerhalb von server.js', rulesOf(bad({ 'lib/k.js': "require('axios')" })) === 'extern');
 check('T9 Neuer Schreibzugriff außerhalb von store.js', rulesOf(bad({ 'lib/k.js': 'fs.writeFileSync(f, d)' })) === 'schreiben');
 check('T10 Bekannte Stelle umgestellt: Liste muss nachgezogen werden', rulesOf(bad({}, { knownWrites: { 'lib/l.js': 1 } })) === 'liste');
+check('T13 Versteckte Wege: import(), createRequire, fetch(); http/https außerhalb von server.js', rulesOf(bad({
+  'lib/a1.js': "const m = await import('./x');", 'lib/a2.js': "const { createRequire } = require('module');",
+  'modules/m/n.js': 'const r = await fetch(url);', 'core/h.js': "const https = require('https'); https.request(o);", 'lib/a3.js': "require('node:http')",
+})) === 'extern,extern,versteckt,versteckt,versteckt', rulesOf(bad({ 'lib/a1.js': "await import('./x')" })));
+check('T14 Kein Fehlalarm: http(s) in server.js, Methode .fetch( eines Objekts, Wörter im Kommentar', checkArchitecture({ ...clean,
+  'server.js': "const http = require('http'); const s = http.createServer(app);", 'lib/b.js': "const v = store.fetch(k); // import(x), fetch(y), createRequire\nconst prefetch = 1;" },
+{ knownWrites: {} }).length === 0);
 
 // Echter Stand
 const files = productionFiles();
@@ -149,7 +170,8 @@ check('R1 Produktionsdateien gefunden', files['server.js'] && files['core/module
 check('R2 Module nur am Kern, Kern ohne Module, lib ohne Kern und Module, niemand importiert server.js', by('import').length === 0, by('import').join(' | '));
 check('R3 Keine Zyklen', by('zyklus').length === 0, by('zyklus').join(' | '));
 check('R4 Nur prüfbare require-Aufrufe', by('dynamisch').length === 0, by('dynamisch').join(' | '));
-check('R5 axios und ws nur in server.js', by('extern').length === 0, by('extern').join(' | '));
+check('R5 axios, ws, http und https nur in server.js', by('extern').length === 0, by('extern').join(' | '));
+check('R11 Kein import(), createRequire oder fetch() in den Produktionsdateien', by('versteckt').length === 0, by('versteckt').join(' | '));
 check('R6 Keine neuen direkten Schreibzugriffe außerhalb von core/store.js', by('schreiben').length === 0, by('schreiben').join(' | '));
 check('R7 Liste der bekannten Schreibzugriffe ist aktuell', by('liste').length === 0, by('liste').join(' | '));
 
@@ -208,6 +230,25 @@ const handled = [...new Set([...serverSrc.matchAll(/^\s*if \(cmd === '([\w-]+)'\
 const listMatch = serverSrc.match(/const CONSOLE_COMMANDS_IN_SERVER = \[([^\]]*)\]/);
 const listed = listMatch ? [...listMatch[1].matchAll(/'([\w-]+)'/g)].map(m => m[1]).sort() : null;
 check('R10 CONSOLE_COMMANDS_IN_SERVER nennt genau die Befehle, die server.js selbst behandelt', listed && JSON.stringify(listed) === JSON.stringify(handled), JSON.stringify({ handled, listed }));
+
+// Chat-Befehle in server.js (Zwischenprüfung Z8): SERVER_CHAT_COMMANDS sperrt sie für Module und schließt sie von der
+// Chat-Brücke aus. Fehlt einer, könnte ein Modul ihn doppelt belegen und die Brücke ihn an Verbraucher weitergeben.
+// Erkannt werden Vergleiche mit einem Befehl: === '!x', !== X_COMMAND, startsWith(X_COMMAND …).
+function chatCommandUsage(src) {
+  const code = stripComments(src);
+  const constants = Object.fromEntries([...code.matchAll(/\bconst ([A-Z][A-Z0-9_]*) = '(![a-z0-9]+)'/g)].map(m => [m[1], m[2]]));
+  const value = token => (token.startsWith("'") ? token.slice(1, -1) : constants[token]);
+  const compared = [...code.matchAll(/(?:[!=]==\s*|\.startsWith\(\s*)('![a-z0-9]+'|[A-Z][A-Z0-9_]*_COMMAND(?!\w))/g)].map(m => value(m[1])).filter(Boolean);
+  const listMatch = code.match(/const SERVER_CHAT_COMMANDS = \[([^\]]*)\]/);
+  const listed = listMatch ? listMatch[1].split(',').map(t => value(t.trim())) : null;
+  return { handled: [...new Set(compared)].sort(), listed: listed && [...listed].sort() };
+}
+const chatSample = chatCommandUsage("const A_COMMAND = '!eins';\nconst SERVER_CHAT_COMMANDS = [A_COMMAND, '!zwei'];\nif (text !== '!zwei') return;\nif (lower === A_COMMAND || lower.startsWith(A_COMMAND + ' ')) x();\n// if (text === '!kommentar')\n");
+check('T15 Chat-Befehle erkannt: Vergleich mit Text oder Konstante, startsWith, Liste mit Konstanten; Kommentare nicht', JSON.stringify(chatSample)
+  === '{"handled":["!eins","!zwei"],"listed":["!eins","!zwei"]}', JSON.stringify(chatSample));
+const chatUsage = chatCommandUsage(files['server.js']);
+check('R12 SERVER_CHAT_COMMANDS nennt genau die Chat-Befehle, die server.js selbst behandelt', chatUsage.listed && chatUsage.handled.length > 0
+  && !chatUsage.listed.includes(undefined) && JSON.stringify(chatUsage.listed) === JSON.stringify(chatUsage.handled), JSON.stringify(chatUsage));
 
 for (const r of results) console.log(`${r.ok ? 'OK  ' : 'FAIL'} ${r.name}${r.ok ? '' : `  -> ${r.info}`}`);
 process.exit(results.every(r => r.ok) ? 0 : 1);

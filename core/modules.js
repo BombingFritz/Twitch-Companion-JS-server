@@ -24,6 +24,8 @@
 // Übergang, solange server.js noch Bereiche enthält: server.js kann ein Modul an seiner alten Stelle einhängen
 // (mountRoutes, helpLines, mountEventSub mit Namen), damit Reihenfolge von Routen, Hilfe, Abos und Logzeilen gleich
 // bleibt (Vertragstest). Ein so eingehängter Teil fehlt beim späteren Aufruf ohne Namen.
+// Routen und EventSub werden je Phase genau einmal eingehängt, alle add() kommen davor (Zwischenprüfung Z5).
+// Fehler in Konsolenbefehlen und Routen eines Moduls erscheinen mit Modulname im Log, Routen antworten 500 als JSON (Z4).
 'use strict';
 const { createEvents } = require('./events');
 
@@ -38,16 +40,58 @@ function createModuleHost(options = {}) {
   const chatCommandsOf = m => m.chatCommands || [];
   const events = options.events || createEvents();
   const placed = new Set();   // '<teil>:<modul>' schon an eigener Stelle eingehängt
+  const closed = new Set();   // Teile, die schon ohne Namen eingehängt sind (Zwischenprüfung Z5)
 
-  // Module für einen Teil: mit Namen genau dieses (und merken), ohne Namen alle noch nicht eingehängten
-  function pick(part, name) {
+  // Module für einen Teil: mit Namen genau dieses (und merken), ohne Namen alle noch nicht eingehängten.
+  // once: Einhängen ist einmalig (Routen, EventSub). Danach ist der Teil geschlossen: ein zweites Einhängen ohne Namen,
+  // ein späteres Einhängen mit Namen und ein späteres add() werfen, statt ein Modul still doppelt oder gar nicht einzuhängen.
+  function pick(part, name, once) {
+    if (once && closed.has(part)) throw new Error(`${part} ist schon eingehängt${name ? ` – Modul ${name} kommt zu spät` : ''}`);
     if (name) {
       const m = modules.find(x => x.name === name);
       if (!m) throw new Error(`Modul ${name} ist nicht angemeldet`);
+      if (once && placed.has(`${part}:${name}`)) throw new Error(`${part}: Modul ${name} ist schon eingehängt`);
       placed.add(`${part}:${name}`);
       return [m];
     }
+    if (once) closed.add(part);
     return modules.filter(m => !placed.has(`${part}:${m.name}`));
+  }
+
+  // Fehler in einem Konsolenbefehl oder einer Route eines Moduls: Logzeile mit Modulname (Zwischenprüfung Z4)
+  function report(name, what, err) {
+    console.error(`[Module] ${name}: Fehler bei ${what}: ${err && err.message !== undefined ? err.message : String(err)}`);
+  }
+
+  // Hülle um app für die Routen eines Moduls: Die Routen landen wie bisher direkt in app (Reihenfolge, Vertragstest),
+  // ihre Handler fangen aber Fehler ab. Antwort dann 500 mit kurzem JSON ohne Stack (Nutzer, 29.11.2026).
+  const ROUTE_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'all', 'use']);
+  function guardHandler(name, fn) {
+    // unverändert: Fehler-Middleware (4 Argumente) sowie Router und Unter-Apps (eigene handle-Funktion; Express erkennt
+    // Unter-Apps an handle und set, eine Hülle würde das verdecken)
+    if (typeof fn !== 'function' || fn.length === 4 || typeof fn.handle === 'function') return fn;
+    return function guarded(req, res, next) {
+      const fail = err => {
+        report(name, `${req.method} ${req.path}`, err);
+        if (!res.headersSent) res.status(500).json({ error: 'Interner Fehler', module: name });
+      };
+      try {
+        const result = fn(req, res, next);
+        if (result && typeof result.then === 'function') result.then(undefined, fail);
+      } catch (err) {
+        fail(err);
+      }
+    };
+  }
+  function guardedApp(app, name) {
+    if (!app || (typeof app !== 'object' && typeof app !== 'function')) return app;   // z. B. Platzhalter in Tests
+    return new Proxy(app, {
+      get(target, prop) {
+        const value = target[prop];
+        if (!ROUTE_METHODS.has(prop) || typeof value !== 'function') return typeof value === 'function' ? value.bind(target) : value;
+        return (...args) => value.apply(target, args.map(a => guardHandler(name, a)));
+      },
+    });
   }
 
   return {
@@ -56,6 +100,7 @@ function createModuleHost(options = {}) {
     // der Name darf deshalb kein Feld der Übersicht sein, das server.js selbst noch setzt (z. B. stream).
     add(mod) {
       if (modules.some(m => m.name === mod.name)) throw new Error(`Modul ${mod.name} ist schon angemeldet`);
+      if (closed.size) throw new Error(`Modul ${mod.name} kommt zu spät: ${[...closed].join(', ')} schon eingehängt – add() vor dem Einhängen aufrufen`);
       // Doppelte Konsolenbefehle (ADR 0027, Nachtrag, Abschnitt 2): sonst wäre einer still tot
       for (const c of mod.consoleCommands || []) {
         if (builtIn.has(c.name)) throw new Error(`Modul ${mod.name}: Konsolenbefehl ${c.name} behandelt server.js schon selbst`);
@@ -80,11 +125,11 @@ function createModuleHost(options = {}) {
       return mod;
     },
     mountRoutes(app, phase, name) {
-      for (const m of pick(`routes-${phase}`, name)) if (m.routes && typeof m.routes[phase] === 'function') m.routes[phase](app);
+      for (const m of pick(`routes-${phase}`, name, true)) if (m.routes && typeof m.routes[phase] === 'function') m.routes[phase](guardedApp(app, m.name));
     },
     // phase 'welcome': Schritte nach dem Welcome; 'handlers': Empfänger je Ereignistyp
     mountEventSub(eventsub, phase, name) {
-      for (const m of pick(`eventsub-${phase}`, name)) {
+      for (const m of pick(`eventsub-${phase}`, name, true)) {
         const es = m.eventsub || {};
         if (phase === 'welcome') for (const fn of es.afterWelcome || []) eventsub.afterWelcome(m.name, fn);
         else for (const [type, fn] of Object.entries(es.on || {})) eventsub.on(type, m.name, fn);
@@ -95,7 +140,12 @@ function createModuleHost(options = {}) {
       for (const m of modules) {
         const command = (m.consoleCommands || []).find(c => c.name === cmd);
         if (command) {
-          command.handle(parts);
+          try {
+            const result = command.handle(parts);
+            if (result && typeof result.then === 'function') result.then(undefined, err => report(m.name, `Konsolenbefehl ${cmd}`, err));
+          } catch (err) {
+            report(m.name, `Konsolenbefehl ${cmd}`, err);
+          }
           return true;
         }
       }

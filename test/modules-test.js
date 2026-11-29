@@ -75,11 +75,80 @@ check('M12 Einhängen mit Namen an eigener Stelle, danach ohne Namen nur die üb
 const zweiHelp = placeHost.helpLines('zwei');
 check('M13 Hilfezeilen an eigener Stelle, danach ohne Namen nur die übrigen; stille Leseendpunkte aller Module', JSON.stringify(zweiHelp) === '[" zwei"]'
   && JSON.stringify(placeHost.helpLines()) === '[" eins"]' && JSON.stringify(placeHost.pollPaths()) === '["/eins","/zwei"]');
-let badStep = false;
-try { placeHost.add({ name: 'drei', eventsub: { afterWelcome: ['kein Schritt'] } }); } catch { badStep = true; }
-let unknown = false;
-try { placeHost.mountRoutes('APP', 'widget', 'gibtsnicht'); } catch { unknown = true; }
-check('M14 Ungültiger Schritt beim Anmelden abgelehnt, unbekannter Modulname beim Einhängen ein Fehler', badStep && unknown);
+// frischer Host: placeHost ist schon eingehängt und würde jedes add() und Einhängen aus anderem Grund ablehnen (Z5)
+const freshHost = createModuleHost();
+const errorOf = fn => { try { fn(); return ''; } catch (err) { return err.message; } };
+const badStep = errorOf(() => freshHost.add({ name: 'drei', eventsub: { afterWelcome: ['kein Schritt'] } }));
+const unknown = errorOf(() => freshHost.mountRoutes('APP', 'widget', 'gibtsnicht'));
+check('M14 Ungültiger Schritt beim Anmelden abgelehnt, unbekannter Modulname beim Einhängen ein Fehler', badStep.includes('keine Funktion')
+  && unknown.includes('nicht angemeldet'), JSON.stringify({ badStep, unknown }));
+
+// Zwischenprüfung Z5: Einhängen ist einmalig, add() nur davor. Sonst wären Routen oder Abos still doppelt oder gar nicht da.
+const secondRoutes = errorOf(() => placeHost.mountRoutes('APP', 'widget'));
+const lateNamed = errorOf(() => placeHost.mountEventSub(fakeEventSub, 'welcome', 'eins'));
+const lateAdd = errorOf(() => placeHost.add({ name: 'spaet' }));
+const onceHost = createModuleHost();
+onceHost.add({ name: 'x', routes: { widget: () => {} } });
+onceHost.mountRoutes('APP', 'widget', 'x');
+const namedTwice = errorOf(() => onceHost.mountRoutes('APP', 'widget', 'x'));
+const otherPart = errorOf(() => placeHost.mountRoutes('APP', 'admin'));
+check('M19 Zweites Einhängen, Einhängen mit Namen danach und add() danach werfen; noch nicht eingehängte Teile bleiben offen',
+  secondRoutes.includes('routes-widget ist schon eingehängt') && lateNamed.includes('Modul eins kommt zu spät') && lateAdd.includes('Modul spaet kommt zu spät')
+  && namedTwice.includes('Modul x ist schon eingehängt') && otherPart === '' && JSON.stringify(placeHost.helpLines()) === '[" eins"]',
+  JSON.stringify({ secondRoutes, lateNamed, lateAdd, namedTwice, otherPart }));
+
+// Zwischenprüfung Z4: Fehler in Konsolenbefehlen und Routen eines Moduls mit Modulname im Log, Route antwortet 500 als JSON ohne Stack
+const guardHost = createModuleHost();
+const registered = {};
+const fakeApp = {
+  get(p, ...handlers) { registered[`GET ${p}`] = handlers; return this; },
+  post(p, ...handlers) { registered[`POST ${p}`] = handlers; return this; },
+  use(...args) { registered.use = args; return this; },
+  locals: { kennung: 'app' },
+};
+guardHost.add({
+  name: 'wackel',
+  consoleCommands: [
+    { name: 'sync', handle: () => { throw new Error('sync kaputt'); } },
+    { name: 'spaet', handle: async () => { throw new Error('async kaputt'); } },
+  ],
+  routes: { widget: app => {
+    app.get('/api/wackel/sync', () => { throw new Error('route kaputt'); });
+    app.post('/api/wackel/async', async () => { throw new Error('async route kaputt'); });
+    app.get('/api/wackel/gut', (req, res) => res.json({ ok: true, locals: app.locals.kennung }));
+    const subApp = (req, res, next) => next(); subApp.handle = () => {}; subApp.set = () => {};
+    app.use((err, req, res, next) => next(err), subApp);   // Fehler-Middleware und Unter-App bleiben unverändert
+  } },
+});
+guardHost.mountRoutes(fakeApp, 'widget');
+const fakeRes = () => { const r = { code: 200, body: null, headersSent: false }; r.status = c => { r.code = c; return r; }; r.json = b => { r.body = b; r.headersSent = true; return r; }; return r; };
+const guardChecks = async () => {
+  const guardLogs = []; const keepErr = console.error; console.error = m => guardLogs.push(m);
+  let consoleThrew = false;
+  let took = [];
+  try { took = [guardHost.handleConsole('sync', ['sync']), guardHost.handleConsole('spaet', ['spaet'])]; } catch { consoleThrew = true; }
+  const resSync = fakeRes(), resAsync = fakeRes(), resGood = fakeRes();
+  let routeThrew = false;
+  try {
+    registered['GET /api/wackel/sync'][0]({ method: 'GET', path: '/api/wackel/sync' }, resSync, () => {});
+    registered['POST /api/wackel/async'][0]({ method: 'POST', path: '/api/wackel/async' }, resAsync, () => {});
+    registered['GET /api/wackel/gut'][0]({ method: 'GET', path: '/api/wackel/gut' }, resGood, () => {});
+  } catch { routeThrew = true; }
+  const until = Date.now() + 2000;
+  while (Date.now() < until && guardLogs.length < 4) await new Promise(r => setTimeout(r, 5));
+  console.error = keepErr;
+  check('M20 Fehler im Konsolenbefehl eines Moduls (sync und async): Befehl gilt als übernommen, Logzeile mit Modulname, keine Ausnahme',
+    !consoleThrew && JSON.stringify(took) === '[true,true]'
+    && guardLogs.some(l => l.includes('[Module] wackel: Fehler bei Konsolenbefehl sync: sync kaputt'))
+    && guardLogs.some(l => l.includes('[Module] wackel: Fehler bei Konsolenbefehl spaet: async kaputt')), JSON.stringify(guardLogs));
+  const expected = '{"error":"Interner Fehler","module":"wackel"}';
+  check('M21 Fehler in einer Route eines Moduls (sync und async): 500 mit JSON ohne Stack, Logzeile mit Modulname; heile Route, Fehler-Middleware und Unter-App unverändert',
+    !routeThrew && resSync.code === 500 && JSON.stringify(resSync.body) === expected && resAsync.code === 500 && JSON.stringify(resAsync.body) === expected
+    && guardLogs.some(l => l.includes('[Module] wackel: Fehler bei GET /api/wackel/sync: route kaputt'))
+    && guardLogs.some(l => l.includes('[Module] wackel: Fehler bei POST /api/wackel/async: async route kaputt'))
+    && resGood.code === 200 && JSON.stringify(resGood.body) === '{"ok":true,"locals":"app"}'
+    && registered.use[0].length === 4 && typeof registered.use[1].handle === 'function', JSON.stringify({ resSync, resAsync, resGood, guardLogs }));
+};
 const cmdHost = createModuleHost({ builtInCommands: ['help', 'bot'] });
 cmdHost.add({ name: 'a', consoleCommands: [{ name: 'aa', handle() {} }] });
 const refuse = mod => { try { cmdHost.add(mod); return ''; } catch (err) { return err.message; } };
@@ -125,7 +194,8 @@ const chatChecks = async () => {
 
 // Asynchrone Empfänger (ADR 0027, Nachtrag, Abschnitt 6): Ohne Fänger hätte ein abgelehntes Promise den Server beendet
 (async () => {
-  await chatChecks();   // nacheinander, beide ersetzen console.* vorübergehend
+  await chatChecks();   // nacheinander, alle ersetzen console.* vorübergehend
+  await guardChecks();
   const bus = createEvents();
   const order = [];
   let unhandled = 0;
