@@ -60,9 +60,11 @@ const UBOAT_HISTORY_FILE = './uboat_crew_history.json';    // Verlauf je Kampagn
 // Konsolenbefehle, die der rl.on('line')-Handler unten selbst behandelt; Module dürfen sie nicht noch einmal anmelden (core/modules.js)
 const CONSOLE_COMMANDS_IN_SERVER = ['bot', 'effects', 'events', 'help', 'http', 'kartei', 'results', 'uboat', 'whitelist'];
 // modules.json und privacy_optouts.json: Dateinamen in core/config.js, Stand in core/state.js
-const MODULE_NAMES = { bdu: 'BdU-Chat', uboat: 'UBOAT-Soldbuch', topics: 'Intro-Topics', kartei: 'Stream-Kartei' };   // per Konsole und Webkonsole schaltbare Module, Standard: an
-const MODULE_OFF_TEXT = { topics: 'Stream-Deck-Tasten werden ignoriert, das Widget blendet aus',
-  kartei: 'es wird nichts mehr hochgeladen, der letzte Stand bleibt online' };   // sonst: Befehle im Chat werden ignoriert
+// Per Konsole und Webkonsole schaltbare Bereiche, die noch hier stehen, Standard: an. Umgezogene Module melden ihren Schalter
+// selbst an (Haken switchable). MODULE_ORDER legt nur die Reihenfolge der Anzeige fest (Konsole, Webkonsole, modules.json).
+const MODULE_ORDER = ['bdu', 'uboat', 'topics', 'kartei'];
+const MODULE_NAMES = { uboat: 'UBOAT-Soldbuch', kartei: 'Stream-Kartei' };
+const MODULE_OFF_TEXT = { kartei: 'es wird nichts mehr hochgeladen, der letzte Stand bleibt online' };   // sonst: Befehle im Chat werden ignoriert
 
 // Stream-Kartei (ADR 0026, docs/specs/stream-kartei.md): letzter Stand der Spielfiguren auf einer öffentlichen Website
 const STREAM_KARTEI_BRANCH = 'data';                         // Zweig mit genau einem Commit, verwaltet nur der Server
@@ -86,8 +88,11 @@ const PRIVACY_TEXT_OFF = `Privatmodus aus: In der Stream-Statistik erscheinst du
 
 // Bot-Account „DerBdu“ (ADR 0017, docs/specs/bot-account.md): Datei, Scopes und Freigabe in core/auth.js
 // Absender je Chat-Funktion (Spec bot-account.md, „Absender je Funktion“): Bot oder Broadcaster, einstellbar per Konsole und Webkonsole.
-// Datei, erlaubte Werte und Längengrenze in core/config.js, Versand in core/chat.js; die Funktionen und Vorgaben stehen hier.
-const CHAT_FEATURES = { bdu: 'BdU-Chat', uboat: 'UBOAT-Soldbuch', raid: 'Raid-Begrüßung', whitelist: 'Whitelist-Begrüßung', raidstats: '!raidstats', privacy: '!privat-Antwort',
+// Datei, erlaubte Werte und Längengrenze in core/config.js, Versand in core/chat.js. Hier stehen die Funktionen der Bereiche,
+// die noch in server.js sind; umgezogene Module melden ihre selbst an (Haken chatFeatures). CHAT_FEATURE_ORDER legt nur die
+// Reihenfolge fest (bot sender, Webkonsole, chat_senders.json, Startzeile „Bot-Account: …“).
+const CHAT_FEATURE_ORDER = ['bdu', 'uboat', 'raid', 'whitelist', 'raidstats', 'privacy', 'prediction', 'poll', 'rimworld', 'coinflip'];
+const CHAT_FEATURES = { uboat: 'UBOAT-Soldbuch', raid: 'Raid-Begrüßung', whitelist: 'Whitelist-Begrüßung', raidstats: '!raidstats', privacy: '!privat-Antwort',
   prediction: 'Wett-Ergebnis', poll: 'Abstimmungs-Ergebnis', rimworld: 'RimWorld', coinflip: 'CoinFlip' };
 // Chat-Brücke für lokale Verbraucher (Spec chat-bruecke.md, ADR 0025): diese Chat-Funktionen dürfen über POST /api/chat/send senden
 const CHAT_BRIDGE_FEATURES = ['rimworld', 'coinflip'];
@@ -109,7 +114,7 @@ const POLL_REQUEST_MAX_AGE_MS = 2 * 60 * 60 * 1000;   // offene Aufträge ohne E
 // (Nutzer, 14.11.2026). Aus nur, solange ein älteres Widget seine Zeile noch selbst sendet.
 const CHAT_RESULTS_FILE = './chat_results.json';
 const CHAT_RESULT_LINES = { prediction: 'Wett-Ergebnis', poll: 'Abstimmungs-Ergebnis' };
-const CHAT_SENDER_DEFAULTS = { bdu: 'bot', uboat: 'bot', rimworld: 'bot' };   // alle übrigen: Broadcaster (rimworld: Nutzer, 20.11.2026)
+const CHAT_SENDER_DEFAULTS = { uboat: 'bot', rimworld: 'bot' };   // alle übrigen: Broadcaster (rimworld: Nutzer, 20.11.2026); bdu im Modul
 const { CHAT_SENDER_VALUES } = config;
 // Login-, Token-, Bot- und Twitch-API-Konstanten (ADR 0013, 0017, 0024) stehen in core/config.js
 
@@ -207,6 +212,7 @@ const events = createEvents();
 const state = createState({
   config,
   modules: MODULE_NAMES,
+  order: MODULE_ORDER,
   offTexts: MODULE_OFF_TEXT,
   events,
   writeJson: writeJsonAtomic,
@@ -296,8 +302,9 @@ const { tokenStore, twitchApi, loadTokens, getValidAccessToken, loadBotConfig, r
 const chat = createChat({
   config,
   features: CHAT_FEATURES,
+  order: CHAT_FEATURE_ORDER,
   defaults: CHAT_SENDER_DEFAULTS,
-  logPrefixes: { bdu: '[BdU] ', uboat: '[UBOAT] ', prediction: '[Wette] ', poll: '[Abstimmung] ', rimworld: '[RimWorld] ', coinflip: '[CoinFlip] ' },
+  logPrefixes: { uboat: '[UBOAT] ', prediction: '[Wette] ', poll: '[Abstimmung] ', rimworld: '[RimWorld] ', coinflip: '[CoinFlip] ' },
   auth,
   onBotMessageSent: () => stats.count('bot_messages'),
 });
@@ -510,7 +517,14 @@ async function resolveUserById(id) {
 // ═══════════════════════════════════════════════════════════════════
 
 // builtInCommands: die Konsolenbefehle, die server.js im rl.on('line')-Handler noch selbst behandelt (Liste schrumpft beim Umzug)
-const moduleHost = createModuleHost({ events, builtInCommands: CONSOLE_COMMANDS_IN_SERVER, builtInChatCommands: SERVER_CHAT_COMMANDS });
+// onSwitchable, onChatFeature: Schalter und Chat-Funktionen der Module (Haken switchable, chatFeatures) an Stand und Chat-Versand
+const moduleHost = createModuleHost({
+  events,
+  builtInCommands: CONSOLE_COMMANDS_IN_SERVER,
+  builtInChatCommands: SERVER_CHAT_COMMANDS,
+  onSwitchable: (key, { name, offText }) => state.addModule(key, name, offText),
+  onChatFeature: (key, feature) => chat.addFeature(key, feature),
+});
 
 // Effekte als Kerndienst (core/effects.js): Bündeln, Warteschlange, Effekt-Modus, events.json, Home Assistant.
 // Nach dem Modul-Host, weil stille Effekte im Testmodus eines Moduls sichtbar werden (silentEffectsVisible).
@@ -1235,7 +1249,7 @@ app.post(`${ADMIN_WHITELIST_PATH}/remove`, requireAdminWrite, express.json({ lim
 
 app.post(ADMIN_MODULES_PATH, requireAdminWrite, express.json({ limit: ADMIN_JSON_LIMIT }), (req, res) => {
   const { module: key, enabled } = req.body || {};
-  if (typeof key !== 'string' || !Object.hasOwn(MODULE_NAMES, key)) return res.status(400).json({ error: 'Unbekanntes Modul' });
+  if (typeof key !== 'string' || !state.hasModule(key)) return res.status(400).json({ error: 'Unbekanntes Modul' });
   if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'enabled muss true oder false sein' });
   const changed = switchModule(key, enabled);
   res.json({ ok: true, changed, modules: state.moduleSwitches() });
@@ -1251,7 +1265,7 @@ app.post(ADMIN_KARTEI_PUBLISH_PATH, requireAdminWrite, express.json({ limit: ADM
 
 app.post(ADMIN_CHAT_SENDER_PATH, requireAdminWrite, express.json({ limit: ADMIN_JSON_LIMIT }), (req, res) => {
   const { feature, sender } = req.body || {};
-  if (typeof feature !== 'string' || !Object.hasOwn(CHAT_FEATURES, feature)) return res.status(400).json({ error: 'Unbekannte Chat-Funktion' });
+  if (typeof feature !== 'string' || !chat.hasFeature(feature)) return res.status(400).json({ error: 'Unbekannte Chat-Funktion' });
   if (!CHAT_SENDER_VALUES.includes(sender)) return res.status(400).json({ error: 'sender muss bot oder broadcaster sein' });
   const changed = setChatSender(feature, sender, 'Webkonsole');
   res.json({ ok: true, changed, chat_senders: chatSenderList() });
@@ -2674,11 +2688,11 @@ rl.on('line', async (input) => {
         printChatSenders();
         return;
       }
-      if (!Object.hasOwn(CHAT_FEATURES, feature) || !CHAT_SENDER_VALUES.includes(sender)) {
-        console.log(`Nutzung: bot sender <funktion> bot|broadcaster – Funktionen: ${Object.keys(CHAT_FEATURES).join(', ')}`);
+      if (!chat.hasFeature(feature) || !CHAT_SENDER_VALUES.includes(sender)) {
+        console.log(`Nutzung: bot sender <funktion> bot|broadcaster – Funktionen: ${chat.featureKeys().join(', ')}`);
         return;
       }
-      if (!setChatSender(feature, sender, 'Konsole')) console.log(`[Bot] ${CHAT_FEATURES[feature]} sendet schon ${sender === 'bot' ? 'der Bot' : 'der Broadcaster'}`);
+      if (!setChatSender(feature, sender, 'Konsole')) console.log(`[Bot] ${chat.featureName(feature)} sendet schon ${sender === 'bot' ? 'der Bot' : 'der Broadcaster'}`);
       return;
     }
     console.log('Nutzung: bot show | bot remove | bot sender [<funktion> bot|broadcaster]');

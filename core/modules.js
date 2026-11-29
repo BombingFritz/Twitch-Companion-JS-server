@@ -20,6 +20,12 @@
 //   eventsub: { afterWelcome: [fn(sessionId)], on: { '<typ>': fn(event, msg) } }   (seit 3d)
 //                             Schritte nach jedem frischen EventSub-Welcome (eigene Abos, Ausgangsstand) und Empfänger
 //                             je Ereignistyp; eingehängt in core/eventsub.js über mountEventSub.
+//   switchable: { name, offText }   (seit Schritt 4)
+//                             Modul-Schalter unter dem Modulnamen (Konsole „<name> activate|deactivate“, Webkonsole,
+//                             modules.json); offText: Hinweis beim Ausschalten. Weitergereicht an options.onSwitchable.
+//   chatFeatures: { '<key>': { name, sender: 'bot'|'broadcaster', logPrefix } }   (seit Schritt 4)
+//                             Chat-Funktionen für den Absender je Funktion (bot sender, Webkonsole) und das Log-Präfix
+//                             beim Versand. Weitergereicht an options.onChatFeature.
 //
 // Übergang, solange server.js noch Bereiche enthält: server.js kann ein Modul an seiner alten Stelle einhängen
 // (mountRoutes, helpLines, mountEventSub, handleChat mit Namen), damit Reihenfolge von Routen, Hilfe, Abos, Chat-Befehlen und Logzeilen gleich
@@ -31,7 +37,9 @@ const { createEvents } = require('./events');
 
 // options.events: gemeinsamer Ereignisbus aus core/events.js (server.js gibt ihn mit); ohne: ein eigener
 // options.builtInCommands: Konsolenbefehle, die server.js selbst behandelt; ein Modul darf sie nicht noch einmal anmelden
-// options.builtInChatCommands: ebenso für Chat-Befehle (z. B. !bdu, !raidstats)
+// options.builtInChatCommands: ebenso für Chat-Befehle (z. B. !soldbuch, !raidstats)
+// options.onSwitchable(key, { name, offText }), options.onChatFeature(key, { name, sender, logPrefix }): Anmeldung beim Kern
+//   (server.js: state.addModule, chat.addFeature)
 function createModuleHost(options = {}) {
   const modules = [];
   const builtIn = new Set(options.builtInCommands || []);
@@ -120,6 +128,19 @@ function createModuleHost(options = {}) {
       const es = mod.eventsub || {};
       for (const fn of es.afterWelcome || []) if (typeof fn !== 'function') throw new Error(`Modul ${mod.name}: Schritt nach dem Welcome ist keine Funktion`);
       for (const [type, fn] of Object.entries(es.on || {})) if (typeof fn !== 'function') throw new Error(`Modul ${mod.name}: Empfänger für EventSub ${type} ist keine Funktion`);
+      if (mod.switchable && typeof mod.switchable.name !== 'string') throw new Error(`Modul ${mod.name}: switchable braucht einen Namen`);
+      for (const [key, f] of Object.entries(mod.chatFeatures || {})) {
+        if (!f || typeof f.name !== 'string') throw new Error(`Modul ${mod.name}: Chat-Funktion ${key} braucht einen Namen`);
+      }
+      // Schalter und Chat-Funktionen an den Kern (core/state.js, core/chat.js); der wirft bei doppelten Schlüsseln
+      if (mod.switchable) {
+        if (!options.onSwitchable) throw new Error(`Modul ${mod.name}: switchable, aber kein Modul-Schalter im Kern`);
+        options.onSwitchable(mod.name, mod.switchable);
+      }
+      for (const [key, f] of Object.entries(mod.chatFeatures || {})) {
+        if (!options.onChatFeature) throw new Error(`Modul ${mod.name}: chatFeatures, aber kein Chat-Versand im Kern`);
+        options.onChatFeature(key, f);
+      }
       modules.push(mod);
       for (const [event, fn] of Object.entries(mod.on || {})) events.on(event, mod.name, fn);
       return mod;

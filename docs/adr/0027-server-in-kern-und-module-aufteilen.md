@@ -388,4 +388,9 @@ Ergänzt „Während des Umbaus“:
   - Gezählt wird in Chat, Raid, Wette, Abstimmung, Bot-Versand, Log und Effekten.
 - **Eine Lambda bleibt:** `isLive` in `core/state.js`, weil der Stand vor der Statistik entsteht. Die Statistik braucht ihrerseits die `!privat`-Liste aus dem Stand.
 
+**Präzisiert bei der Umsetzung der Haken `switchable` und `chatFeatures` (29.11.2026):**
+- **Einen PR zu spät:** Die Haken sollten mit `bdu` kommen (#124), kamen aber erst im PR danach, zusammen mit `modules/bdu/AGENTS.md` (Abschnitt 8). Beides hatte Claude beim Umzug von `bdu` übersehen.
+- **Reihenfolge (Nutzer, 29.11.2026):** Schalter und Chat-Funktionen der Bereiche in `server.js` stehen fest, bevor die Module angemeldet sind. Damit die Reihenfolge in Konsole, Webkonsole, `modules.json`, `chat_senders.json` und in der Startzeile „Bot-Account: …“ gleich bleibt, nennt `server.js` sie in `MODULE_ORDER` und `CHAT_FEATURE_ORDER`. Namen, Hinweise, Vorgaben und Log-Präfixe kommen aus den Modulen. Verworfen: die neue Reihenfolge hinnehmen (Module hinter den übrigen).
+- **Kern:** `state.addModule` und `chat.addFeature` nehmen später angemeldete Einträge auf. Doppelte Schlüssel werfen. Die Dateien liest der Kern weiter nur einmal beim Start.
+
 **Übernommen als Regel oder später:** Jede neue Aufnahme in den Kern wird im PR mit zwei lesenden Bereichen begründet (Z13). Feste Wartezeiten in Tests werden beim Umzug des jeweiligen Bereichs ersetzt (Z11). `isQuiet` und `pollPaths` werden zusammengelegt, wenn `effects` umzieht (Z9).

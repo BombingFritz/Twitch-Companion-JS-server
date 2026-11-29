@@ -19,7 +19,7 @@ const BASELINE = path.join(__dirname, 'vertrag', '5e44516.json');
 const ERLAUBT = {
   'overview: neues Feld unhandled_errors': 'PR #113, unbehandelte asynchrone Fehler (Spec Webkonsole)',
   // Das Modul hängt beide BdU-Routen an einer Stelle ein; die Pfade überschneiden sich nicht, an den Antworten ändert sich nichts
-  'routes: POST /api/bdu/answer jetzt vor GET /api/privacy/optouts': 'PR BdU-Modul (umbau/modul-bdu), ADR 0027 Schritt 4',
+  'routes: POST /api/bdu/answer jetzt vor GET /api/privacy/optouts': 'PR #124, BdU-Chat als Modul (ADR 0027, Schritt 4)',
 };
 
 const PORT = 40600 + Math.floor(Math.random() * 250);

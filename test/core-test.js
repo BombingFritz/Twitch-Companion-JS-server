@@ -116,6 +116,21 @@ check('H5 Eigene Liste ersetzt die Standard-Herkünfte', listed.isAllowedOrigin(
   const saved = JSON.parse(fs.readFileSync(chatCfg.CHAT_SENDERS_FILE, 'utf8'));
   check('C6 Absender umstellen wird gespeichert', changed && saved.raid === 'bot' && chat.setChatSender('raid', 'bot', 'Test') === false);
 
+  // Chat-Funktion eines Moduls später anmelden (Haken chatFeatures, Schritt 4): feste Reihenfolge, gespeicherter Absender, Präfix
+  fs.writeFileSync(chatCfg.CHAT_SENDERS_FILE, JSON.stringify({ modul: 'broadcaster', raid: 'bot' }));
+  const chat2 = createChat({ config: chatCfg, features: { raid: 'Raid-Begrüßung', poll: 'Abstimmung' }, defaults: {}, order: ['bdu', 'raid', 'modul', 'poll'], auth: fakeAuth, onBotMessageSent: () => {} });
+  chat2.addFeature('modul', { name: 'Modul', sender: 'bot', logPrefix: '[Modul] ' });
+  chat2.addFeature('bdu', { name: 'BdU-Chat', sender: 'bot', logPrefix: '[BdU] ' });
+  let dupFeature = ''; try { chat2.addFeature('raid', { name: 'x' }); } catch (err) { dupFeature = err.message; }
+  const order2 = chat2.chatSenderList().map(f => `${f.feature}:${f.sender}`).join(',');
+  botFails = true; posts.length = 0;
+  const failLogs = []; const keepWarnC = console.warn; console.warn = m => failLogs.push(m);
+  await chat2.sendChatMessage('Hallo', null, 'bdu');
+  console.warn = keepWarnC; botFails = false;
+  check('C7 addFeature: Reihenfolge aus order, gespeicherter Absender vor der Vorgabe, Vorgabe sonst, Log-Präfix, doppelt wirft', order2 === 'bdu:bot,raid:bot,modul:broadcaster,poll:broadcaster'
+    && chat2.hasFeature('modul') && chat2.featureName('bdu') === 'BdU-Chat' && JSON.stringify(chat2.featureKeys()) === '["bdu","raid","modul","poll"]'
+    && dupFeature.includes('raid') && failLogs.some(l => l.startsWith('[BdU] Senden über den Bot')), JSON.stringify({ order2, dupFeature, failLogs }));
+
   // createState (Schritt 3c): Modul-Schalter, Kategorie, !privat-Liste, Stream live
   const { createState } = require(path.join(root, 'core', 'state'));
   const { createEvents } = require(path.join(root, 'core', 'events'));
@@ -157,6 +172,21 @@ check('H5 Eigene Liste ersetzt die Standard-Herkünfte', listed.isAllowedOrigin(
   live = true;
   check('Z6 Defekte !privat-Datei: niemand privat, Warnung; fehlende modules.json: alle an; Stream live aus der Quelle', st2.privateUserIds().length === 0
     && warns.some(w => w.includes('ist unlesbar – niemand gilt als privat')) && st2.isEnabled('a') === true && st2.isLive() === true && st.isLive() === true, JSON.stringify(warns));
+
+  // Schalter eines Moduls später anmelden (Haken switchable, Schritt 4): feste Reihenfolge, gespeicherter Wert, eigener Hinweis
+  fs.writeFileSync(stateCfg.MODULES_FILE, JSON.stringify({ spaet: false, a: true }));
+  const st3 = createState({ config: stateCfg, modules: { a: 'Modul A', c: 'Modul C' }, order: ['spaet', 'a', 'neu', 'c'], events: bus, writeJson: writeJsonAtomic, isLive: () => live });
+  st3.addModule('neu', 'Modul Neu', 'Neu ruht');
+  st3.addModule('spaet', 'Modul Spät');
+  let dupSwitch = ''; try { st3.addModule('a', 'x'); } catch (err) { dupSwitch = err.message; }
+  const st3Logs = []; console.log = m => st3Logs.push(m);
+  st3.switchModule('neu', false);
+  console.log = keepLog;
+  const saved3 = fs.readFileSync(stateCfg.MODULES_FILE, 'utf8');
+  check('Z7 addModule: Reihenfolge aus order, gespeicherter Wert, sonst an; eigener Hinweis; doppelt wirft', JSON.stringify(st3.moduleSwitches()) === '{"spaet":false,"a":true,"neu":false,"c":true}'
+    && saved3.replace(/\s/g, '') === '{"spaet":false,"a":true,"neu":false,"c":true}'
+    && st3.hasModule('spaet') && !st3.hasModule('x') && dupSwitch.includes('a')
+    && st3Logs.includes('Modul Neu deaktiviert – Neu ruht (gespeichert, gilt auch nach Neustart)'), JSON.stringify({ sw: st3.moduleSwitches(), saved3, dupSwitch, st3Logs }));
 
   // createEventSub (Schritt 3d): Schritte nach dem Welcome, Verteiler, Entdopplung, Reconnect ohne zweite Anmeldung
   const { createEventSub } = require(path.join(root, 'core', 'eventsub'));

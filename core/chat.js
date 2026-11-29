@@ -5,27 +5,49 @@ const fs = require('fs');
 const { writeJsonAtomic } = require('./store');
 
 // ctx: config (CHAT_SENDERS_FILE, CHAT_SENDER_VALUES, CHAT_MAX_CHARS, PORT), features { key: Name }, defaults { key: 'bot' },
-//      logPrefixes { key: '[Präfix] ' } für Logzeilen beim Versand,
+//      logPrefixes { key: '[Präfix] ' } für Logzeilen beim Versand – jeweils für die Funktionen, die noch in server.js stehen;
+//      umgezogene Module melden ihre über addFeature an (Haken chatFeatures, core/modules.js),
+//      order [key, …] Reihenfolge der Funktionen (bot sender, Webkonsole, chat_senders.json, „Bot-Account: …“); übrige dahinter,
 //      auth (loadTokens, getValidAccessToken, loadBotConfig, twitchApi), onBotMessageSent() z. B. Statistik
 function createChat(ctx) {
-  const { config: c, features, defaults, auth } = ctx;
+  const { config: c, auth } = ctx;
+  let features = { ...ctx.features };
+  const defaults = { ...ctx.defaults };
+  const logPrefixes = { ...(ctx.logPrefixes || {}) };
+  const order = ctx.order || [];
 
-  // Fehlende oder defekte Datei, fehlender oder unbekannter Eintrag: Vorgabe aus defaults, sonst Broadcaster
-  function loadChatSenders() {
-    const senders = Object.fromEntries(Object.keys(features).map(f => [f, defaults[f] || 'broadcaster']));
-    if (!fs.existsSync(c.CHAT_SENDERS_FILE)) return senders;
+  function ordered(obj) {
+    const keys = [...order.filter(k => Object.hasOwn(obj, k)), ...Object.keys(obj).filter(k => !order.includes(k))];
+    return Object.fromEntries(keys.map(k => [k, obj[k]]));
+  }
+
+  // Fehlende oder defekte Datei, fehlender oder unbekannter Eintrag: Vorgabe aus defaults, sonst Broadcaster.
+  // Gelesen wird einmal beim Start; später angemeldete Funktionen nehmen ihren Eintrag aus diesem Stand.
+  function readSenderFile() {
+    if (!fs.existsSync(c.CHAT_SENDERS_FILE)) return {};
     try {
       const data = JSON.parse(fs.readFileSync(c.CHAT_SENDERS_FILE, 'utf8'));
-      for (const f of Object.keys(senders)) if (c.CHAT_SENDER_VALUES.includes(data[f])) senders[f] = data[f];
-    } catch { /* defekte Datei: Vorgaben */ }
-    return senders;
+      return data && typeof data === 'object' ? data : {};
+    } catch { return {}; /* defekte Datei: Vorgaben */ }
   }
+  const senderFile = readSenderFile();
+  const savedSender = f => (c.CHAT_SENDER_VALUES.includes(senderFile[f]) ? senderFile[f] : defaults[f] || 'broadcaster');
 
   function saveChatSenders(senders) {
     writeJsonAtomic(c.CHAT_SENDERS_FILE, senders);
   }
 
-  let chatSenders = loadChatSenders();
+  features = ordered(features);
+  let chatSenders = ordered(Object.fromEntries(Object.keys(features).map(f => [f, savedSender(f)])));
+
+  // Chat-Funktion eines Moduls anmelden (beim Start): Name, Vorgabe 'bot' oder 'broadcaster', Log-Präfix; doppelte werfen
+  function addFeature(key, { name, sender, logPrefix } = {}) {
+    if (Object.hasOwn(features, key)) throw new Error(`Chat-Funktion ${key} gibt es schon`);
+    features = ordered({ ...features, [key]: name });
+    if (sender) defaults[key] = sender;
+    if (logPrefix) logPrefixes[key] = logPrefix;
+    chatSenders = ordered({ ...chatSenders, [key]: savedSender(key) });
+  }
   let botLastError = null;            // { at, text } – letzter Fehler beim Senden über den Bot
 
   // Eingestellter Absender einer Funktion ('bot' oder 'broadcaster'), unabhängig davon, ob ein Bot eingerichtet ist
@@ -114,7 +136,7 @@ function createChat(ctx) {
   // options.broadcasterPrefix: nur beim Versand als Broadcaster vor den Text setzen (Absenderangabe, z. B. "FT vom BdU: ").
   async function sendChatMessage(text, replyToMessageId = null, feature = null, options = {}) {
     const cut = t => (t.length > c.CHAT_MAX_CHARS ? t.slice(0, c.CHAT_MAX_CHARS - 1) + '…' : t);
-    const logPrefix = (ctx.logPrefixes || {})[feature] || '';
+    const logPrefix = logPrefixes[feature] || '';
     const bot = feature && chatSenders[feature] === 'bot' ? auth.loadBotConfig() : null;
     if (bot) {
       const result = await sendChatMessageAsBot(bot, cut(text), replyToMessageId, logPrefix);
@@ -136,7 +158,10 @@ function createChat(ctx) {
 
   return {
     sendChatMessage, senderOf, setChatSender, chatSenderList, botFeatures, botFeatureLabels,
-    printChatSenders, printBotStatus, clearBotLastError,
+    printChatSenders, printBotStatus, clearBotLastError, addFeature,
+    hasFeature: key => Object.hasOwn(features, key),
+    featureName: key => features[key],
+    featureKeys: () => Object.keys(features),
   };
 }
 

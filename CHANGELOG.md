@@ -5,7 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Changed
-- BdU-Chat ist ein Modul (`modules/bdu/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens:
+- Module melden ihren Schalter und ihre Chat-Funktionen selbst an (ADR 0027, Haken `switchable` und `chatFeatures`), ohne Änderung des Verhaltens:
+  - **Was wegfällt:** `bdu` und `topics` stehen nicht mehr in `MODULE_NAMES`, `MODULE_OFF_TEXT`, `CHAT_FEATURES`, `CHAT_SENDER_DEFAULTS` und den Log-Präfixen in `server.js`.
+  - **Reihenfolge:** `MODULE_ORDER` und `CHAT_FEATURE_ORDER` halten die bisherige Reihenfolge in Konsole, Webkonsole, `modules.json`, `chat_senders.json` und der Startzeile „Bot-Account: …“.
+  - **Eigene Regeln für KI-Sessions:** neu `modules/bdu/AGENTS.md` (mit `CLAUDE.md`), wie in ADR 0027, Abschnitt 8, vorgesehen.
+- BdU-Chat ist ein Modul (`modules/bdu/`, ADR 0027, Schritt 4, PR #124), ohne Änderung des Verhaltens:
   - **Im Modul:** `!bdu` mit Limits und Funkstille, `GET /api/bdu/stream`, `POST /api/bdu/answer`, Konsole `bdu …`, Konstanten `BDU_*` und der Zustand im Arbeitsspeicher.
   - **An der bisherigen Stelle:** `server.js` hängt Routen, Hilfezeilen, `!bdu` in der Chat-Kette und den Empfänger für `stream.online` mit Namen ein. Dafür kann `moduleHost.handleChat` jetzt auch ein einzelnes Modul aufrufen.
   - **`/status` und Webkonsole:** `bdu_widget_connected` und `bdu_silence_until` bleiben unverändert, die Werte kommen aus dem Modul.
@@ -22,6 +26,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
   - **Fehler in Routen:** Ein Fehler in einer Route eines Moduls antwortet mit 500 und `{ "error": "Interner Fehler", "module": "<name>" }` ohne Stack und erscheint mit Modulname im Log.
 
 ### Tests
+- `test/core-test.js`: Schalter und Chat-Funktionen später anmelden, mit fester Reihenfolge und gespeichertem Wert (Z7, C7). `test/modules-test.js`: Weitergabe der Haken an den Kern (M23).
 - Vertragstest: Eine geänderte Reihenfolge erscheint je vertauschtem Paar („`<a>` jetzt vor `<b>`“) statt nur als „andere Reihenfolge“. So deckt eine erlaubte Vertauschung keine späteren zu.
 - `test/modules-test.js`: Chat-Befehl eines Moduls mit Namen an der alten Stelle der Kette, danach nicht doppelt (M22).
 - Neuer Test `test/kern-dienste-test.js` für beide Kerndienste ohne Server. Er prüft den Vertrag aus ADR 0027, Abschnitt 5:
