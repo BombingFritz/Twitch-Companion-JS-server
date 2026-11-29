@@ -164,6 +164,27 @@ const refuseCore = (host, mod) => { try { host.add(mod); return ''; } catch (err
 const noName = refuseCore(coreHost, { name: 'ohne', switchable: {} });
 const noFeatureName = refuseCore(coreHost, { name: 'ohne2', chatFeatures: { x: {} } });
 const noCore = refuseCore(createModuleHost(), { name: 'funk2', switchable: { name: 'Funk 2' } });
+// Lebenszyklus start/stop (Schritt 4, erstes Modul mit eigenem Timer): mit Namen an der alten Stelle, ohne Namen die übrigen,
+// danach geschlossen; stop für alle; Fehler mit Modulname, die übrigen laufen weiter
+const lifeChecks = async () => {
+  const life = [];
+  const lifeHost = createModuleHost();
+  lifeHost.add({ name: 'frueh', start: () => life.push('start:frueh'), stop: () => life.push('stop:frueh') });
+  lifeHost.add({ name: 'kaputt', start: () => { throw new Error('bumm'); }, stop: () => Promise.reject(new Error('später')) });
+  lifeHost.add({ name: 'ohne' });
+  const lifeErrors = []; const keepLifeErr = console.error; console.error = m => lifeErrors.push(m);
+  lifeHost.start('frueh');
+  lifeHost.start();
+  let lifeAgain = ''; try { lifeHost.start(); } catch (err) { lifeAgain = err.message; }
+  lifeHost.stop();
+  const badHook = refuseCore(createModuleHost(), { name: 'x', start: 'nein' });
+  await new Promise(r => setImmediate(r));
+  console.error = keepLifeErr;
+  check('M24 start/stop: mit Namen zuerst, ohne Namen die übrigen und danach geschlossen; stop für alle; Fehler mit Modulname; kein Funktionswert abgelehnt',
+    JSON.stringify(life) === '["start:frueh","stop:frueh"]' && lifeAgain.includes('schon eingehängt')
+    && lifeErrors.includes('[Module] kaputt: Fehler bei start: bumm') && lifeErrors.includes('[Module] kaputt: Fehler bei stop: später') && badHook.includes('start ist keine Funktion'),
+    JSON.stringify({ life, lifeAgain, lifeErrors, badHook }));
+};
 check('M23 switchable und chatFeatures: an den Kern weitergereicht; ohne Namen oder ohne Kern abgelehnt', JSON.stringify(handedOver) === '["schalter:funk:Funk:Funk ruht","chat:funk:Funk:bot:[Funk] "]'
   && noName.includes('switchable braucht einen Namen') && noFeatureName.includes('Chat-Funktion x braucht einen Namen') && noCore.includes('kein Modul-Schalter im Kern'), JSON.stringify({ handedOver, noName, noFeatureName, noCore }));
 
@@ -220,6 +241,7 @@ const chatChecks = async () => {
 (async () => {
   await chatChecks();   // nacheinander, alle ersetzen console.* vorübergehend
   await guardChecks();
+  await lifeChecks();
   const bus = createEvents();
   const order = [];
   let unhandled = 0;

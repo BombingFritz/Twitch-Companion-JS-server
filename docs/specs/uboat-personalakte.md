@@ -70,8 +70,8 @@ Zuschauer sind im Spiel UBOAT Crewmitglieder. Mit `!soldbuch` bekommt ein Zuscha
 - `uboat verlauf <Name>`: frühere Namen, Geburtsdatum, Feindfahrten und Lebenslauf einer Person zur Kontrolle; aus der offenen Vorschau, sonst aus dem Verlauf (Spec `stream-kartei.md`, „Kontrolle einer Person“).
 - `uboat activate` / `uboat deactivate`: Soldbuch ein- bzw. ausschalten (bleibt nach Neustart, `/status` → `modules.uboat`). `uboat show` und die Kategorie-Meldung nennen den Schalter.
 
-### Konstanten (oben in `server.js`)
-`UBOAT_COMMAND = '!soldbuch'`, `UBOAT_USER_COOLDOWN_MS = 60 s`, `UBOAT_CATEGORY_NAMES = ['UBOAT']`, `UBOAT_SAVE_SETTLE_MS = 3 s`, `UBOAT_POLL_MS = 60 s`, `UBOAT_FRESH_MS = 60 min`, `UBOAT_CREW_MAP_FILE = 'uboat_crew_map.json'`, `UBOAT_KNOWN_GAME_VERSIONS = ['2026.1 Patch 21']`, `UBOAT_HIDDEN_SKILLS = ['Authority', 'Skipper']`, `UBOAT_TEXT_UNAVAILABLE`. In `lib/uboat-crew.js`: `STATUS_LABELS`, `WOUNDED_STATUS_LABELS` (Werte aus dem Spielcode).
+### Konstanten (oben in `modules/uboat/index.js`, bis Schritt 4 von ADR 0027 in `server.js`)
+`UBOAT_COMMAND = '!soldbuch'`, `UBOAT_USER_COOLDOWN_MS = 60 s`, `UBOAT_CATEGORY_NAMES = ['UBOAT']`, `UBOAT_SAVE_SETTLE_MS = 3 s`, `UBOAT_POLL_MS = 60 s`, `UBOAT_FRESH_MS = 60 min`, `UBOAT_CREW_MAP_FILE = 'uboat_crew_map.json'`, `UBOAT_HISTORY_FILE = 'uboat_crew_history.json'`, `UBOAT_KNOWN_GAME_VERSIONS = ['2026.1 Patch 21']`, `UBOAT_HIDDEN_SKILLS = ['Authority', 'Skipper']`, `UBOAT_TEXT_UNAVAILABLE`. In `lib/uboat-crew.js`: `STATUS_LABELS`, `WOUNDED_STATUS_LABELS` (Werte aus dem Spielcode).
 
 ## Nicht-Ziele (vorerst)
 - Live-Daten aus dem laufenden Spiel (nur Stand des letzten Speicherns).
@@ -105,7 +105,8 @@ Zuschauer sind im Spiel UBOAT Crewmitglieder. Mit `!soldbuch` bekommt ein Zuscha
 
 ## Berührte Funktionen/Dateien
 - Neu: `lib/uboat-save.js` (Parser, ohne Twitch-Bezug), `lib/uboat-crew.js` (Einlesen, Beobachtung, Zuordnung, Text), `test/uboat-fixture.js`, `test/uboat-test.js`.
-- `server.js`: Konstanten, `UBOAT_SAVES_DIR`, `subscribeToChannelUpdate`, `refreshChannelCategory`/`setCurrentCategory` (Kategorieabruf im `session_welcome`, `channel.update`), `handleUboatCommand`, `sendChatMessage` um optionale Reply-ID und `CHAT_MAX_CHARS` erweitert, `loadUboatCrewMap`/`saveUboatCrewMap`, `GET /api/uboat/crew`, `/status`, Startanzeige, Konsolenbefehle.
+- Seit Schritt 4 von ADR 0027 in `modules/uboat/index.js`: Konstanten, `!soldbuch`, Zuordnungs- und Verlaufsdatei, `GET /api/uboat/crew`, Konsolenbefehle, Start und Ende der Dateibeobachtung (`start`/`stop`). `server.js` hängt das Modul an den bisherigen Stellen ein und liest daraus `/status`, die Kategorie-Logzeile, die Startzeile und den Stand für die Stream-Kartei. Schnittstelle, Texte und Logzeilen unverändert.
+- Bis dahin `server.js`: Konstanten, `UBOAT_SAVES_DIR`, `subscribeToChannelUpdate`, `refreshChannelCategory`/`setCurrentCategory` (Kategorieabruf im `session_welcome`, `channel.update`), `handleUboatCommand`, `sendChatMessage` um optionale Reply-ID und `CHAT_MAX_CHARS` erweitert, `loadUboatCrewMap`/`saveUboatCrewMap`, `GET /api/uboat/crew`, `/status`, Startanzeige, Konsolenbefehle.
 - `test/keepalive-test.js`: erwartet eine Subscription mehr (9 statt 8).
 
 ## Status

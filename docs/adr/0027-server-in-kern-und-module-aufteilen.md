@@ -393,4 +393,13 @@ Ergänzt „Während des Umbaus“:
 - **Reihenfolge (Nutzer, 29.11.2026):** Schalter und Chat-Funktionen der Bereiche in `server.js` stehen fest, bevor die Module angemeldet sind. Damit die Reihenfolge in Konsole, Webkonsole, `modules.json`, `chat_senders.json` und in der Startzeile „Bot-Account: …“ gleich bleibt, nennt `server.js` sie in `MODULE_ORDER` und `CHAT_FEATURE_ORDER`. Namen, Hinweise, Vorgaben und Log-Präfixe kommen aus den Modulen. Verworfen: die neue Reihenfolge hinnehmen (Module hinter den übrigen).
 - **Kern:** `state.addModule` und `chat.addFeature` nehmen später angemeldete Einträge auf. Doppelte Schlüssel werfen. Die Dateien liest der Kern weiter nur einmal beim Start.
 
+**Präzisiert beim Umzug von `uboat` (29.11.2026), von Claude festgelegt:**
+- **Lebenszyklus `start()`/`stop()` (Abschnitt 7):** Er kommt mit `uboat`, dem ersten Modul mit eigenem Timer (Dateibeobachtung und Abfragetakt des Spielstands).
+  - Abweichend von „vor `listen`“ ruft `server.js` `moduleHost.start('uboat')` und `moduleHost.start()` nach der Startanzeige auf, wo bisher `uboatCrew.start()` stand. Sonst rückte die Logzeile „Spielstand … eingelesen“ vor „Server läuft auf …“, und der Vertragstest schlüge an. Das ändert sich, wenn die Startanzeige in den Kern zieht.
+  - `moduleHost.stop()` läuft beim Beenden und Neustart aus der Webkonsole. Bisher endete die Dateibeobachtung erst mit dem Prozess.
+  - Noch nicht umgestellt: der Prüftimer der Tokens in `createAuth`. Er folgt als eigener kleiner PR, weil er den Kern betrifft, nicht ein Modul.
+- **Stream-Kartei als Übergang:** Die Kartei steht noch in `server.js` und braucht Crew und Zuordnung. Bis zu ihrem Modul liest `server.js` sie über Funktionen des UBOAT-Moduls (`crewState`, `crewMap`), und das Modul meldet Änderungen über `ctx.onCrewChanged`. Wie die Kartei als Modul an die Daten kommt (Ereignis oder `ctx.state`), wird mit ihrem Umzug entschieden.
+- **Gemeinsame reine Logik:** `pruneOldEntries` und `wasRecentlyTriggered` ziehen nach `lib/recent.js`, weil `server.js` (Effekte) und `uboat` (Abklingzeit) sie nutzen.
+- **Routen an der alten Stelle:** `/api/uboat/crew` stand hinter den Topics-Routen. `server.js` hängt deshalb auch Topics mit Namen ein und den Aufruf ohne Namen danach, sonst hätte die Sperre aus Z5 gegriffen.
+
 **Übernommen als Regel oder später:** Jede neue Aufnahme in den Kern wird im PR mit zwei lesenden Bereichen begründet (Z13). Feste Wartezeiten in Tests werden beim Umzug des jeweiligen Bereichs ersetzt (Z11). `isQuiet` und `pollPaths` werden zusammengelegt, wenn `effects` umzieht (Z9).

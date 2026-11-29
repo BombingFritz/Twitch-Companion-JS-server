@@ -5,6 +5,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Changed
+- UBOAT-Soldbuch ist ein Modul (`modules/uboat/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens:
+  - **Im Modul:** `!soldbuch`, `GET /api/uboat/crew`, Konsole `uboat …`, Zuordnungs- und Verlaufsdatei, Konstanten `UBOAT_*`, Schalter und Chat-Funktion `uboat`.
+  - **Lebenszyklus:** neue Haken `start()` und `stop()` am Modul-Host. Die Beobachtung des Spielstands beginnt wie bisher nach der Startanzeige und endet jetzt auch beim Beenden oder Neustart aus der Webkonsole.
+  - **Übergang:** `/status`, die Kategorie-Logzeile, die Startzeile und die Stream-Kartei in `server.js` lesen über Funktionen des Moduls. Neue Spielstände und Zuordnungen stoßen die Kartei weiter an.
+  - **Gemeinsame Logik:** `pruneOldEntries` und `wasRecentlyTriggered` liegen in `lib/recent.js`.
+  - **Eigene Regeln für KI-Sessions:** `modules/uboat/AGENTS.md`.
+  - **Vergleich mit `5e44516`:** Vertragstest und Golden Master ohne neue Abweichung.
 - Module melden ihren Schalter und ihre Chat-Funktionen selbst an (ADR 0027, Haken `switchable` und `chatFeatures`), ohne Änderung des Verhaltens:
   - **Was wegfällt:** `bdu` und `topics` stehen nicht mehr in `MODULE_NAMES`, `MODULE_OFF_TEXT`, `CHAT_FEATURES`, `CHAT_SENDER_DEFAULTS` und den Log-Präfixen in `server.js`.
   - **Reihenfolge:** `MODULE_ORDER` und `CHAT_FEATURE_ORDER` halten die bisherige Reihenfolge in Konsole, Webkonsole, `modules.json`, `chat_senders.json` und der Startzeile „Bot-Account: …“.
@@ -26,6 +33,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
   - **Fehler in Routen:** Ein Fehler in einer Route eines Moduls antwortet mit 500 und `{ "error": "Interner Fehler", "module": "<name>" }` ohne Stack und erscheint mit Modulname im Log.
 
 ### Tests
+- `test/modules-test.js`: Lebenszyklus `start`/`stop` mit Namen, ohne Namen, Fehlern und ungültigem Haken (M24).
 - `test/core-test.js`: Schalter und Chat-Funktionen später anmelden, mit fester Reihenfolge und gespeichertem Wert (Z7, C7). `test/modules-test.js`: Weitergabe der Haken an den Kern (M23).
 - Vertragstest: Eine geänderte Reihenfolge erscheint je vertauschtem Paar („`<a>` jetzt vor `<b>`“) statt nur als „andere Reihenfolge“. So deckt eine erlaubte Vertauschung keine späteren zu.
 - `test/modules-test.js`: Chat-Befehl eines Moduls mit Namen an der alten Stelle der Kette, danach nicht doppelt (M22).
