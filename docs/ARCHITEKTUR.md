@@ -36,7 +36,7 @@ Aufteilung nach ADR 0027: Kern in `core/`, Funktionen ziehen nach und nach in `m
 | `core/store.js` | `writeJsonAtomic`, `writeTextAtomic`: erst in eine Hilfsdatei `<datei>.tmp`, dann umbenennen. Hält OneDrive die Datei fest, schreibt es sie direkt und entfernt die Hilfsdatei. Seit 28.11.2026 laufen alle Laufzeitdateien hierüber (JSON-Dateien und die `.txt`-Berichte); das Format ist unverändert. |
 | `core/log.js` | `createLog` (`installConsole` umhüllt `console.log/info/warn/error`, `logIfChanged`, `sanitize`, `writeEntry`; Puffer `buffer`, Verbindungen `clients`, Fehlerprotokoll `errorLog`; `onError` zählt Fehler in der Statistik), `redactedValues` (Secrets, Webhook-Adresse samt Host und ID) |
 | `core/http.js` | `createAccess` (`isAllowedOrigin`, `isLoopbackRequest`, `hasLoopbackHost`, `requireLocalRequest` mit eigener 403-Antwort, `isLocalWidgetRequest` ohne Antwort, `requestLogger(isQuiet)`, `install` für Herkunftsprüfung, CORS und `Cache-Control: no-store`; `corsAllowAll`, `allowedOrigins`) |
-| `core/modules.js` | `createModuleHost({ events })`: Anmeldung der Module. `add(modul)` (trägt dessen `on` in den Ereignisbus ein, prüft Empfänger und Schritte), `mountRoutes(app, 'widget'\|'admin', name?)`, `mountEventSub(eventsub, 'welcome'\|'handlers', name?)` (seit 3d), `handleConsole(cmd, parts)`, `handleChat(evt, { isMod })` und `chatCommandNames()` (seit 3d), `helpLines(name?)`, `isQuiet(req, res)`, `pollPaths()` (seit 3d), `silentEffectsVisible()`, `overview()`, `events`. Mit Namen hängt `server.js` ein Modul an seiner bisherigen Stelle ein (Übergang, damit Reihenfolge von Routen, Hilfe, Abos und Logzeilen gleich bleibt); ohne Namen kommen die übrigen Module dran |
+| `core/modules.js` | `createModuleHost({ events })`: Anmeldung der Module. `add(modul)` (trägt dessen `on` in den Ereignisbus ein, prüft Empfänger und Schritte), `mountRoutes(app, 'widget'\|'admin', name?)`, `mountEventSub(eventsub, 'welcome'\|'handlers', name?)` (seit 3d), `handleConsole(cmd, parts)`, `handleChat(evt, { isMod }, name?)` und `chatCommandNames()` (seit 3d, Name seit Schritt 4), `helpLines(name?)`, `isQuiet(req, res)`, `pollPaths()` (seit 3d), `silentEffectsVisible()`, `overview()`, `events`. Mit Namen hängt `server.js` ein Modul an seiner bisherigen Stelle ein (Übergang, damit Reihenfolge von Routen, Hilfe, Abos, Chat-Befehlen und Logzeilen gleich bleibt); ohne Namen kommen die übrigen Module dran |
 | `core/eventsub.js` | `createEventSub` (Schritt 3d, erster Teil): EventSub-Verbindung mit `connect(reconnectUrl)`, Keepalive, Wiederverbindung und Entdopplung der Nachrichten (`metadata.message_id`). Dazu `afterWelcome(besitzer, schritt)` für Abos und Ausgangsstände nach jedem frischen `session_welcome` (nacheinander, in der Reihenfolge der Anmeldung), `on(typ, besitzer, fn(event, msg))` als Verteiler je Ereignistyp (Empfänger nacheinander), `createSubscription(session, typ, version, bedingung)` über `twitchApi`, `hasConnection()`, `isConnected()`. Ein Fehler eines Schritts oder Empfängers, auch asynchron, hält die folgenden nicht auf. Er erscheint als `[EventSub] <besitzer>: Fehler bei <typ>: …` bzw. `… Fehler nach dem Welcome: …`. Bis 3d brach er die übrigen Empfänger derselben Nachricht bzw. die restlichen Abos ab. Aus `server.js` kommen `WebSocket`, `twitchApi` und `getValidAccessToken`; Abos und Empfänger meldet `server.js` im Abschnitt „EVENTSUB – ANMELDUNG“ an |
 | `core/events.js` | `createEvents` (Schritt 3c): interner Ereignisbus mit `on(ereignis, besitzer, fn)`, `emit(ereignis, daten)` und `eventNames()`. Fehler fängt er je Empfänger ab, auch abgelehnte Promises (Abschnitt „Interne Ereignisse“) |
 | `core/guard.js` | `createRejectionGuard` (Nachtrag, Abschnitt 10): `install()` meldet sich für `unhandledRejection` an, `handle(grund)`, `stats()` → `{ count, last_at, last_text }`. Ein unbehandeltes abgelehntes Promise kommt als `[Fehler] Unbehandelter asynchroner Fehler, der Server läuft weiter: …` mit Stack ins Log und Fehlerprotokoll und wird gezählt. Gleicher Text direkt hintereinander wird nur einmal geloggt, aber gezählt. Der Server läuft weiter; `uncaughtException` beendet ihn wie bisher. Anzeige in der Webkonsole (Karte „Server“, `unhandled_errors` in `/api/admin/overview`, nicht in `/status`) |
@@ -58,7 +58,7 @@ Aufteilung nach ADR 0027: Kern in `core/`, Funktionen ziehen nach und nach in `m
   - `modOnly`: Der Befehl gilt nur für Mods und den Broadcaster.
   - `cooldownMs`: Abstand je Befehl, für alle Zuschauer zusammen.
   - Abgewiesene Aufrufe erscheinen als Logzeile `[<modul>] <befehl> von @<login> ignoriert – …`.
-  - Reihenfolge: `server.js` ruft die Befehle der Module am Ende der Chat-Kette auf (`moduleHost.handleChat`).
+  - Reihenfolge: `server.js` ruft die Befehle der Module am Ende der Chat-Kette auf (`moduleHost.handleChat`). Ein umgezogener Befehl bleibt mit Namen an seiner bisherigen Stelle in der Kette (`handleChat(evt, opts, 'bdu')` für `!bdu`) und fehlt dann am Ende.
   - Abgrenzung: Doppelte Befehle und Befehle, die `server.js` selbst behandelt (`SERVER_CHAT_COMMANDS`), lehnt `add()` ab. Die Chat-Brücke leitet Befehle der Module nicht an Verbraucher weiter.
 - `eventsub` (seit 3d): `{ afterWelcome: [schritt(sessionId)], on: { '<typ>': fn(event, msg) } }`.
   - `afterWelcome`: Das Modul legt dort seine Abos selbst an (`ctx.createSubscription`) und holt seinen Ausgangsstand.
@@ -83,6 +83,7 @@ Aufteilung nach ADR 0027: Kern in `core/`, Funktionen ziehen nach und nach in `m
 |---|---|
 | `modules/topics/` (ADR 0020, 0021) | `createTopicsModule`: Datei `topics.json`, Ereignisse an Widgets und Plugin, Effekte über `ctx.effects.schedule`, `/api/topics`, `/api/topics/stream`, `POST /api/topics/:action`, `/api/admin/topics…`, Konsole `topics …`, Testmodus (still im HTTP-Protokoll, stille Effekte sichtbar), Teil `topics` der Übersicht; Konstanten `TOPICS_*`, `ADMIN_TOPICS_PATH`. `ctx`: `state` (Schalter `topics`), `effects`, `logIfChanged`, `isLocalWidgetRequest`, `requireAdminWrite`, `adminJsonLimit`, `deckPath`. Zustand und Regeln weiter in `lib/topics.js` |
 | `modules/subgoal/` (Spec `sub-goal-counter.md`, Issue #60) | `createSubgoalModule` (Schritt 3d, Pilot für EventSub). Inhalt:<br>• Datei `subgoal_cache.json`<br>• nach dem Welcome die Abos `channel.goal.begin`/`.progress`/`.end` (Logzeile „Goal-Subscriptions aktiv …“) und der Ausgangsstand per `GET /helix/goals`<br>• Empfänger für `channel.goal.*` (Reihenfolge späterer Ereignisse über `startedAt`) und `stream.online` (Stand neu holen)<br>• `GET /api/twitch/subcounter` (`pollPaths`), Konsole `subgoal refresh\|show`, Teil `subgoal` der Übersicht<br>• Konstanten `SUB_GOAL_TYPES`, `SUBCOUNTER_PATH`<br>`ctx`: `twitch` (nur `twitchApi`, `getValidAccessToken`, `loadTokens`, seit Z7 nicht mehr der ganze Auth-Dienst), `createSubscription` (direkt aus `core/eventsub.js`), `writeJson`, `logIfChanged`. `server.js` hängt Route, Hilfezeilen und Schritte nach dem Welcome an der bisherigen Stelle ein |
+| `modules/bdu/` (ADR 0014, 0017, Spec `bdu-chat.md`) | `createBduModule` (Schritt 4). Inhalt:<br>• Chat-Befehl `!bdu` mit Limits, Tagesobergrenze, Funkstille und Störungsmeldung (Issue #99); prüft zusätzlich die alte Regel „genau `!bdu` oder `!bdu ` am Anfang“<br>• `GET /api/bdu/stream` (Events an das Enigma-Widget), `POST /api/bdu/answer`<br>• Konsole `bdu show\|silence off\|activate\|deactivate`<br>• Empfänger `module.switched` (offene Anfragen verwerfen) und EventSub `stream.online` (Funkstille wegen Tageskontingent aufheben)<br>• `widgetConnected()` und `silenceUntilText()` für die Felder `bdu_widget_connected` und `bdu_silence_until` in `/status` und `/api/admin/overview` (unverändert oben in der Antwort, kein eigener Teil `bdu`)<br>• Konstanten `BDU_*`, `formatClock`; Zustand nur im Arbeitsspeicher<br>`ctx`: `state` (Schalter `bdu`), `sendChat` (`sendChatMessage` aus `core/chat.js`, Funktion `bdu`), `stats`, `isLocalWidgetRequest`. `server.js` hängt Routen, Hilfezeilen, `!bdu` und den `stream.online`-Empfänger an der bisherigen Stelle ein. `MODULE_NAMES`, `CHAT_FEATURES`, `CHAT_SENDER_DEFAULTS` und das Log-Präfix für `bdu` stehen wie bei Topics noch in `server.js` |
 
 `/api/deck` (Stream-Deck-Übersicht) bleibt in `server.js`, weil es auch den Clip-Moment betrifft.
 
@@ -109,7 +110,9 @@ Aufteilung nach ADR 0027: Kern in `core/`, Funktionen ziehen nach und nach in `m
 - Home-Assistant-Payloads für `follow`, `sub`, `gift` und `topic_active`
 - das Startlog, mit normalisierten Zahlen, IDs und dem wechselnden Hinweis von dotenv
 
-Eine Abweichung ist nur erlaubt, wenn sie in `ERLAUBT` im Test mit ihrem PR steht. Eine erlaubte Abweichung, die nicht mehr auftritt, macht den Test ebenfalls rot. Stand 28.11.2026 ist nur `unhandled_errors` erlaubt (PR #113).
+Eine Abweichung ist nur erlaubt, wenn sie in `ERLAUBT` im Test mit ihrem PR steht. Eine erlaubte Abweichung, die nicht mehr auftritt, macht den Test ebenfalls rot. Eine geänderte Reihenfolge meldet der Test seit Schritt 4 je vertauschtem Paar („`<a>` jetzt vor `<b>`“), damit eine erlaubte Vertauschung keine späteren verdeckt. Erlaubt sind Stand 29.11.2026:
+- `unhandled_errors` (PR #113)
+- `POST /api/bdu/answer` jetzt vor `GET /api/privacy/optouts`: Das Modul BdU-Chat hängt beide Routen an einer Stelle ein, die Pfade überschneiden sich nicht
 - **Neu aufnehmen:** `node test/vertrag-test.js <alter-stand>/server.js aufnehmen <datei>`, zum Beispiel in einem Arbeitsbaum von `5e44516`.
 
 **Golden Master (ADR 0027, zweiter Nachtrag, Befund Z1):** `test/golden-test.js` prüft die Inhalte, nicht nur die Form. Er spielt einen festen Ablauf ab:
@@ -138,14 +141,15 @@ Nach ADR 0027, Nachtrag, Abschnitt 4, bekommt jede veränderliche Variable auf o
 - **Nach Schritt 3b:** 27; `chatSenders` und `botLastError` liegen in `core/chat.js`.
 - **Nach Schritt 3c:** 23.
 - **Nach Schritt 3d, Teil 1:** 21.
-- **Nach den Kerndiensten (Z7):** 18, mit diesen Besitzern.
+- **Nach den Kerndiensten (Z7):** 18.
+- **Nach dem Modul BdU-Chat (Schritt 4):** 10, mit diesen Besitzern.
 
 | Variable(n) | Besitzer | Stand |
 |---|---|---|
 | Modul-Schalter (bisher `moduleSwitches`), Kategorie (bisher `currentCategory`, `currentCategoryChangedAt`, `currentCategoryConfirmedAt`) | `core/state.js` | umgezogen (3c) |
 | `eventSubWs`, `eventSubReconnectTimer` (jetzt `activeWs`, `reconnectTimer`) | `core/eventsub.js` | umgezogen (3d) |
 | `httpDebug` | Kern, HTTP-Protokoll (`core/http.js`, mit `isQuietRequest`) | offen |
-| `bduLastAcceptedAt`, `bduLastWarningAt`, `bduLastErrorNoticeAt`, `bduSilenceUntil`, `bduSilenceEndedAt`, `bduDailyKey`, `bduDailyCount`, `bduRequestCounter` | Modul `bdu` | Schritt 4 |
+| `bduLastAcceptedAt`, `bduLastWarningAt`, `bduLastErrorNoticeAt`, `bduSilenceUntil`, `bduSilenceEndedAt`, `bduDailyKey`, `bduDailyCount`, `bduRequestCounter` (jetzt ohne Präfix `bdu`) | `modules/bdu/` | umgezogen (4) |
 | `uboatHistory`, `uboatHistoryPreview` | Modul `uboat` | Schritt 4 |
 | `chatResults`, `consumerPollLastStart`, `consumerPollScopeMissing` | Modul `predictions` | Schritt 4 |
 | `lastRaidstatsCommandAt`, `lastRaidGreetingSentAt`, `isProcessingQueue` | Modul `raid` | Schritt 4 |
@@ -161,7 +165,7 @@ Die `!privat`-Liste (`privacyOptouts`) war eine Konstante mit veränderlichem In
 | `raidQueue` | Modul `raid` |
 | `shoutedOutThisSession` | Modul `whitelist` (geleert bei `stream.online`) |
 | `lastPrivacyCommandByUser` | Modul `privacy` |
-| `bduClients`, `bduPending`, `bduAcceptedByUser` | Modul `bdu` |
+| `bduClients`, `bduPending`, `bduAcceptedByUser` (jetzt `clients`, `pending`, `acceptedByUser`) | `modules/bdu/` (umgezogen, Schritt 4) |
 | `karteiPrivacyNames` | Modul `kartei` |
 | `uboatLastAnswerByUser` | Modul `uboat` |
 
@@ -178,7 +182,7 @@ Die `!privat`-Liste (`privacyOptouts`) war eine Konstante mit veränderlichem In
 | Ereignis | Erzeuger | Bedeutung, Daten | Empfänger |
 |---|---|---|---|
 | `stream.new` | `server.js`, EventSub `stream.online` | Eine neue Stream-Session beginnt, keine Wiederaufnahme nach Unterbrechung. Ohne Daten. | `topics`: Intro-Topics von vorn |
-| `module.switched` | `core/state.js`, `switchModule` (Konsole, Webkonsole) | Ein Modul-Schalter wurde betätigt: `{ key, on, changed }`. `changed` ist `false`, wenn der Schalter schon so stand. | `topics`: blendet bei eigenem Schalter aus bzw. ein. Noch in `server.js`: `bdu` verwirft beim Ausschalten offene Anfragen, `uboat` gibt beim Einschalten ohne `UBOAT_SAVES_DIR` einen Hinweis, `kartei` gibt einen Hinweis bzw. stößt eine Veröffentlichung an |
+| `module.switched` | `core/state.js`, `switchModule` (Konsole, Webkonsole) | Ein Modul-Schalter wurde betätigt: `{ key, on, changed }`. `changed` ist `false`, wenn der Schalter schon so stand. | `topics`: blendet bei eigenem Schalter aus bzw. ein. `bdu`: verwirft beim Ausschalten offene Anfragen. Noch in `server.js`: `uboat` gibt beim Einschalten ohne `UBOAT_SAVES_DIR` einen Hinweis, `kartei` gibt einen Hinweis bzw. stößt eine Veröffentlichung an |
 
 **Noch in `server.js`:**
 
@@ -196,7 +200,7 @@ Die `!privat`-Liste (`privacyOptouts`) war eine Konstante mit veränderlichem In
 | Ergebniszeilen | `lib/result-messages.js` (`predictionResultMessage`, `pollResultMessage`: Texte wie in den Widgets; `createResultAnnouncer`: einmal je ID, nur wenn vorher offen gesehen); in `server.js` `predictionAnnouncer`, `pollAnnouncer`, `announceResult`, `loadChatResults`/`saveChatResults`, `setChatResult` (Spec `wetten-abstimmungen.md`, Schritt 3b) |
 | Sub-Goal | umgezogen nach `modules/subgoal/` (siehe oben) |
 | Event-Log, Effekt-Modus | in `core/effects.js` (siehe oben); `server.js` nutzt `effects.eventLog()` (Webkonsole, Konsole `events`), `effects.mode()`, `effects.setMode()` und `effects.modes` (Webkonsole, Konsole `effects`) |
-| Modul-Schalter | in `core/state.js` (siehe oben). `server.js`: `MODULE_NAMES`, `MODULE_OFF_TEXT`, Kurznamen `switchModule` und `moduleStateLabel` aus `state`, Empfänger von `module.switched` für `bdu`, `uboat` und `kartei`. Abgefragt über `state.isEnabled` in `handleBduCommand`, `handleUboatCommand`, der Stream-Kartei und der Webkonsole |
+| Modul-Schalter | in `core/state.js` (siehe oben). `server.js`: `MODULE_NAMES`, `MODULE_OFF_TEXT`, Kurznamen `switchModule` und `moduleStateLabel` aus `state`, Empfänger von `module.switched` für `uboat` und `kartei`. Abgefragt über `state.isEnabled` in `handleUboatCommand`, der Stream-Kartei, der Webkonsole und den Modulen |
 | Effekt-Queue | in `core/effects.js` (siehe oben). `server.js`: `effects.schedule` für Follow, Sub und Gift, `describeEffect` (Text je Effekttyp) und `SILENT_EFFECT_TYPES` (kein Log, kein Event-Log, keine Statistik); beide ziehen mit ihren Bereichen um |
 | Intro-Topics (ADR 0020, 0021) | umgezogen nach `modules/topics/` (siehe oben). `server.js`: `moduleHost` (Anmeldung) und `DECK_PATH`. `lib/topics.js`: `createTopics` (`getState`, `getConfig`, `next`, `back`, `toggle`, `reset`, `setItems`, `setDisplay`, `notifyEnabledChanged`), `validateItems`, `validateDisplay` |
 | Entdoppelung | Nachrichten (`message_id`) in `core/eventsub.js`. `server.js`: Effekte je Nutzer mit `pruneOldEntries`, `wasRecentlyTriggered`; RAM: `recentSubByUser`, `recentFollowByUser` |
@@ -208,7 +212,7 @@ Die `!privat`-Liste (`privacyOptouts`) war eine Konstante mit veränderlichem In
 | Chat | `isModOrBroadcaster`, `handleChatCommand`, `handleWhitelistShoutout`, `getChannelActivity`, `buildWhitelistShoutoutMessage`, `formatDateDe`, `loadWhitelistChecks`, `saveWhitelistChecks`, `recordWhitelistCheck`, `printWhitelistChecks` (ADR 0015), `sendChatMessage` (optional als Reply, kürzt auf `CHAT_MAX_CHARS`; mit `feature` über den Bot, wenn `chatSenders[feature]` „bot“ ist), `sendShoutout` |
 | Kategorie | Wert und Zeitpunkte in `core/state.js` (siehe oben). `server.js`: `refreshChannelCategory` (beim `session_welcome`), `setCurrentCategory` (auch aus `channel.update`; Logzeile mit Stand des Soldbuchs, Kategorie der Stream-Session) |
 | UBOAT-Soldbuch (ADR 0016) | `server.js`: `handleUboatCommand`, `isUboatCategoryActive`, `loadUboatCrewMap`, `saveUboatCrewMap`, `printUboatStatus`; RAM: `uboatCrew`, `uboatLastAnswerByUser`. `lib/uboat-crew.js`: `createUboatCrew` (`start`, `stop`, `reload`, `getState`, `hasData`, `findMember`, `formatAkte`; Option `onLoad` nach jedem eingelesenen Spielstand), `normalizeName` (auch für die Stream-Kartei); intern `STATUS_LABELS`, `WOUNDED_STATUS_LABELS`; RAM: gelesener Spielstand und Crew. `lib/uboat-save.js`: `parseSave`, `parseLocales` (Aufruf `node lib/uboat-save.js <Spielstand> [Locales.dat]` zur Diagnose) |
-| BdU-Chat (ADR 0014) | `handleBduCommand`, `failBduRequest`, `sendBduChatMessage`, `startBduSilence`, `isBduSilenceActive`, `bduDailyLimitReached`, `printBduStatus`, `formatClock`; RAM: `bduClients`, `bduPending`, `bduAcceptedByUser`, `bduLastAcceptedAt`, `bduLastWarningAt`, `bduLastErrorNoticeAt`, `bduSilenceUntil`, `bduSilenceEndedAt`, `bduDailyKey`, `bduDailyCount`, `bduRequestCounter` |
+| BdU-Chat (ADR 0014) | umgezogen nach `modules/bdu/` (siehe oben). `server.js`: `bduModule` für `bdu_widget_connected` und `bdu_silence_until` in `buildRuntimeStatus`, Startzeile „BdU-Chat: …“ |
 | Chat-Brücke (ADR 0025) | `lib/chat-bridge.js` (`parseSubscription`, `matches`, `isForwardable`, `chatEvent`); in `server.js` `chatBridgeClients`, `forwardChatToBridge` (zuerst im Chat-Handler), `notifyPrivacyChange` (aus `handlePrivacyCommand`), `chatBridgeExcludedLogins`; `SERVER_CHAT_COMMANDS`, `CHAT_BRIDGE_FEATURES` (Spec `chat-bruecke.md`) |
 | Stream-Kartei (ADR 0026) | `lib/stream-kartei.js` (`buildUboatCrew`, `contentHash`, `uboatFiles`, `createKarteiScheduler`: höchstens alle `STREAM_KARTEI_MIN_GAP_MS`, nur bei Änderung, dringend ohne Abstand, 401/403 sperren bis Neustart); `lib/github-publisher.js` (`createGithubPublisher`: `publish` ersetzt den Zweig `data` durch einen Commit ohne Vorgänger, `readFile`, `tokenExpiresAt`; eigener Client über `axios`, nicht `twitchApi`). In `server.js`: `buildKarteiData`, `karteiPrivateNames` (Login und Anzeigename der `!privat`-Zuschauer über `GET /users?id=`), `karteiHiddenNames`, `requestKartei` (aus `onLoad`, `handlePrivacyCommand`, `uboat map`, Modulschalter), `isPrivateLogin` (`uboat map` sperrt `!privat`), `karteiOverview`, `printKarteiStatus`; RAM: `karteiPrivacyNames`, Zustand des Schedulers (Spec `stream-kartei.md`) |
 | Raid | `enqueueRaidEvent`, `processRaidQueue`, `handleRaidEvent`, `buildBaseMessage`, `buildGameMessage`, `buildRankRepeatMessage`, `buildRepeatOnlyMessage`, `buildViewerRankMessage`, `buildClosingMessage`; RAM: `raidQueue`, `isProcessingQueue`, `lastRaidGreetingSentAt`, `lastRaidstatsCommandAt` |
@@ -362,7 +366,7 @@ Alle Subscriptions werden beim `session_welcome` einer frischen Verbindung angel
 | `channel.raid` | 1 | `to_broadcaster_user_id` | `notifyRaidToBridge` (Ereignis `raid` der Chat-Brücke), dann `enqueueRaidEvent` |
 | `channel.raid` | 1 | `from_broadcaster_user_id` | `streamSession.onRaidOut` |
 | `channel.chat.message` | 1 | `broadcaster_user_id`, `user_id` (je Broadcaster) | `handleChatCommand`, `handleBduCommand`, `handleUboatCommand`, `handleWhitelistShoutout` |
-| `stream.online` | 1 | `broadcaster_user_id` | `streamSession.onOnline`, `shoutedOutThisSession` leeren; danach `modules/subgoal` holt den Stand |
+| `stream.online` | 1 | `broadcaster_user_id` | `streamSession.onOnline`, `shoutedOutThisSession` leeren; danach hebt `modules/bdu` eine Funkstille wegen Tageskontingent auf, `modules/subgoal` holt den Stand |
 | `stream.offline` | 1 | `broadcaster_user_id` | `streamSession.onOffline` |
 | `channel.poll.begin`, `.progress` | 1 | `broadcaster_user_id` | `pollTracker.handleEvent` (Stand am Endpunkt); Scope `channel:read:polls` |
 | `channel.poll.end` | 1 | `broadcaster_user_id` | `pollTracker.handleEvent` und `recordPollEnd` (Statistik) |
@@ -465,7 +469,7 @@ Seit ADR 0027 stehen die Konstanten des Kerns in `core/config.js`: `DEFAULT_CORS
 | `EFFECT_MODES` | `auto`, `off` | Erlaubte Modi |
 | `TWITCH_LOGIN_PATTERN` / `TWITCH_ID_PATTERN` | `^[a-z0-9_]{1,25}$` / `^\d{1,20}$` | Prüfung von Eingaben der Webkonsole |
 | `APP_VERSION` | aus `package.json` | Anzeige in der Webkonsole |
-| `BDU_COMMAND` | `!bdu` | Chat-Befehl (Groß-/Kleinschreibung egal) |
+| `BDU_COMMAND` | `!bdu` | Chat-Befehl (Groß-/Kleinschreibung egal); diese und die folgenden `BDU_*` in `modules/bdu/index.js` |
 | `BDU_MAX_INPUT_CHARS` | 200 | Kürzung des Textes nach dem Befehl |
 | `BDU_GLOBAL_COOLDOWN_MS` | 180000 | Abstand zwischen angenommenen Anfragen |
 | `BDU_USER_WINDOW_MS` / `BDU_USER_MAX` | 1800000 / 3 | Anfragen je Nutzer im Zeitfenster |

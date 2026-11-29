@@ -32,6 +32,7 @@ const { createEffects } = require('./core/effects');
 // Module (ADR 0027): melden Endpunkte, Konsolenbefehle und ihren Teil der Webkonsole über core/modules.js an
 const { createTopicsModule } = require('./modules/topics');
 const { createSubgoalModule } = require('./modules/subgoal');
+const { createBduModule } = require('./modules/bdu');
 
 const app = express();
 const {
@@ -57,7 +58,7 @@ const WHITELIST_CHECKS_FILE = './whitelist_checks.json';   // Auffälligkeiten d
 const UBOAT_CREW_MAP_FILE = './uboat_crew_map.json';       // Zuordnung Twitch-Login -> Name im Spiel (ADR 0016)
 const UBOAT_HISTORY_FILE = './uboat_crew_history.json';    // Verlauf je Kampagne: gesicherte Lebensläufe, Feindfahrten je Person (Stream-Kartei 1c)
 // Konsolenbefehle, die der rl.on('line')-Handler unten selbst behandelt; Module dürfen sie nicht noch einmal anmelden (core/modules.js)
-const CONSOLE_COMMANDS_IN_SERVER = ['bdu', 'bot', 'effects', 'events', 'help', 'http', 'kartei', 'results', 'uboat', 'whitelist'];
+const CONSOLE_COMMANDS_IN_SERVER = ['bot', 'effects', 'events', 'help', 'http', 'kartei', 'results', 'uboat', 'whitelist'];
 // modules.json und privacy_optouts.json: Dateinamen in core/config.js, Stand in core/state.js
 const MODULE_NAMES = { bdu: 'BdU-Chat', uboat: 'UBOAT-Soldbuch', topics: 'Intro-Topics', kartei: 'Stream-Kartei' };   // per Konsole und Webkonsole schaltbare Module, Standard: an
 const MODULE_OFF_TEXT = { topics: 'Stream-Deck-Tasten werden ignoriert, das Widget blendet aus',
@@ -178,27 +179,13 @@ const ADMIN_JSON_LIMIT = '1kb';                   // Webkonsole-Aktionen senden 
 const TWITCH_LOGIN_PATTERN = /^[a-z0-9_]{1,25}$/;
 const TWITCH_ID_PATTERN = /^\d{1,20}$/;
 
-// BdU-Chat (!BdU, siehe ADR 0014 und docs/specs/bdu-chat.md)
-const BDU_COMMAND = '!bdu';
-const BDU_MAX_INPUT_CHARS = 200;                  // Text nach "!BdU" wird darauf gekürzt
-const BDU_GLOBAL_COOLDOWN_MS = 3 * 60 * 1000;     // höchstens eine angenommene Anfrage je 3 Minuten
-const BDU_USER_WINDOW_MS = 30 * 60 * 1000;        // je Nutzer ...
-const BDU_USER_MAX = 3;                           // ... höchstens 3 angenommene Anfragen in 30 Minuten
-const BDU_WARNING_COOLDOWN_MS = 10 * 60 * 1000;   // Warnung bei Limit-Verstoß höchstens einmal je 10 Minuten
-const BDU_ANSWER_TIMEOUT_MS = 120 * 1000;         // Widget hält Anfragen bis 60 s für den Kaleu zurück
-const BDU_SILENCE_MS = 30 * 60 * 1000;            // Funkstille nach erschöpftem KI-Kontingent (Minutenlimit)
-const BDU_DAILY_LIMIT = 60;                       // angenommene Chat-Anfragen je Kalendertag (0 = keine Grenze)
-const BDU_SSE_PING_MS = 30 * 1000;                // Lebenszeichen auf der Events-Verbindung
-const BDU_REPLY_PREFIX = 'FT vom BdU: ';         // nur wenn der Broadcaster sendet; DerBdu postet die Antwort ohne Präfix (ADR 0017)
-const BDU_WARNING_TEXT = 'Funkverkehr einschränken, Feind peilt ein!';
-// Fehler des Widgets oder keine Antwort binnen BDU_ANSWER_TIMEOUT_MS (Issue #99): Störungsmeldung, Anfrage nicht anrechnen
-const BDU_ERROR_TEXT = 'Funkspruch nicht durchgekommen, Störung im Äther. Später erneut funken!';
-const BDU_ERROR_NOTICE_COOLDOWN_MS = 2 * 60 * 1000;   // Störungsmeldung höchstens einmal je 2 Minuten (gestörte KI, viele Versuche)
+// BdU-Chat (!BdU, ADR 0014, docs/specs/bdu-chat.md): Modul modules/bdu (ADR 0027), Konstanten dort
 
 // UBOAT-Soldbuch (!soldbuch, siehe ADR 0016 und docs/specs/uboat-personalakte.md)
 const UBOAT_COMMAND = '!soldbuch';                // Vergleich ohne Groß-/Kleinschreibung, "!Soldbuch" geht auch
-// Befehle, die der Server selbst beantwortet: gehen nicht über die Chat-Brücke an Verbraucher (Nutzer, 20.11.2026)
-const SERVER_CHAT_COMMANDS = [BDU_COMMAND, UBOAT_COMMAND, PRIVACY_COMMAND, '!raidstats'];
+// Befehle, die server.js selbst beantwortet: gehen nicht über die Chat-Brücke an Verbraucher (Nutzer, 20.11.2026);
+// die Befehle der Module (z. B. !bdu) kommen über moduleHost.chatCommandNames() dazu
+const SERVER_CHAT_COMMANDS = [UBOAT_COMMAND, PRIVACY_COMMAND, '!raidstats'];
 const UBOAT_USER_COOLDOWN_MS = 60 * 1000;         // je Zuschauer höchstens eine Antwort pro Minute
 const UBOAT_CATEGORY_NAMES = ['UBOAT'];           // Twitch-Kategorie, in der der Befehl antwortet (Name im Stream vom 11.11.2026 bestätigt)
 const UBOAT_SAVE_SETTLE_MS = 3 * 1000;            // Spielstand erst lesen, wenn er so lange unverändert ist
@@ -560,15 +547,15 @@ moduleHost.add(createSubgoalModule({
   writeJson: writeJsonAtomic,
   logIfChanged,
 }));
+// BdU-Chat (ADR 0027, Schritt 4); /status und die Webkonsole lesen widgetConnected() und silenceUntilText()
+const bduModule = moduleHost.add(createBduModule({
+  state,
+  sendChat: sendChatMessage,
+  stats,
+  isLocalWidgetRequest,
+}));
 
 // Folgen eines Modul-Schalters für Bereiche, die noch in server.js stehen (ziehen mit ihrem Modul um)
-events.on('module.switched', 'bdu', ({ key, on, changed }) => {
-  if (key === 'bdu' && !on && changed && bduPending.size) {
-    // Antworten auf bereits weitergereichte Anfragen nicht mehr posten
-    for (const [id, p] of bduPending) { clearTimeout(p.timer); bduPending.delete(id); }
-    console.log('[BdU] Offene Anfragen verworfen');
-  }
-});
 events.on('module.switched', 'uboat', ({ key, on }) => {
   if (key === 'uboat' && on && !uboatCrew) {
     console.log('[UBOAT] Hinweis: UBOAT_SAVES_DIR ist nicht gesetzt – das Soldbuch antwortet erst, wenn der Ordner in der .env steht (Neustart nötig)');
@@ -777,28 +764,8 @@ app.post(CHAT_BRIDGE_SEND_PATH, express.json({ limit: CHAT_BRIDGE_JSON_LIMIT }),
   res.json({ ok: true, sent: Boolean(sent), sender });
 });
 
-app.get('/api/bdu/stream', (req, res) => {
-  if (!isLocalWidgetRequest(req, '/api/bdu/stream')) {
-    return res.status(403).json({ error: 'Nur für lokale Aufrufe über localhost oder 127.0.0.1' });
-  }
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'Connection': 'keep-alive'
-  });
-  res.write('retry: 5000\n\n');
-  res.write(`event: hello\ndata: ${JSON.stringify({ server: 'twitch-companion-js-server', bduChat: true })}\n\n`);
-  const client = { res, connectedAt: Date.now(), origin: req.headers.origin || '-' };
-  client.ping = setInterval(() => res.write(': ping\n\n'), BDU_SSE_PING_MS);
-  bduClients.push(client);
-  console.log(`[BdU] Enigma-Widget verbunden (Herkunft: ${client.origin}, verbunden: ${bduClients.length})`);
-  req.on('close', () => {
-    clearInterval(client.ping);
-    const i = bduClients.indexOf(client);
-    if (i >= 0) bduClients.splice(i, 1);
-    console.log(`[BdU] Enigma-Widget getrennt (verbunden: ${bduClients.length})`);
-  });
-});
+// BdU-Chat (modules/bdu): /api/bdu/stream und /api/bdu/answer
+moduleHost.mountRoutes(app, 'widget', 'bdu');
 
 // ── !privat: Liste für Widgets, damit sie ausgenommene Zuschauer weglassen (Issue #44). Nur lokal, wie /token ──
 app.get(PRIVACY_OPTOUTS_PATH, (req, res) => {
@@ -806,35 +773,6 @@ app.get(PRIVACY_OPTOUTS_PATH, (req, res) => {
     return res.status(403).json({ error: 'Nur für lokale Aufrufe über localhost oder 127.0.0.1' });
   }
   res.json({ userIds: state.privateUserIds() });
-});
-
-// ── BdU-Chat: Antwort des Widgets ──
-app.post('/api/bdu/answer', express.json({ limit: '16kb' }), async (req, res) => {
-  if (!isLocalWidgetRequest(req, '/api/bdu/answer')) {
-    return res.status(403).json({ error: 'Nur für lokale Aufrufe über localhost oder 127.0.0.1' });
-  }
-  const { id, status, text, error } = req.body || {};
-  const pending = bduPending.get(id);
-  if (!pending) {
-    console.log(`[BdU] Antwort zu unbekannter oder abgelaufener Anfrage ${id} verworfen`);
-    return res.status(404).json({ ok: false, error: 'Anfrage unbekannt oder abgelaufen' });
-  }
-  bduPending.delete(id);
-  clearTimeout(pending.timer);
-
-  if (status === 'ok' && typeof text === 'string' && text.trim()) {
-    await sendBduChatMessage(text.trim(), pending.messageId, BDU_REPLY_PREFIX);
-    stats.count('enigma_answers');
-    console.log(`[BdU] Antwort an @${pending.userLogin} gepostet (${Math.round((Date.now() - pending.acceptedAt) / 1000)} s nach Annahme)`);
-    return res.json({ ok: true });
-  }
-  if (status === 'quota') {
-    startBduSilence(String(error || ''));
-    return res.json({ ok: true, silenceUntil: bduSilenceUntil });
-  }
-  console.log(`[BdU] Widget meldet Fehler zur Anfrage von @${pending.userLogin}: ${error || status || 'unbekannt'}`);
-  failBduRequest(pending);
-  res.json({ ok: true });
 });
 
 // ── Ergebniszeilen (Spec wetten-abstimmungen.md, Schritt 3b): einmal je Wette/Abstimmung, die dieser Prozess offen
@@ -1090,9 +1028,8 @@ function buildRuntimeStatus() {
     bot_configured: Boolean(loadBotConfig()),
     bot_login: loadBotConfig()?.bot_login || null,
     bot_features: botFeatures(),
-    bdu_widget_connected: bduClients.length > 0,
-    // isBduSilenceActive() räumt eine abgelaufene Funkstille ab, sonst stünde hier die alte Uhrzeit (K9)
-    bdu_silence_until: isBduSilenceActive() ? (bduSilenceUntil === Infinity ? 'bis Streamstart' : new Date(bduSilenceUntil).toISOString()) : null,
+    bdu_widget_connected: bduModule.widgetConnected(),
+    bdu_silence_until: bduModule.silenceUntilText(),   // räumt eine abgelaufene Funkstille ab (K9)
     uboat_enabled: Boolean(uboatCrew),
     uboat_active: isUboatCategoryActive(),
     uboat_save: uboatCrew ? uboatCrew.getState().source : null,
@@ -1449,7 +1386,7 @@ eventsub.on('channel.chat.message', 'chat', async evt => {
   }
   await handleChatCommand(evt);
   await handlePrivacyCommand(evt);
-  handleBduCommand(evt);
+  await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }, 'bdu');   // !bdu (modules/bdu), an der bisherigen Stelle
   await handleUboatCommand(evt);
   await handleWhitelistShoutout(evt);
   await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster });   // Chat-Befehle der Module (chatCommands), zuletzt
@@ -1480,12 +1417,9 @@ eventsub.on('stream.online', 'stream', async onlineEvent => {
   }
   shoutedOutThisSession.clear();
   console.log('Stream gestartet – Whitelist-Shoutout-Tracking für diese Session zurückgesetzt');
-  if (bduSilenceUntil === Infinity) {
-    bduSilenceUntil = 0;
-    console.log('[BdU] Stream gestartet – Funkstille (Tageskontingent) aufgehoben');
-  }
-  // den Sub-Goal-Stand holt danach modules/subgoal (eigener Empfänger, nach diesem)
+  // danach hebt modules/bdu die Funkstille wegen Tageskontingent auf, den Sub-Goal-Stand holt modules/subgoal (eigene Empfänger)
 });
+moduleHost.mountEventSub(eventsub, 'handlers', 'bdu');   // stream.online (modules/bdu), an der bisherigen Stelle
 
 eventsub.on('channel.follow', 'effects', evt => {
   console.log(`Neuer Follow: @${evt.user_login}`);
@@ -1863,188 +1797,6 @@ async function handlePrivacyCommand(evt) {
     console.log(`[Privat] @${evt.chatter_user_login} hat den Privatmodus ausgeschaltet`);
   }
   await sendChatMessage(turnOn ? PRIVACY_TEXT_ON : PRIVACY_TEXT_OFF, evt.message_id, 'privacy');
-}
-
-// ═══════════════════════════════════════════════════════════════════
-// BDU-CHAT – Funksprüche aus dem Chat an das Enigma-Widget (ADR 0014)
-// Der Server erkennt "!BdU …", prüft Limits und Funkstille und postet die
-// Antwort. Die Antwort selbst erzeugt das Widget mit seiner KI und seinem Kontext.
-// ═══════════════════════════════════════════════════════════════════
-
-const bduClients = [];                  // offene Events-Verbindungen der Widgets (zuletzt verbundenes erhält Anfragen)
-const bduPending = new Map();           // id -> { messageId, userLogin, userKey, acceptedAt, prevLastAcceptedAt, dailyKey, timer }
-const bduAcceptedByUser = new Map();    // user_id -> [Zeitpunkte angenommener Anfragen]
-let bduLastAcceptedAt = 0;
-let bduLastWarningAt = 0;
-let bduLastErrorNoticeAt = 0;
-let bduSilenceUntil = 0;                // 0 = keine Funkstille, Infinity = bis Streamstart
-let bduSilenceEndedAt = 0;              // Ende der letzten Funkstille (für Verlängerung ohne neue Ansage)
-let bduDailyKey = '';
-let bduDailyCount = 0;
-let bduRequestCounter = 0;
-
-function isBduSilenceActive(now = Date.now()) {
-  if (!bduSilenceUntil) return false;
-  if (now < bduSilenceUntil) return true;
-  bduSilenceEndedAt = bduSilenceUntil;
-  bduSilenceUntil = 0;
-  console.log('[BdU] Funkstille beendet – Chat-Anfragen werden wieder angenommen');
-  return false;
-}
-
-function bduDailyLimitReached(now = Date.now()) {
-  if (!BDU_DAILY_LIMIT) return false;
-  const key = new Date(now).toDateString();
-  if (key !== bduDailyKey) { bduDailyKey = key; bduDailyCount = 0; }
-  return bduDailyCount >= BDU_DAILY_LIMIT;
-}
-
-function formatClock(ts) {
-  return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-}
-
-// Postet eine BdU-Nachricht (über den Bot, wenn eingerichtet; ADR 0017), optional als Antwort auf eine Chat-Nachricht.
-// broadcasterPrefix (z. B. "FT vom BdU: ") steht nur davor, wenn der Broadcaster sendet; DerBdu braucht keine Absenderangabe.
-async function sendBduChatMessage(text, replyToMessageId, broadcasterPrefix = '') {
-  return sendChatMessage(text, replyToMessageId || null, 'bdu', { broadcasterPrefix });
-}
-
-// Funkstille nach erschöpftem KI-Kontingent. Betrifft nur den Chat.
-function startBduSilence(errorText) {
-  const now = Date.now();
-  const daily = /per ?day|perday|daily|täglich/i.test(errorText);
-  const until = daily ? Infinity : now + BDU_SILENCE_MS;
-  const wasActive = isBduSilenceActive(now);
-  // Direkt nach einer abgelaufenen Funkstille erneut ausgelöst: still verlängern, keine zweite Ansage
-  const extendQuietly = wasActive || (bduSilenceEndedAt && now - bduSilenceEndedAt < BDU_SILENCE_MS);
-  bduSilenceUntil = Math.max(bduSilenceUntil || 0, until);
-  // Offene Anfragen verfallen
-  for (const [id, p] of bduPending) { clearTimeout(p.timer); bduPending.delete(id); }
-  console.log(`[BdU] KI-Kontingent erschöpft (${daily ? 'Tageslimit' : 'Minutenlimit'}) – Funkstille ${daily ? 'bis zum nächsten Streamstart' : 'bis ' + formatClock(bduSilenceUntil)}. Meldung: ${errorText || '-'}`);
-  if (extendQuietly) {
-    console.log('[BdU] Funkstille verlängert, keine erneute Ansage im Chat');
-    return;
-  }
-  const text = daily
-    ? 'BdU befiehlt Funkstille bis auf Weiteres – Meldungen werden nicht beantwortet.'
-    : `BdU befiehlt Funkstille bis ${formatClock(bduSilenceUntil)} Uhr – Meldungen werden nicht beantwortet.`;
-  sendBduChatMessage(text);
-}
-
-// Anfrage gescheitert (Fehler des Widgets oder keine Antwort, Issue #99): nicht anrechnen, also globales Limit,
-// Nutzerlimit und Tageszähler zurücknehmen, und höchstens alle BDU_ERROR_NOTICE_COOLDOWN_MS eine Störungsmeldung posten.
-function failBduRequest(pending) {
-  const times = bduAcceptedByUser.get(pending.userKey);
-  if (times) {
-    const i = times.indexOf(pending.acceptedAt);
-    if (i >= 0) times.splice(i, 1);
-    if (!times.length) bduAcceptedByUser.delete(pending.userKey);
-  }
-  if (bduLastAcceptedAt === pending.acceptedAt) bduLastAcceptedAt = pending.prevLastAcceptedAt;   // nur, wenn seitdem keine andere angenommen wurde
-  if (bduDailyKey === pending.dailyKey && bduDailyCount > 0) bduDailyCount--;
-  const now = Date.now();
-  if (isBduSilenceActive(now)) {
-    console.log(`[BdU] Anfrage von @${pending.userLogin} nicht angerechnet; keine Störungsmeldung während der Funkstille`);
-    return;
-  }
-  if (now - bduLastErrorNoticeAt < BDU_ERROR_NOTICE_COOLDOWN_MS) {
-    console.log(`[BdU] Anfrage von @${pending.userLogin} nicht angerechnet; keine Störungsmeldung (letzte vor ${Math.round((now - bduLastErrorNoticeAt) / 1000)} s)`);
-    return;
-  }
-  bduLastErrorNoticeAt = now;
-  console.log(`[BdU] Anfrage von @${pending.userLogin} nicht angerechnet; Störungsmeldung gepostet`);
-  sendBduChatMessage(BDU_ERROR_TEXT, pending.messageId);
-}
-
-// Erkennt "!BdU <Text>" und reicht angenommene Anfragen an das Enigma-Widget weiter.
-// Limits gelten für alle Nutzer, ausdrücklich ohne Ausnahme für Mods und Broadcaster (ADR 0014).
-function handleBduCommand(evt) {
-  const raw = (evt.message?.text || '').trim();
-  const lower = raw.toLowerCase();
-  if (!(lower === BDU_COMMAND || lower.startsWith(BDU_COMMAND + ' '))) return;
-
-  // Shared Chat: Nachrichten aus fremden Kanälen ignorieren
-  if (evt.source_broadcaster_user_id && evt.source_broadcaster_user_id !== evt.broadcaster_user_id) return;
-
-  const text = raw.slice(BDU_COMMAND.length).trim().slice(0, BDU_MAX_INPUT_CHARS);
-  if (!text) return;
-
-  const login = evt.chatter_user_login || evt.chatter_user_name || 'unbekannt';
-  const now = Date.now();
-
-  // 0. Modul per Konsole deaktiviert: still ignorieren, nichts zählen
-  if (!state.isEnabled('bdu')) {
-    console.log(`[BdU] !BdU von @${login} ignoriert – BdU-Chat deaktiviert`);
-    return;
-  }
-  // 1. Kein Widget verbunden: still ignorieren, nichts zählen
-  if (bduClients.length === 0) {
-    console.log(`[BdU] !BdU von @${login} ignoriert – kein Enigma-Widget verbunden`);
-    return;
-  }
-  // 2. Funkstille
-  if (isBduSilenceActive(now)) {
-    console.log(`[BdU] !BdU von @${login} ignoriert – Funkstille`);
-    return;
-  }
-  // 3. Tagesobergrenze
-  if (bduDailyLimitReached(now)) {
-    console.log(`[BdU] !BdU von @${login} ignoriert – Tagesobergrenze (${BDU_DAILY_LIMIT}) erreicht`);
-    return;
-  }
-  // 4./5. Globales Limit und Nutzerlimit
-  const userKey = evt.chatter_user_id || login;
-  // Abgelaufene Zeitpunkte aller Nutzer entfernen und leere Einträge löschen, sonst wächst die Liste mit jedem Zuschauer
-  for (const [key, times] of bduAcceptedByUser) {
-    const kept = times.filter(t => now - t < BDU_USER_WINDOW_MS);
-    if (kept.length) bduAcceptedByUser.set(key, kept); else bduAcceptedByUser.delete(key);
-  }
-  const recent = bduAcceptedByUser.get(userKey) || [];
-  const globalBlocked = now - bduLastAcceptedAt < BDU_GLOBAL_COOLDOWN_MS;
-  const userBlocked = recent.length >= BDU_USER_MAX;
-  if (globalBlocked || userBlocked) {
-    const reason = globalBlocked
-      ? `globales Limit (noch ${Math.ceil((BDU_GLOBAL_COOLDOWN_MS - (now - bduLastAcceptedAt)) / 1000)} s)`
-      : `Nutzerlimit (${BDU_USER_MAX} in ${BDU_USER_WINDOW_MS / 60000} min)`;
-    if (now - bduLastWarningAt >= BDU_WARNING_COOLDOWN_MS) {
-      bduLastWarningAt = now;
-      console.log(`[BdU] !BdU von @${login} abgelehnt – ${reason}, Warnung gepostet`);
-      sendBduChatMessage(BDU_WARNING_TEXT, evt.message_id);
-    } else {
-      console.log(`[BdU] !BdU von @${login} abgelehnt – ${reason}, keine Warnung (letzte vor ${Math.round((now - bduLastWarningAt) / 1000)} s)`);
-    }
-    return;
-  }
-
-  // 6. Annehmen: zählt sofort; scheitert die KI, nimmt failBduRequest die Zählung zurück (Issue #99)
-  const prevLastAcceptedAt = bduLastAcceptedAt;
-  bduLastAcceptedAt = now;
-  recent.push(now);
-  bduAcceptedByUser.set(userKey, recent);
-  bduDailyCount++;
-  const id = `bdu-${now}-${++bduRequestCounter}`;
-  const entry = { messageId: evt.message_id, userLogin: login, userKey, acceptedAt: now, prevLastAcceptedAt, dailyKey: bduDailyKey };
-  entry.timer = setTimeout(() => {
-    if (bduPending.get(id) !== entry) return;
-    bduPending.delete(id);
-    console.log(`[BdU] Keine Antwort des Widgets binnen ${BDU_ANSWER_TIMEOUT_MS / 1000} s – Anfrage von @${login} verworfen`);
-    failBduRequest(entry);
-  }, BDU_ANSWER_TIMEOUT_MS);
-  bduPending.set(id, entry);
-  const client = bduClients[bduClients.length - 1];
-  client.res.write(`event: request\ndata: ${JSON.stringify({ id, text })}\n\n`);
-  console.log(`[BdU] !BdU von @${login} angenommen (${id}, heute ${bduDailyCount}${BDU_DAILY_LIMIT ? '/' + BDU_DAILY_LIMIT : ''}): ${text}`);
-}
-
-function printBduStatus() {
-  const now = Date.now();
-  const silence = isBduSilenceActive(now)
-    ? (bduSilenceUntil === Infinity ? 'bis Streamstart' : `bis ${formatClock(bduSilenceUntil)}`)
-    : 'nein';
-  const nextFree = Math.max(0, Math.ceil((BDU_GLOBAL_COOLDOWN_MS - (now - bduLastAcceptedAt)) / 1000));
-  bduDailyLimitReached(now);
-  console.log(`[BdU] Modul: ${moduleStateLabel('bdu')}`);
-  console.log(`[BdU] Widget verbunden: ${bduClients.length > 0 ? 'ja (' + bduClients.length + ')' : 'nein'} | Funkstille: ${silence} | offene Anfragen: ${bduPending.size} | heute angenommen: ${bduDailyCount}${BDU_DAILY_LIMIT ? '/' + BDU_DAILY_LIMIT : ''} | nächste Annahme frühestens in ${nextFree} s`);
 }
 
 async function handleWhitelistShoutout(evt) {
@@ -2655,9 +2407,7 @@ function printConsoleHelp() {
   console.log(' events show                - Letzte 10 Follow/Sub/Gift-Ereignisse anzeigen');
   console.log(' effects mode <auto|off>   - Effekte ein- bzw. ausschalten');
   console.log(' effects show               - Aktuellen Effekt-Modus & Queue-Status anzeigen');
-  console.log(' bdu show                   - BdU-Chat: Widget-Verbindung, Funkstille, Limits anzeigen');
-  console.log(' bdu silence off            - BdU-Chat: Funkstille sofort aufheben');
-  console.log(' bdu activate|deactivate    - BdU-Chat ein- bzw. ausschalten (bleibt nach Neustart)');
+  moduleHost.helpLines('bdu').forEach(line => console.log(line));       // modules/bdu, an der bisherigen Stelle
   console.log(' uboat show                 - UBOAT: gelesener Spielstand, Kategorie, Crew und Zuordnungen anzeigen');
   console.log(' uboat reload               - UBOAT: neuesten Spielstand sofort einlesen');
   console.log(' uboat map <login> <Name>   - UBOAT: Twitch-Login einem Crewmitglied (Name im Spiel) zuordnen');
@@ -2813,30 +2563,6 @@ rl.on('line', async (input) => {
 
   // Befehle der Module (ADR 0027), z. B. "topics …"
   if (moduleHost.handleConsole(cmd, parts)) return;
-
-  if (cmd === 'bdu') {
-    const sub = (parts[1] || '').toLowerCase();
-    if (sub === 'show') {
-      printBduStatus();
-      return;
-    }
-    if (sub === 'silence' && (parts[2] || '').toLowerCase() === 'off') {
-      bduSilenceUntil = 0;
-      bduSilenceEndedAt = 0;
-      console.log('[BdU] Funkstille aufgehoben');
-      return;
-    }
-    if (sub === 'activate') {
-      switchModule('bdu', true);
-      return;
-    }
-    if (sub === 'deactivate') {
-      switchModule('bdu', false);
-      return;
-    }
-    console.log('Nutzung: bdu show | bdu silence off | bdu activate | bdu deactivate');
-    return;
-  }
 
   if (cmd === 'kartei') {
     const sub = (parts[1] || '').toLowerCase();
