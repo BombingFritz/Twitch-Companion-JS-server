@@ -334,3 +334,45 @@ Ergänzt „Während des Umbaus“:
     - Gleiche Fehler direkt hintereinander erscheinen nur einmal im Log, werden aber alle gezählt. Verglichen wird der Fehlertext ohne Stack, weil derselbe Fehler oft aus verschiedenen Zeilen kommt.
 - **Nicht für `uncaughtException`:** Ein synchroner Fehler außerhalb jedes Fängers beendet den Server weiter. Danach ist der Zustand nach der Node.js-Doku nicht mehr verlässlich.
 - **Eigener kleiner PR:** Das ist eine Verhaltensänderung, kein Umzug, und hat einen eigenen Test. Der Fänger je Handler in `core/events.js` (Abschnitt 6) bleibt trotzdem: Er nennt das Modul.
+
+## Nachtrag 29.11.2026: Zwischenprüfung nach Schritt 3
+
+**Anlass:** Unabhängige Zwischenprüfung des Stands `b25be85` gegen `5e44516` (vom Nutzer beauftragt, Befunde Z1 bis Z13). Ergebnis: Das Verhalten ist unverändert (Golden Master des Prüfers). Das Hauptziel ist für den Code erreicht: Eine neue Funktion braucht 2 Zeilen in `server.js`. Für die Tests ist es noch nicht erreicht, und das Sicherheitsnetz fängt keine Texte und Zeitkonstanten. Bewertung der Befunde durch Claude, vom Nutzer freigegeben.
+
+**Vom Nutzer entschieden (29.11.2026):**
+- **Golden Master:** Ein Golden-Master-Test gegen `5e44516` kommt für die Dauer des Umbaus in die Testreihe. Er prüft Chat-Texte, HTTP-Antworten, Dateiinhalte und Home-Assistant-Payloads. Eine bewusste Änderung braucht einen Eintrag wie im Vertragstest.
+- **Schritt 4 erst nach Stream-Prüfpunkt B.** Davor kommen nur Vorbereitungen ohne Umzug von Bereichen (siehe unten).
+- **Fehler in Routen eines Moduls:** kurze JSON-Antwort ohne Stack, Logzeile mit Modulname. Eingebaute Routen bleiben vorerst, wie sie sind.
+- **Keine Warteschlange** für gleichzeitig eintreffende EventSub-Nachrichten (Z2). Die leicht verschobene Verschränkung (nur Schlüsselreihenfolge, gleiche Werte) ist in ARCHITEKTUR.md festgehalten.
+- **Neue Reihenfolge für Schritt 4**, nach gemessener Verflechtung statt Schätzung. Ersetzt die Liste in Abschnitt 1 dieses Nachtrags:
+  1. `bdu`
+  2. `uboat`
+  3. `whitelist`
+  4. `privacy`
+  5. `kartei`
+  6. `predictions`
+  7. `effects`
+  8. `chat-bridge`
+  9. `raid`
+  10. `stats`
+  11. zuletzt `admin`
+
+  Grund: Die kleinen Bereiche mit eigenem Chat-Befehl kommen zuerst, damit wird `chatCommands` produktiv. `kartei` hängt an `uboat` und `privacy`, gehört also hinter beide. `chat-bridge` kommt erst, wenn die Chat-Befehle der übrigen Bereiche über `chatCommands` laufen.
+
+**Von Claude festgelegt, nicht einzeln zur Wahl gestellt:**
+- **Vertragstest bleibt streng:** Während des Umbaus bleibt der Vertragstest streng gegen `5e44516`. Er leitet die erlaubten Abweichungen nicht aus den angemeldeten Modulen ab (zu Z3). Sonst fiele ein Fehler beim Umzug einer Route ins Modul nicht auf. Nach dem Umbau stellt er auf je eine Vergleichsdatei pro Modul um, damit parallele Sessions nicht dieselbe Datei ändern.
+- **Ist-Form von `ctx` (zu Z7):** Bis 3d bekommen die Module lose Funktionen, teils als Lambda, weil die Funktion in `server.js` erst später definiert ist. `subgoal` bekommt außerdem `twitch: auth` als ganzes Objekt. Vor dem ersten Modul aus Schritt 4 kommen `effects` (`scheduleEffect`, Modus, Warteschlange) und `stats` (samt `streamSession`) als Dienste in den Kern, und die Lambda-Umwege entfallen.
+- **Haken `switchable` und `chatFeatures`** (Absender je Chat-Funktion mit Log-Präfix) kommen mit dem ersten schaltbaren Modul aus Schritt 4, also mit `bdu` (zu Z8). Damit entfallen für umgezogene Module die Einträge in `MODULE_NAMES`, `MODULE_OFF_TEXT`, `CHAT_FEATURES` und `logPrefixes`.
+
+**Vorbereitungen vor Stream-Prüfpunkt B**, je ein kleiner PR:
+1. Doku: dieser Nachtrag, Korrekturen in BUGS.md und `core/guard.js` (Z10), Notizen zu Z2 und Z12, die veränderlichen Konstanten in „Besitz des Zustands“
+2. Golden-Master-Test (Z1)
+3. Härtung des Modul-Hosts, unterteilt in:
+   - Nach dem ersten Einhängen ohne Namen ist ein Teil geschlossen; ein späteres `add()` und ein zweiter Aufruf ohne Namen werfen (Z5).
+   - Fehler in Konsolenbefehlen und Routen der Module werden mit Modulname abgefangen (Z4).
+   - `keepalive-test` zählt die Abos relativ statt fest (Z3).
+   - Der Architekturtest verbietet zusätzlich `import(`, `createRequire`, `fetch(` und `http(s).request` (Z6).
+   - Ein Test prüft `SERVER_CHAT_COMMANDS` (Z8).
+4. Dienste `effects` und `stats` im Kern (Z7)
+
+**Übernommen als Regel oder später:** Jede neue Aufnahme in den Kern wird im PR mit zwei lesenden Bereichen begründet (Z13). Feste Wartezeiten in Tests werden beim Umzug des jeweiligen Bereichs ersetzt (Z11). `isQuiet` und `pollPaths` werden zusammengelegt, wenn `effects` umzieht (Z9).

@@ -1,7 +1,7 @@
 // Kern: unbehandelte asynchrone Fehler (ADR 0027, Nachtrag 27.11.2026, Abschnitt 10; Entscheidung des Nutzers:
 // lieber Stabilität, wenn der Zustand klar erkennbar ist und protokolliert wird).
 // Ein abgelehntes Promise, das niemand abfängt, beendet den Server nicht mehr: Es kommt mit Stack ins Log und
-// Fehlerprotokoll, wird gezählt und erscheint in /status und der Webkonsole. Synchrone Fehler außerhalb jedes Fängers
+// Fehlerprotokoll, wird gezählt und erscheint in der Webkonsole (/api/admin/overview, nicht /status, ADR 0018). Synchrone Fehler außerhalb jedes Fängers
 // (uncaughtException) beenden den Server weiter; danach ist sein Zustand nicht mehr verlässlich.
 'use strict';
 
@@ -13,7 +13,7 @@ function textOf(reason) {
   return String(reason);
 }
 
-// ctx: sanitize (core/log.js, für den Text in /status und der Webkonsole; Log und Fehlerprotokoll bereinigt core/log.js selbst)
+// ctx: sanitize (core/log.js, für den Text in der Webkonsole; Log und Fehlerprotokoll bereinigt core/log.js selbst)
 function createRejectionGuard(ctx) {
   let count = 0;
   let lastAt = null;
