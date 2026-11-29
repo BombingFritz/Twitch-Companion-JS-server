@@ -9,9 +9,7 @@ const { createUboatCrew, normalizeName: normalizeCrewName } = require('./lib/ubo
 const uboatHistoryLib = require('./lib/uboat-history');
 const { createGithubPublisher } = require('./lib/github-publisher');
 const kartei = require('./lib/stream-kartei');
-const { createStats, streamMetricKeys, streamMetricDefs } = require('./lib/stats');
-const { createStreamSession } = require('./lib/stream-session');
-const { createStreamReports, reportWarnings, isReportId } = require('./lib/stream-reports');
+const { reportWarnings, isReportId } = require('./lib/stream-reports');
 const { createPredictionTracker, PREDICTION_EVENT_TYPES } = require('./lib/prediction-state');
 const { createPollTracker, POLL_EVENT_TYPES } = require('./lib/poll-state');
 const { predictionResultMessage, pollResultMessage, createResultAnnouncer } = require('./lib/result-messages');
@@ -29,6 +27,8 @@ const { createEvents } = require('./core/events');
 const { createState } = require('./core/state');
 const { createRejectionGuard } = require('./core/guard');
 const { createEventSub } = require('./core/eventsub');
+const { createStatsService } = require('./core/stats');
+const { createEffects } = require('./core/effects');
 // Module (ADR 0027): melden Endpunkte, Konsolenbefehle und ihren Teil der Webkonsole über core/modules.js an
 const { createTopicsModule } = require('./modules/topics');
 const { createSubgoalModule } = require('./modules/subgoal');
@@ -52,13 +52,10 @@ const {
 
 const RAID_FILE = './raids.json';
 const WHITELIST_FILE = './whitelist.json';
-const EVENTLOG_FILE = './events.json';
-const EFFECT_MODE_FILE = './effect_mode.json';
+// events.json, effect_mode.json, stream_stats.json und stream_reports/: Dateinamen in core/config.js (core/effects.js, core/stats.js)
 const WHITELIST_CHECKS_FILE = './whitelist_checks.json';   // Auffälligkeiten der Aktivitätsprüfung (ADR 0015), Quelle für den Stream-Bericht
 const UBOAT_CREW_MAP_FILE = './uboat_crew_map.json';       // Zuordnung Twitch-Login -> Name im Spiel (ADR 0016)
 const UBOAT_HISTORY_FILE = './uboat_crew_history.json';    // Verlauf je Kampagne: gesicherte Lebensläufe, Feindfahrten je Person (Stream-Kartei 1c)
-const STREAM_STATS_FILE = './stream_stats.json';           // laufender oder letzter Stream (ADR 0019)
-const STREAM_REPORTS_DIR = './stream_reports';             // je abgeschlossenem Stream eine .json und eine .txt (ADR 0019)
 // Konsolenbefehle, die der rl.on('line')-Handler unten selbst behandelt; Module dürfen sie nicht noch einmal anmelden (core/modules.js)
 const CONSOLE_COMMANDS_IN_SERVER = ['bdu', 'bot', 'effects', 'events', 'help', 'http', 'kartei', 'results', 'uboat', 'whitelist'];
 // modules.json und privacy_optouts.json: Dateinamen in core/config.js, Stand in core/state.js
@@ -129,8 +126,7 @@ const SHOUTOUT_ACTIVITY_STRICT = false;           // Testphase: Aktivität unkla
 const WHITELIST_SHOUTOUT_DELAY_MS = 2000;         // Abstand zwischen Chat-Hinweis und Whitelist-Shoutout (wie beim Raid)
 const WHITELIST_CHECKS_MAX = 500;                 // so viele Einträge behält whitelist_checks.json
 
-const EFFECT_BURST_WINDOW_MS = 2500;
-const EFFECT_MIN_GAP_MS = 4000;
+// Bündeln, Mindestabstand und Effekt-Modus der Effekte: core/config.js und core/effects.js
 
 // Entdoppelung der Effekte (siehe Abschnitt "ENTDOPPELUNG" weiter unten); die der EventSub-Nachrichten liegt in core/eventsub.js
 const SUB_DEDUPE_WINDOW_MS = 60 * 1000;           // Sicherheitsnetz: derselbe Nutzer nicht mehrfach als Sub-Effekt
@@ -158,19 +154,10 @@ const ADMIN_LOG_STREAM_PATH = '/api/admin/log/stream';
 const ADMIN_LOG_PING_MS = 30 * 1000;              // Lebenszeichen auf der Live-Log-Verbindung
 const ADMIN_ERROR_LOG_PATH = '/api/admin/log/errors';
 const ADMIN_STATS_PATH = '/api/admin/stats';
-const STATS_ENABLED = true;                       // false schaltet die ganze Statistik ab (ADR 0019)
-const STREAM_CLOSE_GRACE_MS = 2 * 60 * 60 * 1000; // so lange nach dem letzten Offline läuft die Erfassung weiter
-const STREAM_SAVE_INTERVAL_MS = 30 * 1000;        // stream_stats.json höchstens so oft schreiben
-const STREAM_HEARTBEAT_MS = 5 * 60 * 1000;        // auch ohne Änderung, solange live: Lebenszeichen für den Abgleich nach einem Absturz
-const STREAM_TICK_MS = 5 * 1000;                  // so oft Frist und Speichern prüfen
-const STREAM_MAX_CHATTERS = 1000;                 // Obergrenze je Stream, damit stream_stats.json klein bleibt
-const STREAM_REPORT_SHORT_SECONDS = 60 * 60;      // kürzere Streams bekommen im Bericht einen Hinweis
+// Schalter und Fristen der Statistik (STATS_ENABLED, STREAM_*): core/config.js und core/stats.js
 const ADMIN_REPORTS_PATH = '/api/admin/reports';
 const ADMIN_STREAM_CLOSE_PATH = '/api/admin/stream/close';
-const STREAM_TOP_CHATTERS = 5;                    // so viele aktivste Chatter werden angezeigt
-const STREAM_RECONCILE_MIN_AGE_MS = 5 * 60 * 1000; // jünger: „nicht live“ von Twitch ist vermutlich noch die alte Antwort
 const STREAM_VIEWERS_POLL_MS = 30 * 1000;         // Zuschauerzahl so oft bei Twitch abfragen, nur während der Stream läuft (ADR 0023)
-const STREAM_VIEWERS_MAX_MINUTES = 48 * 60;       // Obergrenze des Minutenverlaufs je Stream
 const STREAM_VIEWERS_PATH = '/api/twitch/stream'; // letzter bekannter Stand für Widgets, ohne eigene Twitch-Abfrage (ADR 0023)
 const PREDICTION_PATH = '/api/twitch/prediction/current';  // letzter Stand der Wette aus EventSub (Spec wetten-abstimmungen.md)
 const STREAM_LUCKY_PATH = '/api/stream/lucky';    // Glückspilz des Abends aus der Stream-Statistik (Spec wetten-abstimmungen.md, Schritt 4)
@@ -187,7 +174,6 @@ const ADMIN_MODULES_PATH = '/api/admin/modules';
 const ADMIN_CHAT_SENDER_PATH = '/api/admin/chat/sender';   // Absender je Chat-Funktion (Spec bot-account.md)
 const ADMIN_CHAT_RESULTS_PATH = '/api/admin/chat/results'; // Ergebniszeilen an/aus (Spec wetten-abstimmungen.md, Schritt 3b)
 const ADMIN_EFFECT_MODE_PATH = '/api/admin/effects/mode';
-const EFFECT_MODES = ['auto', 'off'];
 const ADMIN_JSON_LIMIT = '1kb';                   // Webkonsole-Aktionen senden nur kurze JSON-Objekte
 const TWITCH_LOGIN_PATTERN = /^[a-z0-9_]{1,25}$/;
 const TWITCH_ID_PATTERN = /^\d{1,20}$/;
@@ -227,15 +213,6 @@ const UBOAT_TEXT_UNAVAILABLE = 'Die Soldbücher sind gerade nicht verfügbar.';
 // STATISTIK UND LIVE-LOG (ADR 0019, ADR 0018); Log-Kern in core/log.js
 // ═══════════════════════════════════════════════════════════════════
 
-function loadStreamStats() {
-  if (!fs.existsSync(STREAM_STATS_FILE)) return null;
-  try { return JSON.parse(fs.readFileSync(STREAM_STATS_FILE, 'utf8')); } catch { return null; }
-}
-
-function saveStreamStats(data) {
-  writeJsonAtomic(STREAM_STATS_FILE, data);
-}
-
 // Interner Ereignisbus (core/events.js): Erzeuger rufen events.emit, Module hören über ihr "on"; Katalog in ARCHITEKTUR.md
 const events = createEvents();
 
@@ -246,39 +223,20 @@ const state = createState({
   offTexts: MODULE_OFF_TEXT,
   events,
   writeJson: writeJsonAtomic,
-  isLive: () => streamSession.snapshot().status === 'live',
+  isLive: () => stats.session.snapshot().status === 'live',   // stats entsteht erst danach, weil es die !privat-Liste braucht
 });
 const { isPrivateUser, switchModule, stateLabel: moduleStateLabel } = state;
 
-const streamReports = createStreamReports({
-  dir: STREAM_REPORTS_DIR,
-  metrics: streamMetricDefs(),
-  shortSeconds: STREAM_REPORT_SHORT_SECONDS,
+// Statistik als Kerndienst (core/stats.js): Zähler, Stream-Ablauf samt stream_stats.json, Berichte.
+// Vor dem Umhüllen von console, zählt die Fehler mit.
+const stats = createStatsService({
+  config,
   writeJson: writeJsonAtomic,
   writeText: writeTextAtomic,
-  log: (message, level = 'log') => console[level](message),
-});
-
-const streamSession = createStreamSession({
-  keys: streamMetricKeys(),
-  enabled: STATS_ENABLED,
-  load: loadStreamStats,
-  save: saveStreamStats,
-  onClose: closed => streamReports.archive(closed),
-  log: (message, level = 'log') => console[level](message),
-  graceMs: STREAM_CLOSE_GRACE_MS,
-  saveIntervalMs: STREAM_SAVE_INTERVAL_MS,
-  heartbeatMs: STREAM_HEARTBEAT_MS,
-  reconcileMinAgeMs: STREAM_RECONCILE_MIN_AGE_MS,
-  maxChatters: STREAM_MAX_CHATTERS,
-  topChatters: STREAM_TOP_CHATTERS,
   isPrivate: isPrivateUser,
   anonName: PRIVACY_ANON_NAME,
-  maxViewerMinutes: STREAM_VIEWERS_MAX_MINUTES,
 });
-const stats = createStats({ enabled: STATS_ENABLED, stream: streamSession });   // vor dem Umhüllen von console, zählt die Fehler mit
-setInterval(() => streamSession.tick(), STREAM_TICK_MS).unref();
-streamSession.ensureArchived();   // z. B. wenn der Abschluss vor dem Speichern des Berichts endete
+const { session: streamSession, reports: streamReports } = stats;   // Übergang: server.js nutzt beide noch direkt
 
 // Live-Log, Bereinigung, Fehlerprotokoll und logIfChanged (core/log.js); Fehler zählen in der Statistik mit.
 // Achtung: logIfChanged gibt es erst ab hier (const, keine hochgezogene Funktion mehr). Code, der beim Laden
@@ -560,65 +518,45 @@ async function resolveUserById(id) {
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// HILFSFUNKTIONEN – EVENT-LOG (Follows, Subs, Gifts für Home Assistant)
-// ═══════════════════════════════════════════════════════════════════
-
-function loadEventLog() {
-  if (!fs.existsSync(EVENTLOG_FILE)) return [];
-  try { return JSON.parse(fs.readFileSync(EVENTLOG_FILE, 'utf8')); } catch { return []; }
-}
-
-function saveEventLog(log) {
-  writeJsonAtomic(EVENTLOG_FILE, log);
-}
-
-function appendEvent(type, payload) {
-  const log = loadEventLog();
-  const entry = { type, ...payload, timestamp: new Date().toISOString() };
-  log.push(entry);
-  saveEventLog(log.slice(-200)); // nur die letzten 200 Ereignisse behalten
-  return entry;
-}
-
-// ═══════════════════════════════════════════════════════════════════
-// HILFSFUNKTIONEN – EFFEKT-MODUS (Auto / Off, über Webkonsole und Konsole)
-// ═══════════════════════════════════════════════════════════════════
-
-function loadEffectMode() {
-  if (!fs.existsSync(EFFECT_MODE_FILE)) return 'auto';
-  try {
-    const data = JSON.parse(fs.readFileSync(EFFECT_MODE_FILE, 'utf8'));
-    return EFFECT_MODES.includes(data.mode) ? data.mode : 'auto';   // auch das frühere "manual" wird zu auto
-  } catch { return 'auto'; }
-}
-
-function saveEffectMode(mode) {
-  writeJsonAtomic(EFFECT_MODE_FILE, { mode });
-}
-
-let effectMode = loadEffectMode();       // Startet mit dem zuletzt gespeicherten Modus
-
-// ═══════════════════════════════════════════════════════════════════
 // MODULE (ADR 0027) – Anmeldung über core/modules.js; Topics ist das erste umgezogene Modul.
 // Modul-Schalter (modules.json) und Umschalten liegen in core/state.js.
 // ═══════════════════════════════════════════════════════════════════
 
 // builtInCommands: die Konsolenbefehle, die server.js im rl.on('line')-Handler noch selbst behandelt (Liste schrumpft beim Umzug)
 const moduleHost = createModuleHost({ events, builtInCommands: CONSOLE_COMMANDS_IN_SERVER, builtInChatCommands: SERVER_CHAT_COMMANDS });
+
+// Effekte als Kerndienst (core/effects.js): Bündeln, Warteschlange, Effekt-Modus, events.json, Home Assistant.
+// Nach dem Modul-Host, weil stille Effekte im Testmodus eines Moduls sichtbar werden (silentEffectsVisible).
+const effects = createEffects({
+  config,
+  http: axios,
+  webhookUrl: HA_WEBHOOK_URL,
+  writeJson: writeJsonAtomic,
+  stats,
+  logIfChanged,
+  silentTypes: SILENT_EFFECT_TYPES,
+  silentVisible: moduleHost.silentEffectsVisible,
+  describe: describeEffect,
+});
+
+// EventSub-Verbindung (core/eventsub.js); hier schon erzeugt, damit Module createSubscription direkt bekommen.
+// Verbunden wird erst beim Start (eventsub.connect()), Abos und Empfänger meldet der Abschnitt EVENTSUB unten an.
+const eventsub = createEventSub({ config, WebSocket, twitchApi, getValidAccessToken });
+
 moduleHost.add(createTopicsModule({
   state,
   writeJson: writeJsonAtomic,
-  scheduleEffect: (type, meta) => scheduleEffect(type, meta),
+  effects,
   logIfChanged,
   isLocalWidgetRequest,
-  requireAdminWrite: (req, res, next) => requireAdminWrite(req, res, next),
+  requireAdminWrite,
   adminJsonLimit: ADMIN_JSON_LIMIT,
   deckPath: DECK_PATH,
 }));
 // Sub-Goal (ADR 0027, Schritt 3d, Pilot für EventSub-Anmeldung durch Module)
 moduleHost.add(createSubgoalModule({
-  twitch: auth,   // twitchApi, getValidAccessToken, loadTokens
-  createSubscription: (sessionId, type, version, condition) => eventsub.createSubscription(sessionId, type, version, condition),
+  twitch: { twitchApi, getValidAccessToken, loadTokens },   // nur der Twitch-Zugriff, nicht der ganze Auth-Dienst
+  createSubscription: eventsub.createSubscription,
   writeJson: writeJsonAtomic,
   logIfChanged,
 }));
@@ -643,51 +581,8 @@ events.on('module.switched', 'kartei', ({ key, on, changed }) => {
   }
 });
 
-// Setzt den Effekt-Modus (Webkonsole und Konsole).
-function setEffectMode(mode) {
-  effectMode = mode;
-  saveEffectMode(mode);
-  console.log(`Effekt-Modus geändert auf: ${mode.toUpperCase()}`);
-}
-
-// ═══════════════════════════════════════════════════════════════════
-// EFFEKT-QUEUE – Follows/Subs/Gifts gebündelt & geordnet auslösen
-// ═══════════════════════════════════════════════════════════════════
-
-const pendingBursts = {};
-const effectQueue = [];
-let isProcessingEffectQueue = false;
-let lastEffectSentAt = 0;
-
-// Sammelt kurz aufeinanderfolgende Events desselben Typs (z.B. 5 Follower
-// in 2 Sekunden) und meldet sie am Ende als EINEN Job mit count > 1 an
-// die effectQueue, statt mehrfach denselben Effekt zu feuern.
-function scheduleEffect(type, meta) {
-  if (!pendingBursts[type]) {
-    pendingBursts[type] = { count: 0, sample: meta, timer: null };
-  }
-  const burst = pendingBursts[type];
-  burst.count += 1;
-  burst.sample = meta;
-  if (burst.timer) clearTimeout(burst.timer);
-  burst.timer = setTimeout(() => {
-    const finished = pendingBursts[type];
-    delete pendingBursts[type];
-    enqueueEffect(type, finished.count, finished.sample);
-  }, EFFECT_BURST_WINDOW_MS);
-}
-
-// Stille Effekte (Intro-Topics): kein Log, kein Event-Log, keine Statistik; mit "topics debug on" im Log sichtbar.
-function isSilentEffect(type) {
-  return SILENT_EFFECT_TYPES.has(type);
-}
-
-function enqueueEffect(type, count, meta) {
-  effectQueue.push({ type, count, meta, queuedAt: Date.now() });
-  if (!isSilentEffect(type) || moduleHost.silentEffectsVisible()) console.log(`Effekt eingereiht: ${type} (${count}x) - Queue-Länge jetzt: ${effectQueue.length}`);
-  processEffectQueue();
-}
-
+// Text der Logzeile "Effekt ausgelöst: …" je Effekttyp; der Effektdienst (core/effects.js) kennt die Typen der Bereiche nicht.
+// Zieht mit den Bereichen um (Follow/Sub/Gift mit effects, Topics mit dem Modul).
 function describeEffect(type, meta, count) {
   if (type === 'follow') return count > 1 ? `${count} neue Follower, zuletzt @${meta.userName}` : `@${meta.userName}`;
   if (type === 'sub')    return count > 1 ? `${count} neue Subs, zuletzt @${meta.userName}` : `@${meta.userName}`;
@@ -695,69 +590,6 @@ function describeEffect(type, meta, count) {
   if (type === 'topic_active' || type === 'topic_done') return `Thema ${meta.index + 1}/${meta.total} „${meta.title}“`;
   if (type === 'topics_complete') return `alle ${meta.total} Themen erledigt`;
   return JSON.stringify(meta);
-}
-
-async function triggerEffect(job) {
-  const { type, count, meta } = job;
-  const silent = isSilentEffect(type);
-  if (!silent || moduleHost.silentEffectsVisible()) console.log(`Effekt ausgelöst: ${type}${count > 1 ? ` (${count}x gebündelt)` : ''} – ${describeEffect(type, meta, count)}`);
-  if (!silent) {
-    stats.count('effects');
-    appendEvent(type, { ...meta, count });
-  }
-
-  if (HA_WEBHOOK_URL) {
-    try {
-      await axios.post(HA_WEBHOOK_URL, { type, count, meta, timestamp: new Date().toISOString() });
-    } catch (err) {
-      const detail = err.response?.data || err.message;
-      // Stille Effekte: ein kaputter Webhook soll auffallen, aber nicht bei jedem Tastendruck erneut
-      if (silent) logIfChanged('topics-ha-error', `Fehler beim Senden an Home Assistant Webhook (Intro-Topics): ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`, 'error');
-      else console.error('Fehler beim Senden an Home Assistant Webhook:', detail);
-    }
-  }
-}
-
-// Arbeitet die effectQueue strikt nacheinander ab, mit Mindestabstand
-// zwischen zwei Effekten — verhindert Überlappungen bei Lichteffekten
-// und respektiert den aktuell aktiven Modus (Auto/Off).
-async function processEffectQueue() {
-  if (isProcessingEffectQueue) return;
-  isProcessingEffectQueue = true;
-
-  while (effectQueue.length > 0) {
-    // Off-Check VOR dem Dequeue: verwirft wartende Jobs komplett,
-    // ein bereits laufender Effekt wird dadurch nicht abgebrochen.
-    if (effectMode === 'off') {
-      console.log(`[Effekt-Modus: OFF] ${effectQueue.length} wartende Effekt(e) werden verworfen, Verarbeitung pausiert.`);
-      effectQueue.length = 0;
-      break;
-    }
-
-    const now = Date.now();
-    const sinceLast = now - lastEffectSentAt;
-    if (sinceLast < EFFECT_MIN_GAP_MS) {
-      await new Promise(r => setTimeout(r, EFFECT_MIN_GAP_MS - sinceLast));
-    }
-
-    // Erneuter Check: falls während der Wartezeit auf OFF umgeschaltet wurde
-    if (effectMode === 'off') {
-      console.log(`[Effekt-Modus: OFF] Wartezeit vorbei, Modus wurde inzwischen auf OFF gesetzt – Warteschlange wird geleert.`);
-      effectQueue.length = 0;
-      break;
-    }
-
-    const job = effectQueue.shift();
-    lastEffectSentAt = Date.now();
-
-    try {
-      await triggerEffect(job);
-    } catch (err) {
-      console.error('Fehler beim Auslösen des Effekts:', err.message);
-    }
-  }
-
-  isProcessingEffectQueue = false;
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -1132,7 +964,7 @@ const streamViewers = { live: false, viewers: null, updatedAt: null };
 
 async function pollStreamViewers() {
   // Nur während der Erfassung live fragen; ohne Statistik immer, damit Widgets trotzdem eine Zahl bekommen
-  if (STATS_ENABLED && streamSession.snapshot().status !== 'live') {
+  if (stats.enabled && streamSession.snapshot().status !== 'live') {
     if (streamViewers.live) Object.assign(streamViewers, { live: false, viewers: null, updatedAt: new Date().toISOString() });
     return;
   }
@@ -1171,7 +1003,7 @@ app.get(STREAM_LUCKY_PATH, (req, res) => {
 moduleHost.mountRoutes(app, 'widget', 'subgoal');   // Sub-Goal (modules/subgoal): /api/twitch/subcounter, an seiner bisherigen Stelle
 
 app.get('/api/homeassistant/events', (req, res) => {
-  const log = loadEventLog();
+  const log = effects.eventLog();
   const last = log[log.length - 1] || null;
 
   res.json({
@@ -1189,8 +1021,8 @@ app.get('/api/homeassistant/events', (req, res) => {
 // Aktuellen Modus + Queue-Status abfragen (z.B. für ein Status-Widget)
 app.get('/api/effects/mode', (req, res) => {
   res.json({
-    mode: effectMode,
-    queueLength: effectQueue.length
+    mode: effects.mode(),
+    queueLength: effects.queueLength()
   });
 });
 
@@ -1251,8 +1083,8 @@ function buildRuntimeStatus() {
     eventsub_connected: eventsub.isConnected(),
     raid_queue_length: raidQueue.length,
     whitelist_count: Object.keys(loadWhitelist()).length,
-    effect_mode: effectMode,
-    effect_queue_length: effectQueue.length,
+    effect_mode: effects.mode(),
+    effect_queue_length: effects.queueLength(),
     allowed_origins: corsAllowAll ? '*' : [...allowedOrigins],
     modules: state.moduleSwitches(),
     bot_configured: Boolean(loadBotConfig()),
@@ -1328,7 +1160,7 @@ app.get(ADMIN_OVERVIEW_PATH, (req, res) => {
     // Chat-Brücke (ADR 0025): wer gerade verbunden ist, für das Licht in der Webkonsole (Name und Version folgen mit #70)
     chat_bridge: { clients: chatBridgeClients.map(c => ({ client: c.client, connectedAt: new Date(c.connectedAt).toISOString() })) },
     kartei: karteiOverview(),   // Stream-Kartei (ADR 0026), ohne Token
-    recent_effects: loadEventLog().slice(-ADMIN_RECENT_EFFECTS).reverse().map(e => ({
+    recent_effects: effects.eventLog().slice(-ADMIN_RECENT_EFFECTS).reverse().map(e => ({
       type: e.type,
       count: e.count,
       userName: e.userName || null,
@@ -1384,7 +1216,7 @@ function overviewStream() {
     close_reason: s.close_reason,
     report_id: s.report_id,
     report_deleted: Boolean(s.report_deleted),
-    warnings: s.status === 'closed' ? reportWarnings(s, STREAM_REPORT_SHORT_SECONDS) : [],
+    warnings: s.status === 'closed' ? reportWarnings(s, config.STREAM_REPORT_SHORT_SECONDS) : [],
     viewers: { current: streamViewers.live ? streamViewers.viewers : null, updated_at: streamViewers.updatedAt, peak: s.viewers.peak, average: s.viewers.average },
   };
 }
@@ -1501,8 +1333,8 @@ moduleHost.mountRoutes(app, 'admin');
 
 app.post(ADMIN_EFFECT_MODE_PATH, requireAdminWrite, express.json({ limit: ADMIN_JSON_LIMIT }), (req, res) => {
   const mode = req.body && req.body.mode;
-  if (!EFFECT_MODES.includes(mode)) return res.status(400).json({ error: 'Ungültiger Modus. Erlaubt: auto, off' });
-  setEffectMode(mode);
+  if (!effects.modes.includes(mode)) return res.status(400).json({ error: 'Ungültiger Modus. Erlaubt: auto, off' });
+  effects.setMode(mode);
   res.json({ ok: true, mode });
 });
 
@@ -1532,7 +1364,7 @@ app.post(ADMIN_RESTART_PATH, requireAdminWrite, (req, res) => {
 
 // Verbindung, Keepalive, Wiederverbindung und Entdopplung: core/eventsub.js. Abos und Empfänger meldet server.js
 // weiter unten an („EVENTSUB – ANMELDUNG“), in der Reihenfolge des früheren session_welcome- und Ereignis-Blocks.
-const eventsub = createEventSub({ config, WebSocket, twitchApi, getValidAccessToken });
+// Erzeugt wird eventsub schon vor den Modulen (Abschnitt MODULE), damit sie createSubscription direkt bekommen.
 
 let lastRaidstatsCommandAt = 0;
 let lastRaidGreetingSentAt = 0;
@@ -1661,7 +1493,7 @@ eventsub.on('channel.follow', 'effects', evt => {
     console.log(`Follow-Effekt für @${evt.user_login} übersprungen – innerhalb von ${FOLLOW_DEDUPE_WINDOW_MS / 1000}s bereits ausgelöst`);
   } else {
     stats.count('follows');
-    scheduleEffect('follow', { userName: evt.user_login, userId: evt.user_id });
+    effects.schedule('follow', { userName: evt.user_login, userId: evt.user_id });
   }
 });
 
@@ -1862,7 +1694,7 @@ function handleChatNotification(evt) {
     }
     console.log(`Chat-Ankündigung (${noticeType}): @${userName}${describeSubNotice(evt[noticeType])}`);
     stats.count('subs');
-    scheduleEffect('sub', { userName });
+    effects.schedule('sub', { userName });
     return;
   }
 
@@ -1871,7 +1703,7 @@ function handleChatNotification(evt) {
     const total = (evt.community_sub_gift && evt.community_sub_gift.total) || 1;
     console.log(`Chat-Ankündigung (Gift-Bomb): @${userName} verschenkt ${total} Sub(s)`);
     stats.count('gifts', total);
-    scheduleEffect('gift', { userName, giftCount: total });
+    effects.schedule('gift', { userName, giftCount: total });
     return;
   }
 
@@ -1881,7 +1713,7 @@ function handleChatNotification(evt) {
     if (evt.sub_gift && evt.sub_gift.community_gift_id) return;
     console.log(`Chat-Ankündigung (Einzel-Gift): @${userName}`);
     stats.count('gifts');
-    scheduleEffect('gift', { userName, giftCount: 1 });
+    effects.schedule('gift', { userName, giftCount: 1 });
     return;
   }
 
@@ -2936,7 +2768,7 @@ rl.on('line', async (input) => {
   if (cmd === 'events') {
     const sub = parts[1] ? parts[1].toLowerCase() : '';
     if (sub === 'show') {
-      const log = loadEventLog();
+      const log = effects.eventLog();
       console.log(`Letzte ${Math.min(10, log.length)} Ereignisse:`);
       log.slice(-10).forEach(e => console.log(` - [${e.timestamp}] ${e.type}: ${JSON.stringify(e)}`));
       return;
@@ -2950,16 +2782,16 @@ rl.on('line', async (input) => {
 
     if (sub === 'mode') {
       const newMode = parts[2] ? parts[2].toLowerCase() : '';
-      if (!EFFECT_MODES.includes(newMode)) {
+      if (!effects.modes.includes(newMode)) {
         console.log('Nutzung: effects mode <auto|off>');
         return;
       }
-      setEffectMode(newMode);
+      effects.setMode(newMode);
       return;
     }
 
     if (sub === 'show') {
-      console.log(`Effekt-Modus: ${effectMode.toUpperCase()} | Queue-Länge: ${effectQueue.length}`);
+      console.log(`Effekt-Modus: ${effects.mode().toUpperCase()} | Queue-Länge: ${effects.queueLength()}`);
       return;
     }
 
@@ -3166,7 +2998,7 @@ app.listen(PORT_NUM, SERVER_HOST, (err) => {
   console.log(`Status: http://localhost:${PORT_NUM}/status`);
   console.log(`Webkonsole: http://localhost:${PORT_NUM}${ADMIN_PAGE_PATH}`);
   console.log('═════════════════════════════════════════════');
-  console.log(`Effekt-Modus beim Start: ${effectMode.toUpperCase()}`);
+  console.log(`Effekt-Modus beim Start: ${effects.mode().toUpperCase()}`);
   console.log(`Erlaubte Widget-Herkünfte: ${corsAllowAll ? '* (ALLE – Notschalter aktiv, unsicher!)' : [...allowedOrigins].join(', ')}`);
   console.log(`Home-Assistant-Webhook: ${HA_WEBHOOK_URL ? 'eingetragen' : 'NICHT eingetragen – Effekte werden nur lokal geloggt (HA_WEBHOOK_URL in .env)'}`);
   const bot = loadBotConfig();

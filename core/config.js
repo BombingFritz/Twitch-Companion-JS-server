@@ -1,5 +1,5 @@
-// Kern: Konfiguration aus der .env und Konstanten des Kerns (ADR 0027). Funktionsbezogene Konstanten stehen
-// noch in server.js und ziehen mit ihrem Modul um.
+// Kern: Konfiguration aus der .env und Konstanten des Kerns (ADR 0027), auch der Kerndienste Statistik und Effekte.
+// Funktionsbezogene Konstanten stehen noch in server.js und ziehen mit ihrem Modul um.
 'use strict';
 require('dotenv').config();
 
@@ -70,6 +70,28 @@ module.exports = {
   TWITCH_API_PER_MINUTE: 200,                 // hart, in jedem gleitenden 60-s-Fenster
   TWITCH_API_STARTUP_FREE: 300,               // so viele Anfragen nach dem Start ohne Zeitgrenze (Token, Abos, Ausgangsstände)
   TWITCH_API_MAX_RETRY_WAIT_MS: 60 * 1000,    // bei 429 höchstens so lange auf den Reset warten
+
+  // Statistik und Stream-Ablauf (ADR 0019, core/stats.js)
+  STATS_ENABLED: true,                         // false schaltet die ganze Statistik ab
+  STREAM_STATS_FILE: './stream_stats.json',    // laufender oder letzter Stream
+  STREAM_REPORTS_DIR: './stream_reports',      // je abgeschlossenem Stream eine .json und eine .txt
+  STREAM_CLOSE_GRACE_MS: 2 * 60 * 60 * 1000,   // so lange nach dem letzten Offline läuft die Erfassung weiter
+  STREAM_SAVE_INTERVAL_MS: 30 * 1000,          // stream_stats.json höchstens so oft schreiben
+  STREAM_HEARTBEAT_MS: 5 * 60 * 1000,          // auch ohne Änderung, solange live: Lebenszeichen für den Abgleich nach einem Absturz
+  STREAM_TICK_MS: 5 * 1000,                    // so oft Frist und Speichern prüfen
+  STREAM_MAX_CHATTERS: 1000,                   // Obergrenze je Stream, damit stream_stats.json klein bleibt
+  STREAM_REPORT_SHORT_SECONDS: 60 * 60,        // kürzere Streams bekommen im Bericht einen Hinweis
+  STREAM_TOP_CHATTERS: 5,                      // so viele aktivste Chatter werden angezeigt
+  STREAM_RECONCILE_MIN_AGE_MS: 5 * 60 * 1000,  // jünger: „nicht live“ von Twitch ist vermutlich noch die alte Antwort
+  STREAM_VIEWERS_MAX_MINUTES: 48 * 60,         // Obergrenze des Minutenverlaufs je Stream
+
+  // Effekte (core/effects.js; Home Assistant nur über diesen Dienst, Payload {type, count, meta, timestamp})
+  EVENTLOG_FILE: './events.json',              // letzte ausgelöste Effekte (Webkonsole, Konsole "events")
+  EVENTLOG_MAX_ENTRIES: 200,                   // so viele bleiben in events.json
+  EFFECT_MODE_FILE: './effect_mode.json',      // Effekt-Modus, überdauert Neustarts
+  EFFECT_MODES: ['auto', 'off'],
+  EFFECT_BURST_WINDOW_MS: 2500,                // gleiche Effekte so kurz hintereinander werden gebündelt (count > 1)
+  EFFECT_MIN_GAP_MS: 4000,                     // Mindestabstand zwischen zwei ausgelösten Effekten
 
   // Log und Fehlerprotokoll (ADR 0018)
   ERROR_LOG_FILE: './error_log.json',     // letzte Fehlermeldungen, überdauert Beenden, Neustart und Absturz

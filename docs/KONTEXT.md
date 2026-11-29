@@ -44,7 +44,7 @@ Startreihenfolge laut Kontext: zuerst der Server, danach mit zeitlichem Abstand 
 ### Home Assistant
 - Empfängt Webhooks im Schema `{type, count, meta, timestamp}` (siehe ARCHITEKTUR.md, Abschnitt 8) und leitet sie an Scripts, WLED und Matter weiter.
 - WLED wird über HA-Entities gesteuert, nicht direkt über die WLED-API. Der Server spricht deshalb nur Home Assistant an.
-- Geplant: aufwendigere Lichtszenen je Eventtyp, Nebelmaschine, Aktoren für Interaktions-Gags. Für den Server heißt das: neue `type`-Werte über `scheduleEffect()`, das Schema bleibt gleich.
+- Geplant: aufwendigere Lichtszenen je Eventtyp, Nebelmaschine, Aktoren für Interaktions-Gags. Für den Server heißt das: neue `type`-Werte über den Effektdienst `effects.schedule()` (`core/effects.js`), das Schema bleibt gleich.
 
 ### OBS-Widgets
 | Widget | Zweck | Status laut Kontext |
@@ -88,7 +88,7 @@ Weitere Verbraucher (keine OBS-Widgets):
 
 ## Leitlinien mit Bezug zum Server
 
-- Neue Twitch-Events laufen über die zentrale Effekt-Queue (`scheduleEffect`) und bekommen klare `type`-Werte. Sie gehen nie direkt an Home Assistant (ADR 0004).
+- Neue Twitch-Events laufen über die zentrale Effekt-Queue (`effects.schedule`, `core/effects.js`) und bekommen klare `type`-Werte. Sie gehen nie direkt an Home Assistant (ADR 0004).
 - Neue Hardware wird über Home Assistant angebunden, nicht über den Server.
 - Lokale Kommunikation bevorzugen. Das LAN liegt hinter der Router-Firewall.
 - Aktuelle Priorität: Standardisierung und Entwicklung über GitHub vor dem Ausbau neuer Features.

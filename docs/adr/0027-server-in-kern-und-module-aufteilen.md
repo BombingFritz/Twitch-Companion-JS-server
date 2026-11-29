@@ -375,4 +375,17 @@ Ergänzt „Während des Umbaus“:
    - Ein Test prüft `SERVER_CHAT_COMMANDS` (Z8).
 4. Dienste `effects` und `stats` im Kern (Z7)
 
+**Präzisiert bei der Umsetzung von Z7 (29.11.2026), von Claude festgelegt:**
+- **Was in den Kern zieht:**
+  - `core/effects.js`: Bündeln, Warteschlange, Effekt-Modus, `events.json` und der Versand an Home Assistant.
+  - `core/stats.js`: Zähler, Stream-Ablauf samt `stream_stats.json` und Berichte; die reine Logik bleibt in `lib/`.
+- **Was bleibt:** Routen, Konsolenbefehle und Teile der Übersicht zu Effekten und Statistik bleiben bis zu ihrem Modul in Schritt 4 in `server.js`. Die Module `effects` und `stats` aus Schritt 4 bekommen damit nur noch diese Bedienteile.
+- **Der Kern kennt keine Bereiche:** Welche Effekte still sind (`SILENT_EFFECT_TYPES`) und wie ein Effekt im Log heißt (`describeEffect`), gibt `server.js` dem Effektdienst mit. Beides zieht mit seinem Bereich um.
+- **Haken `showsSilentEffects`:** Er bleibt am Modul-Host. Der Effektdienst fragt ihn über `silentVisible` ab.
+- **Lambda-Umwege entfallen:** `server.js` erzeugt den Effektdienst nach dem Modul-Host und die EventSub-Verbindung vor den Modulen. Topics bekommt `effects` und `requireAdminWrite` direkt, Sub-Goal `createSubscription` direkt. `twitch` ist nur noch der Twitch-Zugriff statt des ganzen Auth-Dienstes.
+- **Begründung mit zwei lesenden Bereichen (Z13):**
+  - Effekte lösen Follow, Sub und Gift sowie Intro-Topics aus.
+  - Gezählt wird in Chat, Raid, Wette, Abstimmung, Bot-Versand, Log und Effekten.
+- **Eine Lambda bleibt:** `isLive` in `core/state.js`, weil der Stand vor der Statistik entsteht. Die Statistik braucht ihrerseits die `!privat`-Liste aus dem Stand.
+
 **Übernommen als Regel oder später:** Jede neue Aufnahme in den Kern wird im PR mit zwei lesenden Bereichen begründet (Z13). Feste Wartezeiten in Tests werden beim Umzug des jeweiligen Bereichs ersetzt (Z11). `isQuiet` und `pollPaths` werden zusammengelegt, wenn `effects` umzieht (Z9).
