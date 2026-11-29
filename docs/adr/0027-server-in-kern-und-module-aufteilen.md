@@ -402,4 +402,10 @@ Ergänzt „Während des Umbaus“:
 - **Gemeinsame reine Logik:** `pruneOldEntries` und `wasRecentlyTriggered` ziehen nach `lib/recent.js`, weil `server.js` (Effekte) und `uboat` (Abklingzeit) sie nutzen.
 - **Routen an der alten Stelle:** `/api/uboat/crew` stand hinter den Topics-Routen. `server.js` hängt deshalb auch Topics mit Namen ein und den Aufruf ohne Namen danach, sonst hätte die Sperre aus Z5 gegriffen.
 
+**Präzisiert beim Umzug von `whitelist` (30.11.2026), von Claude festgelegt:**
+- **Shoutouts der Session in `core/state.js`:** Der Merker war in „Besitz des Zustands“ dem Modul `whitelist` zugedacht. Raid-Begrüßung und Whitelist lesen und ändern ihn aber beide (`docs/BUGS.md`, 03.11.2026: zwei Auslöser, ein Merker). Nach Abschnitt 4 gehört er damit in den gemeinsamen Stand. Geleert wird er weiter bei `stream.online`, durch `modules/whitelist` mit der bisherigen Logzeile.
+- **`sendShoutout` in `core/chat.js`:** Die zwei nutzenden Bereiche (Z13) sind Raid-Begrüßung und Whitelist. Ein Shoutout ist eine Chat-Aktion von Twitch (`/chat/shoutouts`) und braucht nur, was der Chat-Dienst schon hat.
+- **Kein Chat-Befehl, sondern ein Empfänger:** Die Whitelist reagiert auf jede Chat-Nachricht. Sie hört deshalb mit `eventsub.on('channel.chat.message')` zu, nach der Chat-Kette von `server.js`, und nicht über `chatCommands`. In der Kette stand sie zuletzt vor den Chat-Befehlen der Module, die heute keinen Befehl dort haben. An der Reihenfolge der Ausgaben ändert sich nichts.
+- **Golden Master nebenbei:** Die Attrappe der Aktivitätsprüfung rechnet mit „Video vor 3 Tagen“. Die Logzeile „zuletzt aktiv am …“ hing deshalb am Tag des Laufs, und der Test schlug ab dem 30.11.2026 auch auf `main` an. Reine Tagesdaten werden beim Vergleich jetzt auf beiden Seiten ersetzt.
+
 **Übernommen als Regel oder später:** Jede neue Aufnahme in den Kern wird im PR mit zwei lesenden Bereichen begründet (Z13). Feste Wartezeiten in Tests werden beim Umzug des jeweiligen Bereichs ersetzt (Z11). `isQuiet` und `pollPaths` werden zusammengelegt, wenn `effects` umzieht (Z9).

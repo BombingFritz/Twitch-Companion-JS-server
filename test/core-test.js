@@ -193,6 +193,12 @@ check('H5 Eigene Liste ersetzt die Standard-Herkünfte', listed.isAllowedOrigin(
   check('Z6 Defekte !privat-Datei: niemand privat, Warnung; fehlende modules.json: alle an; Stream live aus der Quelle', st2.privateUserIds().length === 0
     && warns.some(w => w.includes('ist unlesbar – niemand gilt als privat')) && st2.isEnabled('a') === true && st2.isLive() === true && st.isLive() === true, JSON.stringify(warns));
 
+  // Shoutouts dieser Session (Schritt 4): gemeinsamer Merker von Raid-Begrüßung und Whitelist
+  st2.markShoutedOut('300'); st2.markShoutedOut('77'); st2.unmarkShoutedOut('77');
+  const marked = st2.wasShoutedOut('300') && !st2.wasShoutedOut('77');
+  st2.clearShoutouts();
+  check('Z8 Shoutouts der Session: merken, zurücknehmen, leeren', marked && !st2.wasShoutedOut('300'));
+
   // Schalter eines Moduls später anmelden (Haken switchable, Schritt 4): feste Reihenfolge, gespeicherter Wert, eigener Hinweis
   fs.writeFileSync(stateCfg.MODULES_FILE, JSON.stringify({ spaet: false, a: true }));
   const st3 = createState({ config: stateCfg, modules: { a: 'Modul A', c: 'Modul C' }, order: ['spaet', 'a', 'neu', 'c'], events: bus, writeJson: writeJsonAtomic, isLive: () => live });

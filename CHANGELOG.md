@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Changed
+- Whitelist ist ein Modul (`modules/whitelist/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens:
+  - **Im Modul:** Shoutout für gelistete Streamer samt Aktivitätsprüfung und Prüfprotokoll, `whitelist.json`, `whitelist_checks.json`, Konsole `whitelist …`, `/api/admin/whitelist…` und die Konstanten.
+  - **Kern:** Die Shoutouts der Session liegen in `core/state.js`, `sendShoutout` in `core/chat.js`, weil Raid-Begrüßung und Whitelist beide sie nutzen.
+  - **Vergleich mit `5e44516`:** Vertragstest und Golden Master ohne neue Abweichung.
 - Der Prüftimer der Tokens (Erneuerung vor Ablauf) läuft nur noch zwischen `auth.start()` und `auth.stop()` (ADR 0027, Abschnitt 7). Er startet mit den Modulen nach der Startanzeige und endet beim Beenden oder Neustart aus der Webkonsole. Für den Betrieb ändert sich nichts.
 - UBOAT-Soldbuch ist ein Modul (`modules/uboat/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens:
   - **Im Modul:** `!soldbuch`, `GET /api/uboat/crew`, Konsole `uboat …`, Zuordnungs- und Verlaufsdatei, Konstanten `UBOAT_*`, Schalter und Chat-Funktion `uboat`.
@@ -34,6 +38,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
   - **Fehler in Routen:** Ein Fehler in einer Route eines Moduls antwortet mit 500 und `{ "error": "Interner Fehler", "module": "<name>" }` ohne Stack und erscheint mit Modulname im Log.
 
 ### Tests
+- Golden Master: Reine Tagesdaten werden beim Vergleich ersetzt. Die Attrappe „Video vor 3 Tagen“ machte die Logzeile „zuletzt aktiv am …“ abhängig vom Tag des Laufs; der Test schlug ab dem 30.11.2026 auch ohne Änderung an.
+- `test/core-test.js`: Shoutouts der Session (Z8).
 - `test/core-test.js`: Prüftimer der Tokens erst nach `start()` (A5).
 - `test/modules-test.js`: Lebenszyklus `start`/`stop` mit Namen, ohne Namen, Fehlern und ungültigem Haken (M24).
 - `test/core-test.js`: Schalter und Chat-Funktionen später anmelden, mit fester Reihenfolge und gespeichertem Wert (Z7, C7). `test/modules-test.js`: Weitergabe der Haken an den Kern (M23).
