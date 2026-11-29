@@ -214,8 +214,9 @@ Ersetzt die Skizze unter „1. Drei Schichten“. Ein Modul exportiert `create�
 | `on: { '<ereignis>': fn }` | 2 | Reaktion auf interne Ereignisse (Abschnitt 6) |
 | `isQuiet(req, res)` | 2 | erfolgreicher Abruf erscheint nicht im HTTP-Protokoll (Abfragen im Sekundentakt, z. B. Stream Deck) |
 | `showsSilentEffects()` | 2 | Nur Topics. Wandert mit `effects` in den Effektdienst. |
-| `eventsub: [{ type, version, condition, handle(evt) }]` | 3d | EventSub-Abos |
-| `chatCommands: [{ name, modOnly, cooldownMs, handle(evt, args) }]` | 3d | Chat-Befehle |
+| `eventsub: { afterWelcome: [schritt(sessionId)], on: { '<typ>': fn(event, msg) } }` | 3d | EventSub. Präzisiert bei der Umsetzung (`subgoal`, 29.11.2026): Statt einer Liste `{type, version, condition}` legt das Modul seine Abos in einem Schritt nach dem Welcome selbst an (`ctx.createSubscription`), mit seiner eigenen Logzeile, und holt dort seinen Ausgangsstand. Die Startlog-Zeilen bleiben so gleich (Vertragstest). |
+| `chatCommands: [{ name, modOnly, cooldownMs, handle(evt, args) }]` | 3d, zweiter PR | Chat-Befehle |
+| `pollPaths: ['/pfad']` | 3d | Leseendpunkte, die Widgets im Takt abfragen. Erfolgreiche Abrufe erscheinen nur mit `http debug on` im Protokoll. Begründung: Der Schalter `http debug` liegt im Kern; ohne den Haken müsste jedes Modul mit solchen Endpunkten ihn kennen (`subgoal`, später `predictions`, `stats`, `privacy`). |
 | `switchable` | zweites schaltbares Modul | Das Modul erscheint als Modul-Schalter. Seit 3c liegt der Schalter in `core/state.js`, nicht mehr in `server.js`. Präzisiert in 3c, 28.11.2026: Der Haken selbst kommt erst mit dem zweiten schaltbaren Modul. Bis dahin legt `MODULE_NAMES` in `server.js` die Schalter und ihre Reihenfolge fest (Konsole, Webkonsole, `modules.json`), und Topics nutzt seinen Schalter über `ctx.state`. Mit nur einem Modul würde der Haken die Reihenfolge gefährden, ohne etwas zu sparen. |
 | `start()`, `stop()` | erstes Modul mit eigenem Timer | Lebenszyklus (Abschnitt 7) |
 
@@ -228,6 +229,8 @@ Ersetzt die Skizze unter „1. Drei Schichten“. Ein Modul exportiert `create�
 
   Doppelte Routen prüft der Host nicht, weil Express sie ohne eigene Hülle nicht meldet. Die Pfade stehen in den Specs.
 - **Gleiche Abos:** Melden zwei Module dasselbe Abo an (Typ, Version, Bedingung), legt der Verteiler es einmal an und ruft beide Handler auf. Die Abo-Liste bei Twitch bleibt so unverändert.
+  Präzisiert in 3d (29.11.2026): Ein Typ, den mehrere Bereiche brauchen (`channel.chat.message`, `stream.online`), abonniert `server.js` bzw. später der Kern einmal. Module hören nur mit `eventsub.on` zu und legen dafür kein eigenes Abo an. Ein Zusammenfassen gleicher Abos kommt erst, wenn zwei Module wirklich dasselbe eigene Abo brauchen.
+- **Übergang beim Einhängen** (3d): Solange `server.js` noch Bereiche enthält, hängt es ein Modul mit Namen an dessen bisheriger Stelle ein (`mountRoutes`, `helpLines`, `mountEventSub`). Reihenfolge von Routen, Hilfe, Abos und Logzeilen bleibt so gleich. Module ohne eigene Stelle kommen an die gemeinsame Stelle. Sind alle Bereiche umgezogen, entfallen die Namen.
 
 ### 3. `ctx`
 - **Einmal gebaut:** `server.js` baut die Kerndienste einmal (Composition Root) und gibt jedem Modul nur die, die es nutzt. Das sind Objekte, keine losen Einzelfunktionen:

@@ -39,7 +39,13 @@
 - Neuer Konsolenbefehl: `if (cmd === '…')`-Block im `rl.on('line')`-Handler plus Zeile in `printConsoleHelp()`.
 - Webkonsole: Die Einstellungen aller Module und Plugins (Widgets, Stream-Deck-Plugin) wandern in einen gemeinsamen Reiter (Nutzer, 13.11.2026); eigene Reiter je Modul wie „Topics“ sind ein Übergang. Vor jeder Änderung an Einstellungen oder Reitern den aktuellen Aufbau der Webkonsole auf GitHub prüfen und neue Einstellungen dort einordnen, statt einen weiteren Reiter anzulegen.
 - Aufteilung nach ADR 0027: Kern in `core/`, Funktionen ziehen nach und nach in `modules/<name>/`, reine Logik bleibt in `lib/`. Bis ein Bereich umgezogen ist, gelten für ihn die Konventionen oben; neue Funktionen warten, bis ihr Bereich umgezogen ist.
-- Umgezogene Bereiche (Stand: Intro-Topics): Das Modul `modules/<name>/index.js` exportiert `create…Module(ctx)`; `server.js` meldet es mit `moduleHost.add(…)` an und gibt ihm nur, was es braucht, in `ctx`. Endpunkte (`routes.widget`/`routes.admin`), Konsolenbefehle mit Hilfezeilen (`consoleCommands`), stille Abrufe (`isQuiet`), Teil der Übersicht (`overview`) und Reaktionen auf Ereignisse (`on`) stehen im Modul, nicht in `server.js`. Module rufen einander nicht auf; Übergreifendes läuft über `ctx` (gemeinsamer Stand in `ctx.state`, `core/state.js`) oder den Ereignisbus (`core/events.js`; jedes Ereignis steht im Katalog in docs/ARCHITEKTUR.md, das prüft der Architekturtest).
+- Umgezogene Bereiche (Stand: Intro-Topics, Sub-Goal): Das Modul `modules/<name>/index.js` exportiert `create…Module(ctx)`; `server.js` meldet es mit `moduleHost.add(…)` an und gibt ihm nur, was es braucht, in `ctx`. Im Modul stehen, nicht in `server.js`:
+  - Endpunkte (`routes.widget`/`routes.admin`) und still abgefragte Leseendpunkte (`pollPaths`, `isQuiet`)
+  - Konsolenbefehle mit Hilfezeilen (`consoleCommands`); ein Befehl, den `server.js` noch selbst behandelt (`CONSOLE_COMMANDS_IN_SERVER`), ist gesperrt
+  - Teil der Übersicht (`overview`), Reaktionen auf interne Ereignisse (`on`)
+  - EventSub-Abos, Ausgangsstand und Empfänger (`eventsub`)
+
+  Hilfe, Routen und EventSub-Schritte hängt `server.js` mit Namen an der bisherigen Stelle ein, solange der Vertragstest die Reihenfolge festhält. Module rufen einander nicht auf; Übergreifendes läuft über `ctx` (gemeinsamer Stand in `ctx.state`, `core/state.js`) oder den Ereignisbus (`core/events.js`; jedes Ereignis steht im Katalog in docs/ARCHITEKTUR.md, das prüft der Architekturtest).
 - Konstanten nicht inline: Konstanten des Kerns in `core/config.js`, die eines umgezogenen Moduls in dessen Datei, die übrigen oben in `server.js`.
 - Wiederholte Log-Zeilen über `logIfChanged()` ausgeben (aus `core/log.js`).
 - Laufzeitdateien über `writeJsonAtomic()` aus `core/store.js` schreiben.

@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Changed
+- Umbau nach ADR 0027, Schritt 3d, zweiter Teil, ohne Änderung des Verhaltens: Module melden jetzt auch EventSub an (`eventsub`: Schritte nach dem Welcome und Empfänger je Ereignistyp) und still abgefragte Leseendpunkte (`pollPaths`).
+  - **Sub-Goal** zieht als Pilot nach `modules/subgoal/`: Goal-Abos, Ausgangsstand, Ereignisse `channel.goal.*`, Stand bei Streamstart, `/api/twitch/subcounter`, Konsole `subgoal refresh|show` und Teil `subgoal` der Übersicht.
+  - `server.js` hängt Route, Hilfezeilen und Schritte an der bisherigen Stelle ein. Der Vertragstest gegen `5e44516` bleibt ohne neue Abweichung.
+  - Der Modul-Host lehnt doppelte Konsolenbefehle beim Anmelden ab, auch solche, die `server.js` noch selbst behandelt (`CONSOLE_COMMANDS_IN_SERVER`). Der Architekturtest prüft, dass diese Liste stimmt.
 - Umbau nach ADR 0027, Schritt 3d, erster Teil, ohne Änderung des Verhaltens: Die EventSub-Verbindung liegt in `core/eventsub.js`. Dazu gehören:
   - Keepalive, Wiederverbindung und Entdopplung
   - Schritte nach dem Welcome (`afterWelcome`)
@@ -94,6 +98,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
   Er prüft sich vorher an Beispielen mit Verstößen selbst. Seit 3c prüft er auch den Katalog der internen Ereignisse in ARCHITEKTUR.md, in beide Richtungen.
 - Neuer Vertragsschnappschuss `test/vertrag-test.js` (ADR 0027, Nachtrag, Abschnitt 1). Er vergleicht `help`, Routen, EventSub-Abos, die Felder der Übersicht, die Home-Assistant-Payloads und das Startlog mit dem Ausgangsstand des Umbaus `5e44516` (`test/vertrag/5e44516.json`). Abweichungen sind nur mit Eintrag in `ERLAUBT` zulässig, derzeit `unhandled_errors` (PR #113). Ergebnis der ersten Aufnahme: Bis einschließlich Schritt 3c und der kleinen PRs zeigt der Server nach außen dasselbe wie vor dem Umbau.
 - `test/admin-test.js unbehandelt`: Ablehnungen ohne Fänger halten den Server nicht an, werden gezählt, gleicher Text erscheint nur einmal im Log, mit Stack, ohne Secret im Fehlerprotokoll; `/status` ohne neues Feld. Gegenprobe ohne Fänger: Der Testprozess bricht ab.
+- `test/modules-test.js` seit 3d: Einhängen an eigener Stelle (Routen, Hilfe, EventSub-Schritte und Empfänger), `pollPaths`, ungültige Schritte, doppelte Konsolenbefehle. `test/architektur-test.js`: Twitch-Ereignistypen im `eventsub`-Block zählen nicht als interne Ereignisse (T12); die Liste `CONSOLE_COMMANDS_IN_SERVER` stimmt (R10).
 - `test/modules-test.js`: gemeinsamer Ereignisbus, Empfänger ohne Funktion, asynchrone Empfänger (Reihenfolge, `emit` wartet nicht, abgelehnte Promises mit Modulname im Log, kein unbehandelter Fehler).
 - `npm run check` (`scripts/check.js`) prüft jetzt die Syntax aller projekteigenen JS-Dateien statt nur `server.js`; die CI nutzt denselben Befehl.
 

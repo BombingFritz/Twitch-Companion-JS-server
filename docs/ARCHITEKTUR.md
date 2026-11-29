@@ -36,7 +36,7 @@ Aufteilung nach ADR 0027: Kern in `core/`, Funktionen ziehen nach und nach in `m
 | `core/store.js` | `writeJsonAtomic`, `writeTextAtomic`: erst in eine Hilfsdatei `<datei>.tmp`, dann umbenennen. Hält OneDrive die Datei fest, schreibt es sie direkt und entfernt die Hilfsdatei. Seit 28.11.2026 laufen alle Laufzeitdateien hierüber (JSON-Dateien und die `.txt`-Berichte); das Format ist unverändert. |
 | `core/log.js` | `createLog` (`installConsole` umhüllt `console.log/info/warn/error`, `logIfChanged`, `sanitize`, `writeEntry`; Puffer `buffer`, Verbindungen `clients`, Fehlerprotokoll `errorLog`; `onError` zählt Fehler in der Statistik), `redactedValues` (Secrets, Webhook-Adresse samt Host und ID) |
 | `core/http.js` | `createAccess` (`isAllowedOrigin`, `isLoopbackRequest`, `hasLoopbackHost`, `requireLocalRequest` mit eigener 403-Antwort, `isLocalWidgetRequest` ohne Antwort, `requestLogger(isQuiet)`, `install` für Herkunftsprüfung, CORS und `Cache-Control: no-store`; `corsAllowAll`, `allowedOrigins`) |
-| `core/modules.js` | `createModuleHost({ events })`: Anmeldung der Module. `add(modul)` (trägt dessen `on` in den Ereignisbus ein), `mountRoutes(app, 'widget'\|'admin')`, `handleConsole(cmd, parts)`, `helpLines()`, `isQuiet(req, res)`, `silentEffectsVisible()`, `overview()`, `events` |
+| `core/modules.js` | `createModuleHost({ events })`: Anmeldung der Module. `add(modul)` (trägt dessen `on` in den Ereignisbus ein, prüft Empfänger und Schritte), `mountRoutes(app, 'widget'\|'admin', name?)`, `mountEventSub(eventsub, 'welcome'\|'handlers', name?)` (seit 3d), `handleConsole(cmd, parts)`, `helpLines(name?)`, `isQuiet(req, res)`, `pollPaths()` (seit 3d), `silentEffectsVisible()`, `overview()`, `events`. Mit Namen hängt `server.js` ein Modul an seiner bisherigen Stelle ein (Übergang, damit Reihenfolge von Routen, Hilfe, Abos und Logzeilen gleich bleibt); ohne Namen kommen die übrigen Module dran |
 | `core/eventsub.js` | `createEventSub` (Schritt 3d, erster Teil): EventSub-Verbindung mit `connect(reconnectUrl)`, Keepalive, Wiederverbindung und Entdopplung der Nachrichten (`metadata.message_id`). Dazu `afterWelcome(besitzer, schritt)` für Abos und Ausgangsstände nach jedem frischen `session_welcome` (nacheinander, in der Reihenfolge der Anmeldung), `on(typ, besitzer, fn(event, msg))` als Verteiler je Ereignistyp (Empfänger nacheinander), `createSubscription(session, typ, version, bedingung)` über `twitchApi`, `hasConnection()`, `isConnected()`. Ein Fehler eines Schritts oder Empfängers, auch asynchron, hält die folgenden nicht auf. Er erscheint als `[EventSub] <besitzer>: Fehler bei <typ>: …` bzw. `… Fehler nach dem Welcome: …`. Bis 3d brach er die übrigen Empfänger derselben Nachricht bzw. die restlichen Abos ab. Aus `server.js` kommen `WebSocket`, `twitchApi` und `getValidAccessToken`; Abos und Empfänger meldet `server.js` im Abschnitt „EVENTSUB – ANMELDUNG“ an |
 | `core/events.js` | `createEvents` (Schritt 3c): interner Ereignisbus mit `on(ereignis, besitzer, fn)`, `emit(ereignis, daten)` und `eventNames()`. Fehler fängt er je Empfänger ab, auch abgelehnte Promises (Abschnitt „Interne Ereignisse“) |
 | `core/guard.js` | `createRejectionGuard` (Nachtrag, Abschnitt 10): `install()` meldet sich für `unhandledRejection` an, `handle(grund)`, `stats()` → `{ count, last_at, last_text }`. Ein unbehandeltes abgelehntes Promise kommt als `[Fehler] Unbehandelter asynchroner Fehler, der Server läuft weiter: …` mit Stack ins Log und Fehlerprotokoll und wird gezählt. Gleicher Text direkt hintereinander wird nur einmal geloggt, aber gezählt. Der Server läuft weiter; `uncaughtException` beendet ihn wie bisher. Anzeige in der Webkonsole (Karte „Server“, `unhandled_errors` in `/api/admin/overview`, nicht in `/status`) |
@@ -44,16 +44,22 @@ Aufteilung nach ADR 0027: Kern in `core/`, Funktionen ziehen nach und nach in `m
 
 `server.js` erzeugt Log und Zugriffsschutz in dieser Reihenfolge: Statistik, dann `createLog` und `installConsole`, dann `requestLogger` und `install`. Welche erfolgreichen Abrufe im HTTP-Protokoll still bleiben, legt `isQuietRequest` in `server.js` fest (Webkonsole, Widget-Leseendpunkte); Module tragen eigene stille Abrufe über `isQuiet` bei.
 
-**Module (`modules/<name>/`), Stand Schritt 2:** Ein Modul ist eine Funktion `create…Module(ctx)`, die ein Objekt mit optionalen Teilen zurückgibt (Beschreibung oben in `core/modules.js`):
+**Module (`modules/<name>/`), Stand Schritt 3d:** Ein Modul ist eine Funktion `create…Module(ctx)`, die ein Objekt mit optionalen Teilen zurückgibt (Beschreibung oben in `core/modules.js`):
 - `routes.widget(app)`: Endpunkte für Widgets und Stream Deck. Sie werden an der Stelle der früheren Widget-Endpunkte eingehängt.
 - `routes.admin(app)`: Endpunkte der Webkonsole, erst nach dem Schutz `app.use('/api/admin', …)` eingehängt.
 - `consoleCommands`: Name, Hilfezeilen, `handle`. Die Hilfezeilen erscheinen in `printConsoleHelp` an fester Stelle; der Befehl wird im `rl.on('line')`-Handler über `handleConsole` verteilt.
 - `isQuiet`, `showsSilentEffects`, `overview`.
+- `pollPaths` (seit 3d): Leseendpunkte, die Widgets im Takt abfragen. Erfolgreiche Abrufe erscheinen nur mit `http debug on` im HTTP-Protokoll, wie die Pfade in `HTTP_QUIET_WIDGET_PATHS`.
 - `on`: Empfänger für interne Ereignisse, z. B. `stream.new` und `module.switched` (Katalog unter „Interne Ereignisse“).
+- `eventsub` (seit 3d): `{ afterWelcome: [schritt(sessionId)], on: { '<typ>': fn(event, msg) } }`.
+  - `afterWelcome`: Das Modul legt dort seine Abos selbst an (`ctx.createSubscription`) und holt seinen Ausgangsstand.
+  - `on`: Empfänger für Twitch-Ereignisse, eingehängt nach denen von `server.js`.
+  - Ereignistypen, die mehrere Bereiche brauchen (`channel.chat.message`), abonniert der Kern bzw. `server.js` einmal.
 
 | Modul | Inhalt |
 |---|---|
 | `modules/topics/` (ADR 0020, 0021) | `createTopicsModule`: Datei `topics.json`, Ereignisse an Widgets und Plugin, Effekte über `ctx.scheduleEffect`, `/api/topics`, `/api/topics/stream`, `POST /api/topics/:action`, `/api/admin/topics…`, Konsole `topics …`, Testmodus (still im HTTP-Protokoll, stille Effekte sichtbar), Teil `topics` der Übersicht; Konstanten `TOPICS_*`, `ADMIN_TOPICS_PATH`. `ctx`: `state` (Schalter `topics`), `scheduleEffect`, `logIfChanged`, `isLocalWidgetRequest`, `requireAdminWrite`, `adminJsonLimit`, `deckPath`. Zustand und Regeln weiter in `lib/topics.js` |
+| `modules/subgoal/` (Spec `sub-goal-counter.md`, Issue #60) | `createSubgoalModule` (Schritt 3d, Pilot für EventSub). Inhalt:<br>• Datei `subgoal_cache.json`<br>• nach dem Welcome die Abos `channel.goal.begin`/`.progress`/`.end` (Logzeile „Goal-Subscriptions aktiv …“) und der Ausgangsstand per `GET /helix/goals`<br>• Empfänger für `channel.goal.*` (Reihenfolge späterer Ereignisse über `startedAt`) und `stream.online` (Stand neu holen)<br>• `GET /api/twitch/subcounter` (`pollPaths`), Konsole `subgoal refresh\|show`, Teil `subgoal` der Übersicht<br>• Konstanten `SUB_GOAL_TYPES`, `SUBCOUNTER_PATH`<br>`ctx`: `twitch` (`twitchApi`, `getValidAccessToken`, `loadTokens`), `createSubscription`, `writeJson`, `logIfChanged`. `server.js` hängt Route, Hilfezeilen und Schritte nach dem Welcome an der bisherigen Stelle ein |
 
 `/api/deck` (Stream-Deck-Übersicht) bleibt in `server.js`, weil es auch den Clip-Moment betrifft.
 
@@ -132,7 +138,7 @@ Die `!privat`-Liste (`privacyOptouts`) war eine Konstante mit veränderlichem In
 | Wette (Prediction) | `lib/prediction-state.js` (`createPredictionTracker`, Felder aus `channel.prediction.*` und Helix); in `server.js` `predictionTracker`, `subscribeToPredictions` (Spec `wetten-abstimmungen.md`, Schritt 1) |
 | Abstimmung (Poll) | `lib/poll-state.js` (`createPollTracker`, Felder aus `channel.poll.*` und Helix); in `server.js` `pollTracker`, `subscribeToPolls`; beide Abo-Gruppen über `subscribeToTypes` (Spec `wetten-abstimmungen.md`, Schritt 2) |
 | Ergebniszeilen | `lib/result-messages.js` (`predictionResultMessage`, `pollResultMessage`: Texte wie in den Widgets; `createResultAnnouncer`: einmal je ID, nur wenn vorher offen gesehen); in `server.js` `predictionAnnouncer`, `pollAnnouncer`, `announceResult`, `loadChatResults`/`saveChatResults`, `setChatResult` (Spec `wetten-abstimmungen.md`, Schritt 3b) |
-| Sub-Goal | `loadSubGoalCache`, `saveSubGoalCache`, `refreshSubGoalCache` (Ausgangsstand), `handleGoalEvent` (Stand aus `channel.goal.*`, Issue #60), `subscribeToGoals` |
+| Sub-Goal | umgezogen nach `modules/subgoal/` (siehe oben) |
 | Event-Log | `loadEventLog`, `saveEventLog`, `appendEvent` |
 | Effekt-Modus | `loadEffectMode`, `saveEffectMode`, `setEffectMode` (einziger Weg zum Umschalten, für HTTP und Konsole); RAM: `effectMode` |
 | Modul-Schalter | in `core/state.js` (siehe oben). `server.js`: `MODULE_NAMES`, `MODULE_OFF_TEXT`, Kurznamen `switchModule` und `moduleStateLabel` aus `state`, Empfänger von `module.switched` für `bdu`, `uboat` und `kartei`. Abgefragt über `state.isEnabled` in `handleBduCommand`, `handleUboatCommand`, der Stream-Kartei und der Webkonsole |
@@ -152,7 +158,7 @@ Die `!privat`-Liste (`privacyOptouts`) war eine Konstante mit veränderlichem In
 | Stream-Kartei (ADR 0026) | `lib/stream-kartei.js` (`buildUboatCrew`, `contentHash`, `uboatFiles`, `createKarteiScheduler`: höchstens alle `STREAM_KARTEI_MIN_GAP_MS`, nur bei Änderung, dringend ohne Abstand, 401/403 sperren bis Neustart); `lib/github-publisher.js` (`createGithubPublisher`: `publish` ersetzt den Zweig `data` durch einen Commit ohne Vorgänger, `readFile`, `tokenExpiresAt`; eigener Client über `axios`, nicht `twitchApi`). In `server.js`: `buildKarteiData`, `karteiPrivateNames` (Login und Anzeigename der `!privat`-Zuschauer über `GET /users?id=`), `karteiHiddenNames`, `requestKartei` (aus `onLoad`, `handlePrivacyCommand`, `uboat map`, Modulschalter), `isPrivateLogin` (`uboat map` sperrt `!privat`), `karteiOverview`, `printKarteiStatus`; RAM: `karteiPrivacyNames`, Zustand des Schedulers (Spec `stream-kartei.md`) |
 | Raid | `enqueueRaidEvent`, `processRaidQueue`, `handleRaidEvent`, `buildBaseMessage`, `buildGameMessage`, `buildRankRepeatMessage`, `buildRepeatOnlyMessage`, `buildViewerRankMessage`, `buildClosingMessage`; RAM: `raidQueue`, `isProcessingQueue`, `lastRaidGreetingSentAt`, `lastRaidstatsCommandAt` |
 | Sessions | RAM: `shoutedOutThisSession`; die EventSub-Verbindung liegt in `core/eventsub.js` |
-| Konsole | `printConsoleHelp`, `rl.on('line', …)`; Befehle der Module über `moduleHost.handleConsole` und `moduleHost.helpLines()` |
+| Konsole | `printConsoleHelp`, `rl.on('line', …)`; Befehle der Module über `moduleHost.handleConsole` und `moduleHost.helpLines()` (`subgoal` an seiner bisherigen Stelle) |
 | Status | `buildAuthStatus`, `buildRuntimeStatus` (gemeinsam für `/status` und die Webkonsole) |
 | Webkonsole (ADR 0018) | `requireAdminPage`, `requireAdminApi`, `requireAdminWrite` (ändernde Aktionen), `endServerFromAdmin`, `parseWhitelistInput`; RAM: `adminOrigins`, `adminExitRequested`. Seite: `public/admin/` (`index.html`, `admin.js` mit Reiterliste `TABS`, `admin.css`) |
 
@@ -301,7 +307,7 @@ Alle Subscriptions werden beim `session_welcome` einer frischen Verbindung angel
 | `channel.raid` | 1 | `to_broadcaster_user_id` | `notifyRaidToBridge` (Ereignis `raid` der Chat-Brücke), dann `enqueueRaidEvent` |
 | `channel.raid` | 1 | `from_broadcaster_user_id` | `streamSession.onRaidOut` |
 | `channel.chat.message` | 1 | `broadcaster_user_id`, `user_id` (je Broadcaster) | `handleChatCommand`, `handleBduCommand`, `handleUboatCommand`, `handleWhitelistShoutout` |
-| `stream.online` | 1 | `broadcaster_user_id` | `streamSession.onOnline`, `shoutedOutThisSession` leeren, `refreshSubGoalCache` |
+| `stream.online` | 1 | `broadcaster_user_id` | `streamSession.onOnline`, `shoutedOutThisSession` leeren; danach `modules/subgoal` holt den Stand |
 | `stream.offline` | 1 | `broadcaster_user_id` | `streamSession.onOffline` |
 | `channel.poll.begin`, `.progress` | 1 | `broadcaster_user_id` | `pollTracker.handleEvent` (Stand am Endpunkt); Scope `channel:read:polls` |
 | `channel.poll.end` | 1 | `broadcaster_user_id` | `pollTracker.handleEvent` und `recordPollEnd` (Statistik) |
@@ -314,9 +320,9 @@ Alle Subscriptions werden beim `session_welcome` einer frischen Verbindung angel
 | `channel.chat.notification` | 1 | `broadcaster_user_id`, `user_id` (je Broadcaster) | `handleChatNotification` |
 | `channel.follow` | 2 | `broadcaster_user_id`, `moderator_user_id` (Broadcaster) | `scheduleEffect('follow')` |
 | `channel.update` | 2 | `broadcaster_user_id` | `setCurrentCategory(category_name)`; kein Scope nötig |
-| `channel.goal.begin`, `channel.goal.progress`, `channel.goal.end` | 1 | `broadcaster_user_id` | `handleGoalEvent` (Sub-Goal, nur Typen in `SUB_GOAL_TYPES`); Scope `channel:read:goals` (Issue #60) |
+| `channel.goal.begin`, `channel.goal.progress`, `channel.goal.end` | 1 | `broadcaster_user_id` | `modules/subgoal` (nur Typen in `SUB_GOAL_TYPES`); Scope `channel:read:goals` (Issue #60) |
 
-Nach den Subscriptions holt `refreshSubGoalCache()` einmal den Ausgangsstand des Sub-Goals, `refreshChannelCategory()` die aktuelle Kategorie per `GET /helix/channels`, danach gleicht `syncStreamWithTwitch()` den Stream-Ablauf per `GET /helix/streams` ab (ADR 0019).
+Nach den Subscriptions holt `modules/subgoal` einmal den Ausgangsstand des Sub-Goals, `refreshChannelCategory()` die aktuelle Kategorie per `GET /helix/channels`, danach gleicht `syncStreamWithTwitch()` den Stream-Ablauf per `GET /helix/streams` ab (ADR 0019).
 Für jede Notification gilt vorab: Eine bereits gesehene `metadata.message_id` wird ignoriert.
 
 Seit Schritt 3d meldet `server.js` die Abos und Ausgangsstände mit `eventsub.afterWelcome` an, die Empfänger je Typ mit `eventsub.on`, beides in der Reihenfolge dieser Tabelle. Hat ein Typ mehrere Empfänger, laufen sie nacheinander, zum Beispiel bei `channel.poll.end` erst `pollTracker`, dann die Statistik. Bei `channel.chat.message` bleibt die Kette eine Funktion in fester Reihenfolge: Chat-Brücke, aktive Chatter, Statistik, `handleChatCommand`, `!privat`, BdU, Soldbuch, Whitelist. Der Vertragstest hält die Abo-Liste gegen `5e44516` fest.
@@ -365,7 +371,7 @@ Seit ADR 0027 stehen die Konstanten des Kerns in `core/config.js`: `DEFAULT_CORS
 | `EFFECT_MIN_GAP_MS` | 4000 | Abstand zwischen zwei Effekten |
 | `EVENT_MESSAGE_ID_TTL_MS` | 600000 | Merkdauer von `message_id` (in `core/config.js`) |
 | `SUB_DEDUPE_WINDOW_MS` | 60000 | Sub-Effekt pro Nutzer |
-| `SUB_GOAL_TYPES` | `['subscription', 'subscription_count']` | Goal-Typen, die als Sub-Goal gelten (Abfrage und Goal-Ereignisse) |
+| `SUB_GOAL_TYPES` | `['subscription', 'subscription_count']` | Goal-Typen, die als Sub-Goal gelten (Abfrage und Goal-Ereignisse); in `modules/subgoal/index.js` |
 | `SUB_TIER_LABELS` / `CHAT_NOTICES_HANDLED_ELSEWHERE` | `{1000: 'Stufe 1', …}` / `['raid']` | Protokoll der Sub-Ereignisse; Ankündigungen, die nicht als „nicht ausgewertet“ gemeldet werden |
 | `FOLLOW_DEDUPE_WINDOW_MS` | 60000 | Follow-Effekt pro Nutzer |
 | `EVENTSUB_WS_URL` | `wss://eventsub.wss.twitch.tv/ws` | Standard-URL für frische EventSub-Verbindungen (in `core/config.js`, wie die drei folgenden) |
