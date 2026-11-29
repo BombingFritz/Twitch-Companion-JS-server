@@ -4,6 +4,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 
 ## [Unreleased]
 
+## [1.3.0-alpha.1] – 2026-11-29
+
+**Vorabversion (Pre-Release)** zum Umbau nach ADR 0027, Schritte 1 bis 3: Kern in `core/`, die Module Intro-Topics und Sub-Goal. Sie ist als Rückfallpunkt für den weiteren Umbau gedacht. Für den Stream-Betrieb bleibt 1.2.0 die empfohlene Version, bis Stream-Prüfpunkt B (#104) bestanden ist.
+- **Für Verbraucher unverändert:** Widgets, Stream-Deck-Plugin und Home Assistant. Endpunkte, Felder, Chat-Texte, Logzeilen, Konsolenbefehle und das Format der Laufzeitdateien sind gleich wie vor dem Umbau (Vertragstest und Golden Master der Zwischenprüfung). Einzige Ergänzung ist das Feld `unhandled_errors` in `/api/admin/overview`.
+- **Abgenommen:** Starttests nach jedem Umbauschritt und ein Off-Stream-Test am 29.11.2026 (#104). Noch nicht im Stream geprüft sind Raids, Streamstart und -ende, Subs von Zuschauern und der mehrstündige Betrieb.
+
+### Update von 1.2.0
+- Tag `1.3.0-alpha.1` holen, `npm ci` (keine neuen Pakete), Server neu starten. Keine Änderung an `.env`, keine neue Anmeldung bei Twitch.
+- Zurück auf 1.2.0: Tag `1.2.0` holen, `npm ci`, Server neu starten. Die Laufzeitdateien passen zu beiden Ständen.
+
 ### Changed
 - Umbau nach ADR 0027, Schritt 3d, dritter Teil: Module können Chat-Befehle anmelden (`chatCommands`).
   - Erkannt wird das erste Wort, ohne Groß-/Kleinschreibung und nur aus dem eigenen Kanal. Optional gilt ein Befehl nur für Mods (`modOnly`) oder hat eine Abklingzeit (`cooldownMs`).
