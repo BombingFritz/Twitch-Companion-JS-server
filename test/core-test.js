@@ -192,6 +192,27 @@ check('H5 Eigene Liste ersetzt die Standard-Herkünfte', listed.isAllowedOrigin(
     && wsList[0].readyState === 3 && posted.length === 1 && es.isConnected() && esLogs.some(l => l.includes('EventSub-Reconnect abgeschlossen')), JSON.stringify({ n: wsList.length, posted: posted.length, esLogs }));
   for (const t of wsList) t.removeAllListeners('close');   // keine Zeitgeber über das Testende hinaus
 
+  // Fehler je Empfänger und Schritt abgefangen (3d, zweiter Commit): die folgenden laufen weiter
+  const ws2 = []; class FakeWS2 extends FakeWS { constructor(u) { super(u); ws2.push(this); } }
+  const es2 = createEventSub({ config: cfg, WebSocket: FakeWS2, getValidAccessToken: async () => 'tok', twitchApi: { post: async () => ({}) } });
+  const trail2 = [];
+  es2.afterWelcome('kaputt', () => { throw new Error('Abo gescheitert'); });
+  es2.afterWelcome('heil', async () => { trail2.push('zweiter Schritt'); });
+  es2.on('x.zwei', 'sync', () => { throw new Error('sofort'); });
+  es2.on('x.zwei', 'async', async () => { await new Promise(r => setImmediate(r)); throw new Error('später'); });
+  es2.on('x.zwei', 'heil', () => trail2.push('dritter Empfänger'));
+  const errs2 = []; const keepErr = console.error; console.error = m => errs2.push(m); console.log = () => {};
+  es2.connect();
+  sendWs(ws2[0], 'session_welcome', { session: { id: 't1', keepalive_timeout_seconds: 3600 } }, 'w');
+  await untilEs(() => trail2.includes('zweiter Schritt'));
+  sendWs(ws2[0], 'notification', { event: {} }, 'n1', 'x.zwei');
+  await untilEs(() => trail2.includes('dritter Empfänger'));
+  console.error = keepErr; console.log = keepEsLog;
+  for (const t of ws2) t.removeAllListeners('close');
+  check('E4 Fehler eines Schritts oder Empfängers (auch asynchron) hält die folgenden nicht auf, Logzeile mit Besitzer', JSON.stringify(trail2) === '["zweiter Schritt","dritter Empfänger"]'
+    && errs2.includes('[EventSub] kaputt: Fehler nach dem Welcome: Abo gescheitert') && errs2.includes('[EventSub] sync: Fehler bei x.zwei: sofort')
+    && errs2.includes('[EventSub] async: Fehler bei x.zwei: später'), JSON.stringify({ trail2, errs2 }));
+
   for (const x of results) realLog(`${x.ok ? 'OK  ' : 'FAIL'} ${x.name}${x.ok ? '' : `  -> ${x.info}`}`);
   process.chdir(os.tmpdir());
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* egal */ }

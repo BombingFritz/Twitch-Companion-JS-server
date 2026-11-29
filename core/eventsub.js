@@ -48,13 +48,27 @@ function createEventSub(ctx) {
     return false;
   }
 
+  // Ein Fehler eines Empfängers oder Schritts hält die folgenden nicht auf (wie im Ereignisbus, core/events.js).
+  // Bis Schritt 3d brach er die restlichen Empfänger derselben Nachricht bzw. die restlichen Abos ab.
+  async function runIsolated(owner, what, fn) {
+    try {
+      await fn();
+    } catch (err) {
+      let text;
+      if (err && err.message !== undefined) text = err.message;
+      else if (err && typeof err === 'object') { try { text = JSON.stringify(err); } catch { text = String(err); } }
+      else text = String(err);
+      console.error(`[EventSub] ${owner || '?'}: Fehler ${what}: ${text}`);
+    }
+  }
+
   async function dispatch(msg) {
     const subType = msg.metadata.subscription_type;
     if (isDuplicateMessage(msg.metadata.message_id)) {
       console.log(`Doppelt zugestellte EventSub-Nachricht ignoriert (${subType}, ID: ${msg.metadata.message_id})`);
       return;
     }
-    for (const h of handlers.get(subType) || []) await h.fn(msg.payload.event, msg);
+    for (const h of handlers.get(subType) || []) await runIsolated(h.owner, `bei ${subType}`, () => h.fn(msg.payload.event, msg));
   }
 
   // Baut eine EventSub-Verbindung auf.
@@ -117,7 +131,7 @@ function createEventSub(ctx) {
         }
 
         console.log('EventSub WebSocket verbunden, Session:', sessionId);
-        for (const step of welcomeSteps) await step.run(sessionId);
+        for (const step of welcomeSteps) await runIsolated(step.owner, 'nach dem Welcome', () => step.run(sessionId));
       }
 
       if (msgType === 'notification') await dispatch(msg);

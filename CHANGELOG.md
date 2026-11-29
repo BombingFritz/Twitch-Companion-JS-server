@@ -11,6 +11,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
   - ein Verteiler je Ereignistyp (`on`)
 
   `server.js` meldet die 13 Abos, die 5 Abfragen des Ausgangsstands und die Empfänger in derselben Reihenfolge wie bisher an; der lange `if`-Block entfällt. Die Konstanten `EVENTSUB_*` und `EVENT_MESSAGE_ID_TTL_MS` liegen in `core/config.js`. Der Vertragstest bestätigt: Abo-Liste, Startlog, Routen und Home-Assistant-Payloads sind gleich wie bei `5e44516`.
+
+  Geändert nur im Fehlerfall, in einem eigenen Commit: Wirft ein Empfänger, etwa ein Chat-Befehl, laufen die übrigen Empfänger derselben Nachricht weiter. Bisher brach ein Fehler zum Beispiel `!privat`, BdU, Soldbuch und Whitelist für diese Chat-Nachricht ab. Gleiches gilt für einen gescheiterten Schritt nach dem Welcome: Die übrigen Abos werden trotzdem angelegt. Der Fehler erscheint als `[EventSub] <Bereich>: Fehler bei <Typ>: …`.
 - Atomar schreiben (ADR 0027, Nachtrag, Abschnitt 8; AGENTS.md): Alle Laufzeitdateien gehen jetzt über `core/store.js`, erst in `<datei>.tmp`, dann per Umbenennen. Bisher schrieben 15 Stellen direkt, sodass ein Absturz oder ein Sync von OneDrive mitten im Schreiben die Datei zerstören konnte:
   - `chat_results.json`, `raids.json`, `whitelist.json`, `whitelist_checks.json`, `subgoal_cache.json`, `events.json`, `effect_mode.json`
   - `uboat_crew_history.json`, `uboat_crew_map.json`
