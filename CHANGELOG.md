@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Changed
+- BdU-Chat ist ein Modul (`modules/bdu/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens:
+  - **Im Modul:** `!bdu` mit Limits und Funkstille, `GET /api/bdu/stream`, `POST /api/bdu/answer`, Konsole `bdu …`, Konstanten `BDU_*` und der Zustand im Arbeitsspeicher.
+  - **An der bisherigen Stelle:** `server.js` hängt Routen, Hilfezeilen, `!bdu` in der Chat-Kette und den Empfänger für `stream.online` mit Namen ein. Dafür kann `moduleHost.handleChat` jetzt auch ein einzelnes Modul aufrufen.
+  - **`/status` und Webkonsole:** `bdu_widget_connected` und `bdu_silence_until` bleiben unverändert, die Werte kommen aus dem Modul.
+  - **Vergleich mit `5e44516`:** Golden Master gleich. Der Vertragstest zeigt eine erlaubte Abweichung: `POST /api/bdu/answer` steht in der Routenliste jetzt vor `GET /api/privacy/optouts`; die Pfade überschneiden sich nicht.
 - Effekte und Statistik sind Kerndienste (ADR 0027, zweiter Nachtrag, Befund Z7), ohne Änderung des Verhaltens:
   - **`core/effects.js`:** Bündeln, Warteschlange mit Mindestabstand, Effekt-Modus (`effect_mode.json`), `events.json` und Versand an Home Assistant. Module bekommen den Dienst als `ctx.effects`.
   - **`core/stats.js`:** Zähler, Stream-Ablauf samt `stream_stats.json` und Berichte. Module bekommen den Dienst als `ctx.stats`.
@@ -17,6 +22,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
   - **Fehler in Routen:** Ein Fehler in einer Route eines Moduls antwortet mit 500 und `{ "error": "Interner Fehler", "module": "<name>" }` ohne Stack und erscheint mit Modulname im Log.
 
 ### Tests
+- Vertragstest: Eine geänderte Reihenfolge erscheint je vertauschtem Paar („`<a>` jetzt vor `<b>`“) statt nur als „andere Reihenfolge“. So deckt eine erlaubte Vertauschung keine späteren zu.
+- `test/modules-test.js`: Chat-Befehl eines Moduls mit Namen an der alten Stelle der Kette, danach nicht doppelt (M22).
 - Neuer Test `test/kern-dienste-test.js` für beide Kerndienste ohne Server. Er prüft den Vertrag aus ADR 0027, Abschnitt 5:
   - Bündeln und Mindestabstand
   - die unveränderte Payload

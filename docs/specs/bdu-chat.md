@@ -67,7 +67,7 @@ Festgelegt im Widget-Repository (`docs/specs/chat-modus.md`, ADR 0004 dort); hie
 - `status: "quota"` bei HTTP 429 bzw. `RESOURCE_EXHAUSTED` der KI, mit Fehlertext bis 300 Zeichen; daran unterscheidet der Server Minuten- und Tageskontingent. Der Widget-Hinweis empfiehlt Flash-Lite-Modelle wegen der kleinen kostenlosen Kontingente; zur Modellwahl gibt es seit 1.3.0 einen Benchmark im Widget-Repository.
 - Chat-Anfragen und -Antworten erscheinen nicht im Widget und nicht in seinem Funkverlauf.
 
-### Konstanten (oben in `server.js`)
+### Konstanten (oben in `modules/bdu/index.js`, bis Schritt 4 von ADR 0027 in `server.js`)
 `BDU_MAX_INPUT_CHARS = 200`, `BDU_GLOBAL_COOLDOWN_MS = 3 min`, `BDU_USER_WINDOW_MS = 30 min`, `BDU_USER_MAX = 3`, `BDU_WARNING_COOLDOWN_MS = 10 min`, `BDU_ANSWER_TIMEOUT_MS = 120 s`, `BDU_SILENCE_MS = 30 min`, `BDU_ERROR_NOTICE_COOLDOWN_MS = 2 min`, `BDU_REPLY_PREFIX = 'FT vom BdU: '` (nur beim Versand als Broadcaster), Texte für Warnung, Störungsmeldung (`BDU_ERROR_TEXT`) und Funkstille.
 
 ### Zustand (RAM, ADR 0002)
@@ -102,7 +102,7 @@ Letzte angenommene Anfrage, angenommene Zeitpunkte je Nutzer, letzte Warnung, le
 - Tests ohne echten Twitch-Chat (Attrappen, eigenes Arbeitsverzeichnis, AGENTS.md).
 
 ## Berührte Funktionen/Dateien
-`server.js`: neue Konstanten, `handleBduCommand`, Helfer für Limits/Funkstille/Chat-Post, `GET /api/bdu/stream`, `POST /api/bdu/answer`, `express.json()`, Aufruf in `channel.chat.message`, `stream.online` (Funkstille Tageskontingent beenden), `/status`, Konsolenbefehle.
+Seit Schritt 4 von ADR 0027 alles in `modules/bdu/index.js`: Konstanten, Erkennung von `!bdu`, Helfer für Limits/Funkstille/Chat-Post, `GET /api/bdu/stream`, `POST /api/bdu/answer`, `express.json()`, `stream.online` (Funkstille Tageskontingent beenden), Konsolenbefehle. `server.js` hängt das Modul an den bisherigen Stellen ein (Chat-Kette in `channel.chat.message`, Routen, Hilfe, `stream.online`) und füllt `/status` aus dem Modul. Schnittstelle, Texte und Logzeilen unverändert.
 
 ## Status
 umgesetzt, zusammen mit Enigma-Widget 1.2.0; Schnittstelle seitdem unverändert, mit Widget 1.3.0 vom Nutzer erprobt und am Code abgeglichen (08.11.2026). Test mit Attrappen (EventSub per lokalem WebSocket, Helix-Aufrufe protokolliert, steuerbare Uhr, eigenes Arbeitsverzeichnis): 35/35 Akzeptanzprüfungen; Ende-zu-Ende mit dem Widget im Headless-Chromium: 18/18. Mit echtem Twitch und im Livestream erprobt (03.11.2026, siehe OFFEN.md); seit 07.11.2026 auch über DerBdu (ADR 0017). Limits, Warnung und Funkstille unter Last noch nicht erreicht. Offene Feldfrage: `source_broadcaster_user_id` für Shared Chat ist wie bei `handleChatNotification` nicht gegen reale Events belegt [UNGEKLÄRT].

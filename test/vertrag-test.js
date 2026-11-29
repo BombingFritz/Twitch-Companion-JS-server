@@ -18,6 +18,8 @@ const BASELINE = path.join(__dirname, 'vertrag', '5e44516.json');
 // Bewusste Abweichungen gegenüber 5e44516, je mit dem PR, der sie eingeführt hat
 const ERLAUBT = {
   'overview: neues Feld unhandled_errors': 'PR #113, unbehandelte asynchrone Fehler (Spec Webkonsole)',
+  // Das Modul hängt beide BdU-Routen an einer Stelle ein; die Pfade überschneiden sich nicht, an den Antworten ändert sich nichts
+  'routes: POST /api/bdu/answer jetzt vor GET /api/privacy/optouts': 'PR BdU-Modul (umbau/modul-bdu), ADR 0027 Schritt 4',
 };
 
 const PORT = 40600 + Math.floor(Math.random() * 250);
@@ -131,7 +133,13 @@ function differences(base, now) {
     const missing = a.filter(x => !b.includes(x)); const added = b.filter(x => !a.includes(x));
     for (const x of missing) out.push(`${name}: fehlt ${x}`);
     for (const x of added) out.push(`${name}: neu ${x}`);
-    if (!missing.length && !added.length && JSON.stringify(a) !== JSON.stringify(b)) out.push(`${name}: andere Reihenfolge`);
+    if (missing.length || added.length || JSON.stringify(a) === JSON.stringify(b)) return;
+    // Reihenfolge: jedes vertauschte Paar einzeln, damit eine erlaubte Vertauschung keine späteren verdeckt
+    const swapped = [];
+    for (let i = 0; i < b.length; i++) {
+      for (let j = i + 1; j < b.length; j++) if (a.indexOf(b[i]) > a.indexOf(b[j])) swapped.push(`${name}: ${b[i]} jetzt vor ${b[j]}`);
+    }
+    out.push(...(swapped.length ? swapped : [`${name}: andere Reihenfolge`]));   // ohne Paar: nur Doppelte verschoben
   };
   list('help', base.help, now.help);
   list('routes', base.routes, now.routes);

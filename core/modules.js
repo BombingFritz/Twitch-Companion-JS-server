@@ -22,7 +22,7 @@
 //                             je Ereignistyp; eingehängt in core/eventsub.js über mountEventSub.
 //
 // Übergang, solange server.js noch Bereiche enthält: server.js kann ein Modul an seiner alten Stelle einhängen
-// (mountRoutes, helpLines, mountEventSub mit Namen), damit Reihenfolge von Routen, Hilfe, Abos und Logzeilen gleich
+// (mountRoutes, helpLines, mountEventSub, handleChat mit Namen), damit Reihenfolge von Routen, Hilfe, Abos, Chat-Befehlen und Logzeilen gleich
 // bleibt (Vertragstest). Ein so eingehängter Teil fehlt beim späteren Aufruf ohne Namen.
 // Routen und EventSub werden je Phase genau einmal eingehängt, alle add() kommen davor (Zwischenprüfung Z5).
 // Fehler in Konsolenbefehlen und Routen eines Moduls erscheinen mit Modulname im Log, Routen antworten 500 als JSON (Z4).
@@ -153,12 +153,14 @@ function createModuleHost(options = {}) {
     },
     // Chat-Nachricht an den passenden Befehl eines Moduls; true, wenn ein Modul den Befehl kennt.
     // opts.isMod(evt): Mod oder Broadcaster (für modOnly). Fehler im Befehl: Logzeile mit Modulname, die Kette läuft weiter.
-    async handleChat(evt, opts = {}) {
+    // name: nur dieses Modul, an seiner bisherigen Stelle in der Befehlskette von server.js (Übergang wie helpLines);
+    // der Aufruf ohne Namen danach lässt es aus.
+    async handleChat(evt, opts = {}, name) {
       if (!evt || !evt.message || typeof evt.message.text !== 'string') return false;
       if (evt.source_broadcaster_user_id && evt.source_broadcaster_user_id !== evt.broadcaster_user_id) return false;   // Shared Chat
       const words = evt.message.text.trim().split(/\s+/);
       const word = words[0].toLowerCase();
-      for (const m of modules) {
+      for (const m of pick('chat', name)) {
         const c = chatCommandsOf(m).find(x => x.name === word);
         if (!c) continue;
         const login = evt.chatter_user_login;

@@ -190,6 +190,19 @@ const chatChecks = async () => {
   check('M18 modOnly, Abklingzeit und Fehler im Befehl: mit Logzeile, kein Abbruch', JSON.stringify(heard.slice(2)) === '["nurmod","selten"]' && !threw
     && chatLogs.some(l => l.includes('!nurmod von @zuschauer ignoriert – nur für Mods')) && chatLogs.some(l => l.includes('!selten von @zuschauer ignoriert – Abklingzeit'))
     && chatLogs.some(l => l.includes('[Module] gruss: Fehler bei Chat-Befehl !kaputt: bumm')), JSON.stringify({ heard, chatLogs }));
+
+  // Mit Namen an der alten Stelle der Befehlskette (Übergang, z. B. !bdu): nur dieses Modul; ohne Namen danach nicht noch einmal
+  const placedHost = createModuleHost();
+  const placedHeard = [];
+  placedHost.add({ name: 'frueh', chatCommands: [{ name: '!eins', handle: () => placedHeard.push('eins') }] });
+  placedHost.add({ name: 'spaet', chatCommands: [{ name: '!zwei', handle: () => placedHeard.push('zwei') }] });
+  const p1 = await placedHost.handleChat(msg('!eins'), {}, 'spaet');   // anderer Befehl: nicht zuständig
+  const p2 = await placedHost.handleChat(msg('!zwei'), {}, 'spaet');
+  const p3 = await placedHost.handleChat(msg('!zwei'), {});            // schon an eigener Stelle: Aufruf ohne Namen lässt es aus
+  const p4 = await placedHost.handleChat(msg('!eins'), {});
+  let unknown = ''; try { await placedHost.handleChat(msg('!eins'), {}, 'gibtsnicht'); } catch (err) { unknown = err.message; }
+  check('M22 Chat-Befehl mit Modulnamen an der alten Stelle: nur dieses Modul, danach ohne Namen nicht doppelt; unbekannter Name wirft', !p1 && p2 && !p3 && p4
+    && JSON.stringify(placedHeard) === '["zwei","eins"]' && unknown.includes('gibtsnicht'), JSON.stringify({ p1, p2, p3, p4, placedHeard, unknown }));
 };
 
 // Asynchrone Empfänger (ADR 0027, Nachtrag, Abschnitt 6): Ohne Fänger hätte ein abgelehntes Promise den Server beendet
