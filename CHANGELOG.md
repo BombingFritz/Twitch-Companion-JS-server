@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Changed
+- Umbau nach ADR 0027, Schritt 3d, erster Teil, ohne Änderung des Verhaltens: Die EventSub-Verbindung liegt in `core/eventsub.js`. Dazu gehören:
+  - Keepalive, Wiederverbindung und Entdopplung
+  - Schritte nach dem Welcome (`afterWelcome`)
+  - ein Verteiler je Ereignistyp (`on`)
+
+  `server.js` meldet die 13 Abos, die 5 Abfragen des Ausgangsstands und die Empfänger in derselben Reihenfolge wie bisher an; der lange `if`-Block entfällt. Die Konstanten `EVENTSUB_*` und `EVENT_MESSAGE_ID_TTL_MS` liegen in `core/config.js`. Der Vertragstest bestätigt: Abo-Liste, Startlog, Routen und Home-Assistant-Payloads sind gleich wie bei `5e44516`.
 - Atomar schreiben (ADR 0027, Nachtrag, Abschnitt 8; AGENTS.md): Alle Laufzeitdateien gehen jetzt über `core/store.js`, erst in `<datei>.tmp`, dann per Umbenennen. Bisher schrieben 15 Stellen direkt, sodass ein Absturz oder ein Sync von OneDrive mitten im Schreiben die Datei zerstören konnte:
   - `chat_results.json`, `raids.json`, `whitelist.json`, `whitelist_checks.json`, `subgoal_cache.json`, `events.json`, `effect_mode.json`
   - `uboat_crew_history.json`, `uboat_crew_map.json`
@@ -75,7 +81,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 - FAHRPLAN (vom Nutzer bestätigt, 27.11.2026): Neue Server-Schritte beginnen erst nach dem Umzug von Topics als Modul; Schritt 7 (Clip-Moment) wartet darauf. ARCHITEKTUR mit Abschnitt „Kern“, AGENTS.md mit den Regeln zur Aufteilung.
 
 ### Tests
-- Neuer Test `test/core-test.js` (Kern: Speichern, Bereinigung, Log-Puffer, Fehlerprotokoll, Herkunfts- und Loopback-Prüfung; seit 3a Login und Bot-Datei, seit 3b Chat-Versand mit Rückfall, Kürzung und Absender, seit 3c gemeinsamer Stand: Schalter, Kategorie, `!privat`-Liste, defekte Dateien) und `test/modules-test.js` (Anmeldung der Module).
+- Neuer Test `test/core-test.js` (Kern: Speichern, Bereinigung, Log-Puffer, Fehlerprotokoll, Herkunfts- und Loopback-Prüfung; seit 3a Login und Bot-Datei, seit 3b Chat-Versand mit Rückfall, Kürzung und Absender, seit 3c gemeinsamer Stand: Schalter, Kategorie, `!privat`-Liste, defekte Dateien; seit 3d EventSub: Schritte nach dem Welcome, Verteiler, Entdopplung, Reconnect) und `test/modules-test.js` (Anmeldung der Module).
 - Neuer Test `test/bdu-test.js` (Störungsmeldung, Abstand, Rücknahme aller Zähler, Zeitüberschreitung, Erfolg zählt weiter, Funkstille unverändert).
 - Neuer Architekturtest `test/architektur-test.js` (ADR 0027, Nachtrag). Er prüft:
   - Module hängen nur am Kern, der Kern kennt keine Module, `lib/` hängt weder an Kern noch an Modulen.

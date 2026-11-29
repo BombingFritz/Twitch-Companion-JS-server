@@ -28,6 +28,7 @@ const { createModuleHost } = require('./core/modules');
 const { createEvents } = require('./core/events');
 const { createState } = require('./core/state');
 const { createRejectionGuard } = require('./core/guard');
+const { createEventSub } = require('./core/eventsub');
 // Module (ADR 0027): melden Endpunkte, Konsolenbefehle und ihren Teil der Webkonsole über core/modules.js an
 const { createTopicsModule } = require('./modules/topics');
 
@@ -129,8 +130,7 @@ const WHITELIST_CHECKS_MAX = 500;                 // so viele Einträge behält 
 const EFFECT_BURST_WINDOW_MS = 2500;
 const EFFECT_MIN_GAP_MS = 4000;
 
-// Entdoppelung von EventSub-Ereignissen (siehe Abschnitt "ENTDOPPELUNG" weiter unten)
-const EVENT_MESSAGE_ID_TTL_MS = 10 * 60 * 1000;   // Twitch-Wiederzustellungen derselben Nachricht
+// Entdoppelung der Effekte (siehe Abschnitt "ENTDOPPELUNG" weiter unten); die der EventSub-Nachrichten liegt in core/eventsub.js
 const SUB_DEDUPE_WINDOW_MS = 60 * 1000;           // Sicherheitsnetz: derselbe Nutzer nicht mehrfach als Sub-Effekt
 const FOLLOW_DEDUPE_WINDOW_MS = 60 * 1000;        // Follow/Unfollow/Follow desselben Nutzers
 
@@ -139,11 +139,7 @@ const SUB_TIER_LABELS = { 1000: 'Stufe 1', 2000: 'Stufe 2', 3000: 'Stufe 3' };
 const SUB_GOAL_TYPES = ['subscription', 'subscription_count'];   // Goal-Typen, die als Sub-Goal gelten (wie bisher bei der Abfrage)
 const CHAT_NOTICES_HANDLED_ELSEWHERE = ['raid'];   // eingehende Raids kommen über channel.raid
 
-// EventSub-WebSocket
-const EVENTSUB_WS_URL = 'wss://eventsub.wss.twitch.tv/ws';
-const EVENTSUB_RECONNECT_DELAY_MS = 5000;         // Neuaufbau nach unerwartetem Verbindungsende
-const EVENTSUB_KEEPALIVE_DEFAULT_S = 10;          // falls session_welcome keinen keepalive_timeout_seconds liefert
-const EVENTSUB_KEEPALIVE_GRACE_MS = 5000;         // Zuschlag auf das Keepalive-Intervall, bevor die Verbindung als tot gilt
+// EventSub-WebSocket: Adresse, Keepalive und Wiederverbindung in core/config.js und core/eventsub.js
 
 // Webkonsole (siehe ADR 0018 und docs/specs/webkonsole.md)
 const ADMIN_DIR = path.join(__dirname, 'public', 'admin');   // nur dieser Ordner wird ausgeliefert, nie der Server-Ordner
@@ -343,7 +339,7 @@ const auth = createAuth({
   // Nach dem Broadcaster-Login: Abstimmungen dürfen wieder bei Twitch starten (Teil C); EventSub verbinden, falls nötig
   onBroadcasterLogin: () => {
     consumerPollScopeMissing = false;
-    if (!eventSubWs) connectEventSub();
+    if (!eventsub.hasConnection()) eventsub.connect();
   },
   onBotAuthorized: () => chat.clearBotLastError(),
   botFeatureLabels: () => chat.botFeatureLabels(),
@@ -966,7 +962,7 @@ function notifyPrivacyChange(userId, userLogin, isPrivate) {
   for (const client of chatBridgeClients) writeChatBridgeEvent(client, 'privacy', data);
 }
 
-// Teil D (#80): eingehender Raid an alle verbundenen Verbraucher; doppelte Zustellung filtert isDuplicateMessage vorher (ADR 0009)
+// Teil D (#80): eingehender Raid an alle verbundenen Verbraucher; doppelte Zustellung filtert core/eventsub.js vorher (ADR 0009)
 function notifyRaidToBridge(evt, messageId) {
   if (!chatBridgeClients.length) return;
   const data = chatBridge.raidEvent(evt, messageId);
@@ -1341,7 +1337,7 @@ function buildAuthStatus(tokens) {
 // Laufzeitwerte für /status und die Webkonsole
 function buildRuntimeStatus() {
   return {
-    eventsub_connected: eventSubWs !== null && eventSubWs.readyState === WebSocket.OPEN,
+    eventsub_connected: eventsub.isConnected(),
     raid_queue_length: raidQueue.length,
     whitelist_count: Object.keys(loadWhitelist()).length,
     effect_mode: effectMode,
@@ -1625,8 +1621,9 @@ app.post(ADMIN_RESTART_PATH, requireAdminWrite, (req, res) => {
 // EVENTSUB – RAID-BEGRÜSSUNG, SHOUTOUTS, FOLLOWS, SUBS & MOD-BEFEHL
 // ═══════════════════════════════════════════════════════════════════
 
-let eventSubWs = null;               // aktive EventSub-Verbindung (die, deren Ende einen Neuaufbau auslöst)
-let eventSubReconnectTimer = null;   // geplanter Neuaufbau nach Verbindungsende
+// Verbindung, Keepalive, Wiederverbindung und Entdopplung: core/eventsub.js. Abos und Empfänger meldet server.js
+// weiter unten an („EVENTSUB – ANMELDUNG“), in der Reihenfolge des früheren session_welcome- und Ereignis-Blocks.
+const eventsub = createEventSub({ config, WebSocket, twitchApi, getValidAccessToken });
 
 let lastRaidstatsCommandAt = 0;
 let lastRaidGreetingSentAt = 0;
@@ -1640,7 +1637,6 @@ const shoutedOutThisSession = new Set();
 // ENTDOPPELUNG – verhindert doppelte Effekte für dasselbe Ereignis
 // ═══════════════════════════════════════════════════════════════════
 
-const seenMessageIds = new Map();   // message_id -> Zeitstempel
 const recentSubByUser = new Map();  // user_id/login -> Zeitstempel des letzten Sub-Effekts
 const recentFollowByUser = new Map();
 
@@ -1649,16 +1645,6 @@ function pruneOldEntries(map, maxAgeMs) {
   for (const [key, ts] of map) {
     if (ts < cutoff) map.delete(key);
   }
-}
-
-// Twitch kann dieselbe Benachrichtigung erneut zustellen (z.B. rund um Reconnects).
-// Jede Nachricht trägt eine eindeutige metadata.message_id.
-function isDuplicateMessage(messageId) {
-  if (!messageId) return false;
-  pruneOldEntries(seenMessageIds, EVENT_MESSAGE_ID_TTL_MS);
-  if (seenMessageIds.has(messageId)) return true;
-  seenMessageIds.set(messageId, Date.now());
-  return false;
 }
 
 // Liefert true, wenn für diesen Schlüssel innerhalb des Zeitfensters schon ein Effekt
@@ -1672,222 +1658,116 @@ function wasRecentlyTriggered(map, key, windowMs) {
   return false;
 }
 
-// Baut eine EventSub-Verbindung auf.
-// - Ohne URL: frische Verbindung, nach session_welcome werden alle Subscriptions angelegt.
-// - Mit reconnectUrl (aus session_reconnect): Twitch überträgt die bestehenden
-//   Subscriptions selbst auf die neue Session. Die alte Verbindung bleibt aktiv, bis die
-//   neue ihr session_welcome erhalten hat, und wird erst dann geschlossen. Ihr
-//   close-Ereignis löst dann keinen zusätzlichen Neuaufbau aus.
-function connectEventSub(reconnectUrl = null) {
-  const isReconnect = Boolean(reconnectUrl);
-  const ws = new WebSocket(isReconnect ? reconnectUrl : EVENTSUB_WS_URL);
+// ═══════════════════════════════════════════════════════════════════
+// EVENTSUB – ANMELDUNG (core/eventsub.js, ADR 0027 Schritt 3d)
+// Reihenfolge wie im früheren session_welcome- und Ereignis-Block: Abos, dann Ausgangsstände;
+// je Ereignistyp laufen die Empfänger nacheinander in der Reihenfolge der Anmeldung.
+// ═══════════════════════════════════════════════════════════════════
 
-  if (!isReconnect) {
-    if (eventSubReconnectTimer) {
-      clearTimeout(eventSubReconnectTimer);
-      eventSubReconnectTimer = null;
-    }
-    eventSubWs = ws;
+// EventSub-Abo über die gemeinsame Twitch-API (Drosselung, Token; ADR 0024); Kurzname für die subscribeTo…-Funktionen
+const createEventSubSubscription = (sessionId, type, version, condition) => eventsub.createSubscription(sessionId, type, version, condition);
+
+// Nach jedem frischen session_welcome
+eventsub.afterWelcome('raid', subscribeToRaid);
+eventsub.afterWelcome('stats', subscribeToOutgoingRaid);
+eventsub.afterWelcome('chat', subscribeToChat);
+eventsub.afterWelcome('stream', subscribeToStreamOnline);
+eventsub.afterWelcome('stats', subscribeToStreamOffline);
+eventsub.afterWelcome('predictions', subscribeToPolls);
+eventsub.afterWelcome('predictions', subscribeToPredictions);
+eventsub.afterWelcome('stats', subscribeToShoutoutCreate);
+eventsub.afterWelcome('effects', subscribeToSubscriptions);
+eventsub.afterWelcome('effects', subscribeToChatNotifications);
+eventsub.afterWelcome('effects', subscribeToFollows);
+eventsub.afterWelcome('state', subscribeToChannelUpdate);
+eventsub.afterWelcome('subgoal', subscribeToGoals);
+eventsub.afterWelcome('subgoal', () => refreshSubGoalCache());   // Ausgangsstand einmal je Verbindung, danach aus den Goal-Ereignissen
+eventsub.afterWelcome('predictions', () => predictionTracker.refresh());   // ebenso für die Wette
+eventsub.afterWelcome('predictions', () => pollTracker.refresh());         // und die Abstimmung
+eventsub.afterWelcome('state', () => refreshChannelCategory());
+eventsub.afterWelcome('stats', () => syncStreamWithTwitch());
+
+// Empfänger je Ereignistyp
+eventsub.on('channel.raid', 'raid', (evt, msg) => {
+  if (evt.from_broadcaster_user_id === loadTokens()?.broadcaster_id) {
+    console.log(`Ausgehender Raid zu @${evt.to_broadcaster_user_login}`);
+    streamSession.onRaidOut();
+  } else {
+    stats.count('raids');
+    notifyRaidToBridge(evt, msg.metadata.message_id);   // sofort, die Begrüßung wartet womöglich in der Warteschlange
+    enqueueRaidEvent(evt);
   }
+});
 
-  // Keepalive: Twitch schickt spätestens alle keepalive_timeout_seconds eine Nachricht
-  // (Ereignis oder session_keepalive). Bleibt jede Nachricht aus, ist die Verbindung still
-  // abgebrochen (ohne close). Dann wird sie hart getrennt; das close-Ereignis löst für die
-  // aktive Verbindung den üblichen Neuaufbau aus.
-  let keepaliveTimer = null;
-  let keepaliveTimeoutMs = null;   // erst nach session_welcome bekannt
-  function armKeepalive() {
-    if (keepaliveTimeoutMs === null) return;
-    clearTimeout(keepaliveTimer);
-    keepaliveTimer = setTimeout(() => {
-      const seconds = Math.round(keepaliveTimeoutMs / 1000);
-      if (ws === eventSubWs) {
-        console.warn(`EventSub: seit ${seconds} s keine Nachricht (weder Ereignis noch Keepalive) – Verbindung gilt als abgebrochen und wird neu aufgebaut`);
-      } else {
-        console.warn(`EventSub: nicht aktive Verbindung seit ${seconds} s ohne Nachricht – wird geschlossen`);
-      }
-      ws.terminate();
-    }, keepaliveTimeoutMs);
+eventsub.on('channel.chat.message', 'chat', async evt => {
+  forwardChatToBridge(evt);   // zuerst, damit Verbraucher nicht auf die übrigen Befehle warten
+  noteActiveChatter(evt);
+  if (isCountedChatter(evt)) {
+    stats.count('chat_messages');
+    streamSession.noteChatter(evt.chatter_user_id, evt.chatter_user_name || evt.chatter_user_login);
   }
+  await handleChatCommand(evt);
+  await handlePrivacyCommand(evt);
+  handleBduCommand(evt);
+  await handleUboatCommand(evt);
+  await handleWhitelistShoutout(evt);
+});
 
-  ws.on('message', async (data) => {
-    const msg = JSON.parse(data);
-    const msgType = msg.metadata.message_type;
+eventsub.on('channel.update', 'state', evt => {
+  setCurrentCategory(evt.category_name || null, 'channel.update');
+});
 
-    if (msgType === 'session_welcome') {
-      const keepaliveSeconds = msg.payload.session.keepalive_timeout_seconds || EVENTSUB_KEEPALIVE_DEFAULT_S;
-      keepaliveTimeoutMs = keepaliveSeconds * 1000 + EVENTSUB_KEEPALIVE_GRACE_MS;
-    }
-    armKeepalive();   // jede Nachricht zählt als Lebenszeichen
-
-    if (msgType === 'session_welcome') {
-      const sessionId = msg.payload.session.id;
-
-      if (isReconnect) {
-        const oldWs = eventSubWs;
-        eventSubWs = ws;
-        console.log('EventSub-Reconnect abgeschlossen, Session:', sessionId, '– Subscriptions von Twitch übernommen');
-        if (oldWs && oldWs !== ws) oldWs.close();
-        return;
-      }
-
-      console.log('EventSub WebSocket verbunden, Session:', sessionId);
-      await subscribeToRaid(sessionId);
-      await subscribeToOutgoingRaid(sessionId);
-      await subscribeToChat(sessionId);
-      await subscribeToStreamOnline(sessionId);
-      await subscribeToStreamOffline(sessionId);
-      await subscribeToPolls(sessionId);
-      await subscribeToPredictions(sessionId);
-      await subscribeToShoutoutCreate(sessionId);
-      await subscribeToSubscriptions(sessionId);
-      await subscribeToChatNotifications(sessionId);
-      await subscribeToFollows(sessionId);
-      await subscribeToChannelUpdate(sessionId);
-      await subscribeToGoals(sessionId);
-      await refreshSubGoalCache();   // Ausgangsstand einmal je Verbindung, danach aus den Goal-Ereignissen
-      await predictionTracker.refresh();   // ebenso für die Wette
-      await pollTracker.refresh();         // und die Abstimmung
-      await refreshChannelCategory();
-      await syncStreamWithTwitch();
-    }
-
-    if (msgType === 'notification') {
-      const subType = msg.metadata.subscription_type;
-
-      if (isDuplicateMessage(msg.metadata.message_id)) {
-        console.log(`Doppelt zugestellte EventSub-Nachricht ignoriert (${subType}, ID: ${msg.metadata.message_id})`);
-        return;
-      }
-
-      if (subType === 'channel.raid') {
-        const evt = msg.payload.event;
-        if (evt.from_broadcaster_user_id === loadTokens()?.broadcaster_id) {
-          console.log(`Ausgehender Raid zu @${evt.to_broadcaster_user_login}`);
-          streamSession.onRaidOut();
-        } else {
-          stats.count('raids');
-          notifyRaidToBridge(evt, msg.metadata.message_id);   // sofort, die Begrüßung wartet womöglich in der Warteschlange
-          enqueueRaidEvent(evt);
-        }
-      }
-
-      if (subType === 'channel.chat.message') {
-        forwardChatToBridge(msg.payload.event);   // zuerst, damit Verbraucher nicht auf die übrigen Befehle warten
-        noteActiveChatter(msg.payload.event);
-        if (isCountedChatter(msg.payload.event)) {
-          stats.count('chat_messages');
-          streamSession.noteChatter(msg.payload.event.chatter_user_id, msg.payload.event.chatter_user_name || msg.payload.event.chatter_user_login);
-        }
-        await handleChatCommand(msg.payload.event);
-        await handlePrivacyCommand(msg.payload.event);
-        handleBduCommand(msg.payload.event);
-        await handleUboatCommand(msg.payload.event);
-        await handleWhitelistShoutout(msg.payload.event);
-      }
-
-      if (subType === 'channel.update') {
-        setCurrentCategory(msg.payload.event.category_name || null, 'channel.update');
-      }
-
-      if (subType === 'channel.goal.begin' || subType === 'channel.goal.progress' || subType === 'channel.goal.end') {
-        handleGoalEvent(subType, msg.payload.event);
-      }
-
-      if (POLL_EVENT_TYPES.includes(subType)) pollTracker.handleEvent(subType, msg.payload.event);
-      if (subType === 'channel.poll.end') recordPollEnd(msg.payload.event);
-      if (PREDICTION_EVENT_TYPES.includes(subType)) predictionTracker.handleEvent(subType, msg.payload.event);
-      if (subType === 'channel.prediction.end') recordPredictionEnd(msg.payload.event);
-      if (subType === 'channel.shoutout.create') stats.count('shoutouts');
-
-      if (subType === 'stream.offline') {
-        console.log('Twitch meldet: Stream ist offline');
-        streamSession.onOffline();
-      }
-
-      if (subType === 'stream.online') {
-        const onlineEvent = msg.payload.event;
-        if (!onlineEvent.type || onlineEvent.type === 'live') {
-          const startedBefore = streamSession.snapshot().started_at;
-          streamSession.onOnline({ id: onlineEvent.id, startedAt: onlineEvent.started_at });
-          pollStreamViewers();   // erster Wert gleich zu Beginn, danach im festen Takt
-          // Neue Stream-Session (nicht Wiederaufnahme nach Unterbrechung): Module beginnen von vorn, z. B. Intro-Topics
-          if (streamSession.snapshot().started_at !== startedBefore) events.emit('stream.new');
-        }
-        shoutedOutThisSession.clear();
-        console.log('Stream gestartet – Whitelist-Shoutout-Tracking für diese Session zurückgesetzt');
-        if (bduSilenceUntil === Infinity) {
-          bduSilenceUntil = 0;
-          console.log('[BdU] Stream gestartet – Funkstille (Tageskontingent) aufgehoben');
-        }
-        await refreshSubGoalCache();
-      }
-
-      if (subType === 'channel.follow') {
-        const evt = msg.payload.event;
-        console.log(`Neuer Follow: @${evt.user_login}`);
-        if (wasRecentlyTriggered(recentFollowByUser, evt.user_id, FOLLOW_DEDUPE_WINDOW_MS)) {
-          console.log(`Follow-Effekt für @${evt.user_login} übersprungen – innerhalb von ${FOLLOW_DEDUPE_WINDOW_MS / 1000}s bereits ausgelöst`);
-        } else {
-          stats.count('follows');
-          scheduleEffect('follow', { userName: evt.user_login, userId: evt.user_id });
-        }
-      }
-
-      if (subType === 'channel.chat.notification') {
-        handleChatNotification(msg.payload.event);
-      }
-
-      if (
-        subType === 'channel.subscribe' ||
-        subType === 'channel.subscription.gift' ||
-        subType === 'channel.subscription.message'
-      ) {
-        const evt = msg.payload.event;
-        console.log(`Sub-Event (${subType}): ${evt.user_name || evt.user_login || 'anonym'}${describeSubEvent(subType, evt)}`);
-
-        // Diese Events treffen oft Sekunden VOR der Chat-Ankündigung ein. Sie werden nur protokolliert;
-        // die Effekte löst die Chat-Ankündigung aus (channel.chat.notification, handleChatNotification),
-        // den Sub-Goal-Stand liefern die Goal-Ereignisse (handleGoalEvent).
-      }
-    }
-
-    if (msgType === 'session_reconnect') {
-      const newUrl = msg.payload.session.reconnect_url;
-      console.log('EventSub Reconnect angefordert – verbinde mit neuer URL, alte Verbindung bleibt bis zum Welcome offen...');
-      connectEventSub(newUrl);
-    }
-  });
-
-  ws.on('close', () => {
-    clearTimeout(keepaliveTimer);
-    // Nur das Ende der aktiven Verbindung löst einen Neuaufbau aus. Alte Verbindungen
-    // nach einem Reconnect oder ein gescheiterter Reconnect-Versuch werden ignoriert;
-    // im letzteren Fall bleibt die bisherige Verbindung aktiv.
-    if (ws !== eventSubWs) {
-      console.log('Vorherige EventSub-Verbindung geschlossen (kein Neuaufbau nötig)');
-      return;
-    }
-    eventSubWs = null;
-    if (eventSubReconnectTimer) return;
-    console.log(`EventSub WebSocket geschlossen, reconnect in ${EVENTSUB_RECONNECT_DELAY_MS / 1000}s...`);
-    eventSubReconnectTimer = setTimeout(() => {
-      eventSubReconnectTimer = null;
-      if (!eventSubWs) connectEventSub();
-    }, EVENTSUB_RECONNECT_DELAY_MS);
-  });
-
-  ws.on('error', (err) => {
-    console.error('EventSub WS Fehler:', err.message);
-  });
+for (const type of ['channel.goal.begin', 'channel.goal.progress', 'channel.goal.end']) {
+  eventsub.on(type, 'subgoal', evt => handleGoalEvent(type, evt));
 }
 
-// EventSub-Abo über die gemeinsame Twitch-API (Drosselung, Token; ADR 0024)
-async function createEventSubSubscription(sessionId, type, version, condition) {
-  await getValidAccessToken();
-  return twitchApi.post('/eventsub/subscriptions',
-    { type, version, condition, transport: { method: 'websocket', session_id: sessionId } },
-    { headers: { 'Content-Type': 'application/json' } });
+for (const type of POLL_EVENT_TYPES) eventsub.on(type, 'predictions', evt => pollTracker.handleEvent(type, evt));
+eventsub.on('channel.poll.end', 'stats', evt => recordPollEnd(evt));
+for (const type of PREDICTION_EVENT_TYPES) eventsub.on(type, 'predictions', evt => predictionTracker.handleEvent(type, evt));
+eventsub.on('channel.prediction.end', 'stats', evt => recordPredictionEnd(evt));
+eventsub.on('channel.shoutout.create', 'stats', () => stats.count('shoutouts'));
+
+eventsub.on('stream.offline', 'stats', () => {
+  console.log('Twitch meldet: Stream ist offline');
+  streamSession.onOffline();
+});
+
+eventsub.on('stream.online', 'stream', async onlineEvent => {
+  if (!onlineEvent.type || onlineEvent.type === 'live') {
+    const startedBefore = streamSession.snapshot().started_at;
+    streamSession.onOnline({ id: onlineEvent.id, startedAt: onlineEvent.started_at });
+    pollStreamViewers();   // erster Wert gleich zu Beginn, danach im festen Takt
+    // Neue Stream-Session (nicht Wiederaufnahme nach Unterbrechung): Module beginnen von vorn, z. B. Intro-Topics
+    if (streamSession.snapshot().started_at !== startedBefore) events.emit('stream.new');
+  }
+  shoutedOutThisSession.clear();
+  console.log('Stream gestartet – Whitelist-Shoutout-Tracking für diese Session zurückgesetzt');
+  if (bduSilenceUntil === Infinity) {
+    bduSilenceUntil = 0;
+    console.log('[BdU] Stream gestartet – Funkstille (Tageskontingent) aufgehoben');
+  }
+  await refreshSubGoalCache();
+});
+
+eventsub.on('channel.follow', 'effects', evt => {
+  console.log(`Neuer Follow: @${evt.user_login}`);
+  if (wasRecentlyTriggered(recentFollowByUser, evt.user_id, FOLLOW_DEDUPE_WINDOW_MS)) {
+    console.log(`Follow-Effekt für @${evt.user_login} übersprungen – innerhalb von ${FOLLOW_DEDUPE_WINDOW_MS / 1000}s bereits ausgelöst`);
+  } else {
+    stats.count('follows');
+    scheduleEffect('follow', { userName: evt.user_login, userId: evt.user_id });
+  }
+});
+
+eventsub.on('channel.chat.notification', 'effects', evt => handleChatNotification(evt));
+
+// Diese Events treffen oft Sekunden VOR der Chat-Ankündigung ein. Sie werden nur protokolliert;
+// die Effekte löst die Chat-Ankündigung aus (channel.chat.notification, handleChatNotification),
+// den Sub-Goal-Stand liefern die Goal-Ereignisse (handleGoalEvent).
+for (const subType of ['channel.subscribe', 'channel.subscription.gift', 'channel.subscription.message']) {
+  eventsub.on(subType, 'effects', evt => {
+    console.log(`Sub-Event (${subType}): ${evt.user_name || evt.user_login || 'anonym'}${describeSubEvent(subType, evt)}`);
+  });
 }
 
 async function subscribeToRaid(sessionId) {
@@ -3430,7 +3310,7 @@ app.listen(PORT_NUM, SERVER_HOST, (err) => {
       ? `Token gültig für: ${remainingMinutes} Minuten`
       : 'Token abgelaufen – wird beim ersten Zugriff automatisch erneuert');
     console.log(`Auto-Refresh: Aktiviert`);
-    connectEventSub();
+    eventsub.connect();
   } else {
     console.log('Noch nicht authentifiziert!');
     console.log(` Öffne: http://localhost:${PORT_NUM}/login`);

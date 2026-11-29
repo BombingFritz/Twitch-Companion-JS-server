@@ -31,7 +31,7 @@
 - Alle Verbraucher berücksichtigen, nicht nur das anfragende Widget. Keine Anzeige- oder Bedienlogik der Widgets ohne Not in den Server holen.
 
 ## Architekturkonventionen
-- Neuer EventSub-Typ: eigene `subscribeToXYZ(sessionId)`, Aufruf im `session_welcome`-Block.
+- Neuer EventSub-Typ (Bereich noch in `server.js`): eigene `subscribeToXYZ(sessionId)`, angemeldet mit `eventsub.afterWelcome(…)` und Empfänger mit `eventsub.on(typ, …)` im Abschnitt „EVENTSUB – ANMELDUNG“ (`core/eventsub.js`). Neue Verbindungen nur über `eventsub.connect()`.
 - Neuer Chat-Befehl: eigene Handler-Funktion, Cooldown-Konstante, Mod-Check (Muster `handleChatCommand`).
 - Neue persistente Daten: eigene JSON-Datei mit `load…()`/`save…()`-Paar; Felder und Zweck im docs/DATENKATALOG.md eintragen.
 - Twitch-Anfragen per EventSub oder im festen Takt, und zwar nur über `twitchApi` (`lib/twitch-api.js`, ADR 0024: Drosselung, Token, 401/429), nie direkt mit `axios`. Neue EventSub-Abos über `createEventSubSubscription`. Ein neuer Widget- oder Plugin-Leseendpunkt ist ein GET, der den letzten bekannten Stand des Servers mit Zeitstempel ausgibt und dabei Twitch nicht selbst fragt (Muster `/api/twitch/stream`, ereignisgetrieben `/api/twitch/prediction/current`).
