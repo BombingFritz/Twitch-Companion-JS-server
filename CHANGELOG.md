@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 
 ## [Unreleased]
 
+### Tests
+- Neuer Golden-Master-Test `test/golden-test.js` (ADR 0027, zweiter Nachtrag, Befund Z1 der Zwischenprüfung). Er spielt einen festen Ablauf mit Chat, Effekten, Raid, Wette, Abstimmung und Webkonsole ab. Verglichen werden die Inhalte mit dem Stand vor dem Umbau `5e44516`: Chat-Texte, Home-Assistant-Payloads, Antworten der Endpunkte, Laufzeitdateien, Logzeilen und grob der Abstand der Effekte. Er fängt damit auch geänderte Texte und Zeitkonstanten, die der Vertragstest nicht sieht. Ergebnis: gleich bis auf `unhandled_errors` (PR #113).
+
 ## [1.3.0-alpha.1] – 2026-11-29
 
 **Vorabversion (Pre-Release)** zum Umbau nach ADR 0027, Schritte 1 bis 3: Kern in `core/`, die Module Intro-Topics und Sub-Goal. Sie ist als Rückfallpunkt für den weiteren Umbau gedacht. Für den Stream-Betrieb bleibt 1.2.0 die empfohlene Version, bis Stream-Prüfpunkt B (#104) bestanden ist.

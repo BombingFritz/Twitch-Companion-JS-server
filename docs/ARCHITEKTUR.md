@@ -94,6 +94,25 @@ Aufteilung nach ADR 0027: Kern in `core/`, Funktionen ziehen nach und nach in `m
 Eine Abweichung ist nur erlaubt, wenn sie in `ERLAUBT` im Test mit ihrem PR steht. Eine erlaubte Abweichung, die nicht mehr auftritt, macht den Test ebenfalls rot. Stand 28.11.2026 ist nur `unhandled_errors` erlaubt (PR #113).
 - **Neu aufnehmen:** `node test/vertrag-test.js <alter-stand>/server.js aufnehmen <datei>`, zum Beispiel in einem Arbeitsbaum von `5e44516`.
 
+**Golden Master (ADR 0027, zweiter Nachtrag, Befund Z1):** `test/golden-test.js` prüft die Inhalte, nicht nur die Form. Er spielt einen festen Ablauf ab:
+- Stream beginnt, Kategorie wechselt
+- Chat mit Whitelist-Begrüßung, `!privat`, `!BdU` und `!soldbuch`
+- Follow (doppelt), Sub, Gift-Bomb, Shoutout, Raid (doppelt zugestellt), danach `!raidstats`
+- Wette und Abstimmung bis zur Ergebniszeile
+- Intro-Topics, 14 Konsolenbefehle, Modul-Schalter und Effekt-Modus über die Webkonsole
+- Stream endet
+
+Dabei vergleicht er mit `test/vertrag/golden-5e44516.json`:
+- jede ausgehende Anfrage samt Body, also alle Chat-Texte und Home-Assistant-Payloads
+- die Antworten aller GET-Routen ohne Parameter und der POST-Aufrufe, mit Werten
+- die Laufzeitdateien danach
+- alle Logzeilen außer `[HTTP]`
+- grob den Abstand der Effekte: mindestens 3,5 s
+
+Verglichen wird als Menge, weil gleichzeitige Abläufe je Lauf leicht anders verschränkt sind; die Reihenfolge prüft der Vertragstest. Zeitstempel, Dauern, Prozess-ID, Port, die eigene Version und Zeiträume (Quartal, Jahr) sind normalisiert, `Math.random` steht fest auf 0. Erlaubte Abweichungen stehen in `ERLAUBT` im Test, Stand 29.11.2026 nur `unhandled_errors` (PR #113).
+
+Gegenprobe beim Einführen: Ein geänderter Ranglistentext, ein Effekt-Abstand von 1 statt 4 s, ein umbenanntes Feld in `/api/privacy/optouts` und ein geänderter Begrüßungstext werden je erkannt.
+
 ### Besitz des Zustands
 
 Nach ADR 0027, Nachtrag, Abschnitt 4, bekommt jede veränderliche Variable auf oberster Ebene von `server.js` genau einen Besitzer. Andere Bereiche lesen und ändern sie nur über dessen Funktionen.
