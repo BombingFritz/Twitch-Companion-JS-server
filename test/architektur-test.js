@@ -162,11 +162,26 @@ function eventUsage(sources) {
     for (const m of code.matchAll(/\bevents\.on\(\s*(['"])([^'"]+)\1/g)) heard.add(m[2]);
     if (rel.startsWith('modules/')) {
       // Empfänger im on-Block: Schlüssel mit Punkt, dem eine Funktion folgt, z. B. 'stream.new': () => … oder 'x.y': async ({ key }) => …
-      for (const m of code.matchAll(/^\s*(['"])([a-z]+(?:\.[a-z]+)+)\1\s*:\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*=>|\w+\s*=>)/gm)) heard.add(m[2]);
+      // Der Block eventsub: { … } enthält Twitch-Ereignistypen (z. B. 'stream.online'), keine internen Ereignisse: ausgelassen.
+      for (const m of withoutBlock(code, 'eventsub').matchAll(/^\s*(['"])([a-z]+(?:\.[a-z]+)+)\1\s*:\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*=>|\w+\s*=>)/gm)) heard.add(m[2]);
     }
   }
   return { emitted, heard };
 }
+// Entfernt jeden Block "<schlüssel>: { … }" samt Inhalt (Klammern gezählt; Klammern in Zeichenketten zählen mit, das genügt hier)
+function withoutBlock(code, key) {
+  let out = code;
+  for (let at = out.search(new RegExp(`\\b${key}\\s*:\\s*\\{`)); at >= 0; at = out.search(new RegExp(`\\b${key}\\s*:\\s*\\{`))) {
+    let i = out.indexOf('{', at), depth = 0;
+    for (; i < out.length; i++) {
+      if (out[i] === '{') depth += 1;
+      else if (out[i] === '}' && --depth === 0) break;
+    }
+    out = out.slice(0, at) + out.slice(i + 1);
+  }
+  return out;
+}
+
 function catalogEvents(md) {
   const start = md.indexOf('### Interne Ereignisse');
   if (start < 0) return null;
@@ -177,12 +192,22 @@ function catalogEvents(md) {
 }
 const sample = eventUsage({ 'server.js': "events.emit('a.b'); // events.emit('kommentar.x')", 'modules/m/index.js': "on: {\n  'c.d': () => {\n    x();\n  },\n  'e.f': async ({ key }) => {},\n  'g.h': p => p,\n},\nconst f = { 'datei.json': 1 };\n" });
 check('T11 Ereignisse erkannt: gesendet, im on-Block gehört (mehrere Empfänger), Kommentare und andere Schlüssel nicht', JSON.stringify([...sample.emitted]) === '["a.b"]' && JSON.stringify([...sample.heard].sort()) === '["c.d","e.f","g.h"]', JSON.stringify({ e: [...sample.emitted], h: [...sample.heard] }));
+const sample2 = eventUsage({ 'modules/m/index.js': "return {\n  eventsub: {\n    afterWelcome: [a],\n    on: {\n      'stream.online': () => x(),\n      'channel.goal.end': evt => y(evt),\n    },\n  },\n  on: {\n    'stream.new': () => {},\n  },\n};\n" });
+check('T12 Twitch-Ereignistypen im eventsub-Block zählen nicht als interne Ereignisse', JSON.stringify([...sample2.heard]) === '["stream.new"]', JSON.stringify([...sample2.heard]));
 const catalog = catalogEvents(fs.readFileSync(path.join(root, 'docs', 'ARCHITEKTUR.md'), 'utf8'));
 const usage = eventUsage(files);
 const missing = [...new Set([...usage.emitted, ...usage.heard])].filter(e => !catalog || !catalog.has(e));
 const stale = catalog ? [...catalog].filter(e => !usage.emitted.has(e)) : [];
 check('R8 Jedes gesendete und gehörte Ereignis steht im Katalog (ARCHITEKTUR.md, „Interne Ereignisse“)', catalog && usage.emitted.size > 0 && missing.length === 0, `fehlt: ${missing.join(', ')}`);
 check('R9 Jedes Ereignis im Katalog wird auch gesendet', catalog && stale.length === 0, `nie gesendet: ${stale.join(', ')}`);
+
+// Konsolenbefehle in server.js (ADR 0027, Nachtrag, Abschnitt 2): Die Liste für den Modul-Host stimmt mit dem rl-Handler überein,
+// sonst könnte ein Modul einen eingebauten Befehl anmelden, der dann still tot wäre
+const serverSrc = stripComments(files['server.js']);
+const handled = [...new Set([...serverSrc.matchAll(/^\s*if \(cmd === '([\w-]+)'\)/gm)].map(m => m[1]))].sort();
+const listMatch = serverSrc.match(/const CONSOLE_COMMANDS_IN_SERVER = \[([^\]]*)\]/);
+const listed = listMatch ? [...listMatch[1].matchAll(/'([\w-]+)'/g)].map(m => m[1]).sort() : null;
+check('R10 CONSOLE_COMMANDS_IN_SERVER nennt genau die Befehle, die server.js selbst behandelt', listed && JSON.stringify(listed) === JSON.stringify(handled), JSON.stringify({ handled, listed }));
 
 for (const r of results) console.log(`${r.ok ? 'OK  ' : 'FAIL'} ${r.name}${r.ok ? '' : `  -> ${r.info}`}`);
 process.exit(results.every(r => r.ok) ? 0 : 1);

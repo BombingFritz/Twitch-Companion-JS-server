@@ -57,6 +57,36 @@ try { errHost.add({ name: 'falsch', on: { 'stream.new': 'keine Funktion' } }); }
 check('M11 Empfänger, der keine Funktion ist, wird beim Anmelden abgelehnt, nichts halb angemeldet', badHandler && JSON.stringify(events.eventNames()) === '["stream.new"]'
   && (() => { let again = false; try { errHost.add({ name: 'falsch' }); } catch { again = true; } return !again; })());
 
+// Seit 3d: EventSub durch Module, Einhängen an alter Stelle, stille Leseendpunkte
+const placeHost = createModuleHost();
+const mounted = [];
+const fakeEventSub = { afterWelcome: (owner, fn) => mounted.push(`welcome:${owner}:${fn.name || 'fn'}`), on: (type, owner) => mounted.push(`on:${owner}:${type}`) };
+placeHost.add({ name: 'eins', routes: { widget: () => mounted.push('route:eins') }, pollPaths: ['/eins'], consoleCommands: [{ name: 'eins', help: [' eins'], handle() {} }],
+  eventsub: { afterWelcome: [function aboEins() {}], on: { 'channel.x': () => {} } } });
+placeHost.add({ name: 'zwei', routes: { widget: () => mounted.push('route:zwei') }, pollPaths: ['/zwei'], consoleCommands: [{ name: 'zwei', help: [' zwei'], handle() {} }],
+  eventsub: { afterWelcome: [function aboZwei() {}, function standZwei() {}], on: { 'channel.y': () => {}, 'stream.online': () => {} } } });
+placeHost.mountRoutes('APP', 'widget', 'zwei');
+placeHost.mountEventSub(fakeEventSub, 'welcome', 'zwei');
+placeHost.mountRoutes('APP', 'widget');
+placeHost.mountEventSub(fakeEventSub, 'welcome');
+placeHost.mountEventSub(fakeEventSub, 'handlers');
+check('M12 Einhängen mit Namen an eigener Stelle, danach ohne Namen nur die übrigen; Schritte und Empfänger in Reihenfolge', JSON.stringify(mounted)
+  === '["route:zwei","welcome:zwei:aboZwei","welcome:zwei:standZwei","route:eins","welcome:eins:aboEins","on:eins:channel.x","on:zwei:channel.y","on:zwei:stream.online"]', JSON.stringify(mounted));
+const zweiHelp = placeHost.helpLines('zwei');
+check('M13 Hilfezeilen an eigener Stelle, danach ohne Namen nur die übrigen; stille Leseendpunkte aller Module', JSON.stringify(zweiHelp) === '[" zwei"]'
+  && JSON.stringify(placeHost.helpLines()) === '[" eins"]' && JSON.stringify(placeHost.pollPaths()) === '["/eins","/zwei"]');
+let badStep = false;
+try { placeHost.add({ name: 'drei', eventsub: { afterWelcome: ['kein Schritt'] } }); } catch { badStep = true; }
+let unknown = false;
+try { placeHost.mountRoutes('APP', 'widget', 'gibtsnicht'); } catch { unknown = true; }
+check('M14 Ungültiger Schritt beim Anmelden abgelehnt, unbekannter Modulname beim Einhängen ein Fehler', badStep && unknown);
+const cmdHost = createModuleHost({ builtInCommands: ['help', 'bot'] });
+cmdHost.add({ name: 'a', consoleCommands: [{ name: 'aa', handle() {} }] });
+const refuse = mod => { try { cmdHost.add(mod); return ''; } catch (err) { return err.message; } };
+const twice = refuse({ name: 'b', consoleCommands: [{ name: 'aa', handle() {} }] });
+const builtin = refuse({ name: 'c', consoleCommands: [{ name: 'bot', handle() {} }] });
+check('M15 Doppelter Konsolenbefehl (anderes Modul oder server.js selbst) wird beim Anmelden abgelehnt', twice.includes('hat schon Modul a') && builtin.includes('behandelt server.js schon selbst'), JSON.stringify({ twice, builtin }));
+
 // Asynchrone Empfänger (ADR 0027, Nachtrag, Abschnitt 6): Ohne Fänger hätte ein abgelehntes Promise den Server beendet
 (async () => {
   const bus = createEvents();

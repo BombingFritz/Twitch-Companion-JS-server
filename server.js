@@ -31,6 +31,7 @@ const { createRejectionGuard } = require('./core/guard');
 const { createEventSub } = require('./core/eventsub');
 // Module (ADR 0027): melden Endpunkte, Konsolenbefehle und ihren Teil der Webkonsole über core/modules.js an
 const { createTopicsModule } = require('./modules/topics');
+const { createSubgoalModule } = require('./modules/subgoal');
 
 const app = express();
 const {
@@ -51,7 +52,6 @@ const {
 
 const RAID_FILE = './raids.json';
 const WHITELIST_FILE = './whitelist.json';
-const SUBGOAL_FILE = './subgoal_cache.json';
 const EVENTLOG_FILE = './events.json';
 const EFFECT_MODE_FILE = './effect_mode.json';
 const WHITELIST_CHECKS_FILE = './whitelist_checks.json';   // Auffälligkeiten der Aktivitätsprüfung (ADR 0015), Quelle für den Stream-Bericht
@@ -59,6 +59,8 @@ const UBOAT_CREW_MAP_FILE = './uboat_crew_map.json';       // Zuordnung Twitch-L
 const UBOAT_HISTORY_FILE = './uboat_crew_history.json';    // Verlauf je Kampagne: gesicherte Lebensläufe, Feindfahrten je Person (Stream-Kartei 1c)
 const STREAM_STATS_FILE = './stream_stats.json';           // laufender oder letzter Stream (ADR 0019)
 const STREAM_REPORTS_DIR = './stream_reports';             // je abgeschlossenem Stream eine .json und eine .txt (ADR 0019)
+// Konsolenbefehle, die der rl.on('line')-Handler unten selbst behandelt; Module dürfen sie nicht noch einmal anmelden (core/modules.js)
+const CONSOLE_COMMANDS_IN_SERVER = ['bdu', 'bot', 'effects', 'events', 'help', 'http', 'kartei', 'results', 'uboat', 'whitelist'];
 // modules.json und privacy_optouts.json: Dateinamen in core/config.js, Stand in core/state.js
 const MODULE_NAMES = { bdu: 'BdU-Chat', uboat: 'UBOAT-Soldbuch', topics: 'Intro-Topics', kartei: 'Stream-Kartei' };   // per Konsole und Webkonsole schaltbare Module, Standard: an
 const MODULE_OFF_TEXT = { topics: 'Stream-Deck-Tasten werden ignoriert, das Widget blendet aus',
@@ -136,7 +138,6 @@ const FOLLOW_DEDUPE_WINDOW_MS = 60 * 1000;        // Follow/Unfollow/Follow dess
 
 // Protokoll der Sub-Ereignisse: Stufen lesbar, Ankündigungen, die anderswo ausgewertet werden, nicht als „nicht ausgewertet“ melden
 const SUB_TIER_LABELS = { 1000: 'Stufe 1', 2000: 'Stufe 2', 3000: 'Stufe 3' };
-const SUB_GOAL_TYPES = ['subscription', 'subscription_count'];   // Goal-Typen, die als Sub-Goal gelten (wie bisher bei der Abfrage)
 const CHAT_NOTICES_HANDLED_ELSEWHERE = ['raid'];   // eingehende Raids kommen über channel.raid
 
 // EventSub-WebSocket: Adresse, Keepalive und Wiederverbindung in core/config.js und core/eventsub.js
@@ -175,7 +176,7 @@ const PREDICTION_PATH = '/api/twitch/prediction/current';  // letzter Stand der 
 const STREAM_LUCKY_PATH = '/api/stream/lucky';    // Glückspilz des Abends aus der Stream-Statistik (Spec wetten-abstimmungen.md, Schritt 4)
 // Leseendpunkte, die Widgets im Takt abfragen: erfolgreiche Abrufe erscheinen nicht im HTTP-Protokoll (außer mit "http debug on").
 // /token bleibt sichtbar (Token-Ausgabe), ebenso jede Antwort ab 400.
-const HTTP_QUIET_WIDGET_PATHS = ['/api/twitch/prediction/current', '/api/twitch/poll/current', '/api/twitch/stream', '/api/twitch/subcounter', '/api/privacy/optouts', '/api/stream/lucky',
+const HTTP_QUIET_WIDGET_PATHS = ['/api/twitch/prediction/current', '/api/twitch/poll/current', '/api/twitch/stream', '/api/privacy/optouts', '/api/stream/lucky',
   '/api/chat/active', '/api/twitch/channel'];
 const PREDICTION_RECHECK_MS = 5 * 60 * 1000;      // offene Wette ohne Ereignis so lange, dann einmal bei Twitch nachsehen
 const POLL_PATH = '/api/twitch/poll/current';     // letzter Stand der Abstimmung aus EventSub (Spec wetten-abstimmungen.md)
@@ -308,7 +309,7 @@ function isQuietRequest(req, res) {
   // Die Webkonsole fragt alle paar Sekunden ab; erfolgreiche Abfragen würden die Konsole fluten.
   if (req.method === 'GET' && [ADMIN_OVERVIEW_PATH, ADMIN_STATS_PATH, ADMIN_REPORTS_PATH].includes(req.path) && res.statusCode === 200) return true;
   // Widgets fragen ihre Leseendpunkte alle 2–5 s ab: erfolgreiche Abrufe nur im Testmodus (http debug on). Fehler bleiben sichtbar.
-  if (req.method === 'GET' && HTTP_QUIET_WIDGET_PATHS.includes(req.path) && res.statusCode < 400 && !httpDebug) return true;
+  if (req.method === 'GET' && (HTTP_QUIET_WIDGET_PATHS.includes(req.path) || moduleHost.pollPaths().includes(req.path)) && res.statusCode < 400 && !httpDebug) return true;
   // Module legen eigene stille Abrufe fest, z. B. Intro-Topics (Tastendrücke und Widgets nur mit "topics debug on")
   if (moduleHost.isQuiet(req, res)) return true;
   return false;
@@ -559,82 +560,6 @@ async function resolveUserById(id) {
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// HILFSFUNKTIONEN – SUB GOAL CACHE
-// ═══════════════════════════════════════════════════════════════════
-
-function loadSubGoalCache() {
-  if (!fs.existsSync(SUBGOAL_FILE)) return { current: null, target: null, title: null, goalId: null, status: null, lastUpdated: null };
-  try { return JSON.parse(fs.readFileSync(SUBGOAL_FILE, 'utf8')); } catch {
-    return { current: null, target: null, title: null, goalId: null, status: null, lastUpdated: null };
-  }
-}
-
-function saveSubGoalCache(data) {
-  writeJsonAtomic(SUBGOAL_FILE, data);
-}
-
-// Sub-Goal aus den EventSub-Ereignissen channel.goal.begin/progress/end (Issue #60, ADR 0023): keine Abfrage je Sub mehr.
-// Twitch kann Begin nach Progress schicken; ein Begin zu einem Ziel, das schon bekannt ist, ändert deshalb nichts.
-// Späte Ereignisse (Live-Stream vom 17.11.2026): Nach dem Ende kam noch ein progress des alten Ziels. Ein beendetes Ziel
-// wird nicht wieder aktiv, und ein Ereignis eines früher begonnenen Ziels ersetzt kein neueres (startedAt im Cache).
-function handleGoalEvent(subType, evt) {
-  if (!SUB_GOAL_TYPES.includes(evt.type)) return;
-  const cached = loadSubGoalCache();
-  const isEnd = subType === 'channel.goal.end';
-  if (cached.goalId === evt.id) {
-    if (subType === 'channel.goal.begin') return;
-    if (!isEnd && (cached.status === 'achieved' || cached.status === 'ended')) return;
-  } else if (cached.goalId && Date.parse(evt.started_at) < Date.parse(cached.startedAt)) {
-    return;
-  }
-  const status = isEnd ? (evt.is_achieved ? 'achieved' : 'ended') : 'active';
-  const cache = {
-    current: evt.current_amount,
-    target: evt.target_amount,
-    title: evt.description || evt.type,
-    goalId: evt.id,
-    status,
-    startedAt: evt.started_at || (cached.goalId === evt.id ? cached.startedAt : null) || null,
-    lastUpdated: new Date().toISOString(),
-  };
-  saveSubGoalCache(cache);
-  logIfChanged('subgoal', `Sub-Goal aktualisiert (${subType.replace('channel.goal.', '')}): ${cache.current}/${cache.target} (${cache.title})${status === 'active' ? '' : `, ${status === 'achieved' ? 'erreicht' : 'beendet'}`}`);
-}
-
-async function refreshSubGoalCache() {
-  try {
-    await getValidAccessToken();
-    const tokens = loadTokens();
-    const res = await twitchApi.get(`/goals?broadcaster_id=${tokens.broadcaster_id}`);
-    const goals = res.data.data || [];
-    const goal = goals.find(g => SUB_GOAL_TYPES.includes(g.type) && g.status === 'active')
-              || goals.find(g => SUB_GOAL_TYPES.includes(g.type))
-              || null;
-
-    if (goal) {
-      const cache = {
-        current: goal.current_amount,
-        target: goal.target_amount,
-        title: goal.description || goal.type,
-        goalId: goal.id,
-        status: goal.status,
-        startedAt: goal.created_at || null,   // für die Reihenfolge späterer Ereignisse (handleGoalEvent)
-        lastUpdated: new Date().toISOString()
-      };
-      saveSubGoalCache(cache);
-      logIfChanged('subgoal', `Sub-Goal Cache aktualisiert: ${cache.current}/${cache.target} (${cache.title})`);
-      return cache;
-    } else {
-      logIfChanged('subgoal', 'Kein aktiver Sub-Goal bei Twitch gefunden.', 'warn');
-      return loadSubGoalCache();
-    }
-  } catch (err) {
-    console.error('Fehler beim Aktualisieren des Sub-Goal-Cache:', err.response?.data || err.message);
-    return loadSubGoalCache();
-  }
-}
-
-// ═══════════════════════════════════════════════════════════════════
 // HILFSFUNKTIONEN – EVENT-LOG (Follows, Subs, Gifts für Home Assistant)
 // ═══════════════════════════════════════════════════════════════════
 
@@ -678,7 +603,8 @@ let effectMode = loadEffectMode();       // Startet mit dem zuletzt gespeicherte
 // Modul-Schalter (modules.json) und Umschalten liegen in core/state.js.
 // ═══════════════════════════════════════════════════════════════════
 
-const moduleHost = createModuleHost({ events });
+// builtInCommands: die Konsolenbefehle, die server.js im rl.on('line')-Handler noch selbst behandelt (Liste schrumpft beim Umzug)
+const moduleHost = createModuleHost({ events, builtInCommands: CONSOLE_COMMANDS_IN_SERVER });
 moduleHost.add(createTopicsModule({
   state,
   writeJson: writeJsonAtomic,
@@ -688,6 +614,13 @@ moduleHost.add(createTopicsModule({
   requireAdminWrite: (req, res, next) => requireAdminWrite(req, res, next),
   adminJsonLimit: ADMIN_JSON_LIMIT,
   deckPath: DECK_PATH,
+}));
+// Sub-Goal (ADR 0027, Schritt 3d, Pilot für EventSub-Anmeldung durch Module)
+moduleHost.add(createSubgoalModule({
+  twitch: auth,   // twitchApi, getValidAccessToken, loadTokens
+  createSubscription: (sessionId, type, version, condition) => eventsub.createSubscription(sessionId, type, version, condition),
+  writeJson: writeJsonAtomic,
+  logIfChanged,
 }));
 
 // Folgen eines Modul-Schalters für Bereiche, die noch in server.js stehen (ziehen mit ihrem Modul um)
@@ -1235,29 +1168,7 @@ app.get(STREAM_LUCKY_PATH, (req, res) => {
   });
 });
 
-app.get('/api/twitch/subcounter', async (req, res) => {
-  try {
-    let cache = loadSubGoalCache();
-    if (cache.current === null) {
-      cache = await refreshSubGoalCache();
-    }
-
-    logIfChanged('subcounter-endpoint', `SubCounter-Abfrage – Stand: ${cache.current}/${cache.target ?? '?'}`);
-
-    res.json({
-      current: cache.current,
-      target: cache.target,
-      title: cache.title,
-      goalId: cache.goalId || null,
-      status: cache.status || null,
-      lastUpdated: cache.lastUpdated,
-      apiStatus: 'OK'
-    });
-  } catch (err) {
-    console.error('SubCounter API Fehler:', err.message);
-    res.status(500).json({ error: 'Failed to fetch sub goal', apiStatus: 'ERROR', message: err.message });
-  }
-});
+moduleHost.mountRoutes(app, 'widget', 'subgoal');   // Sub-Goal (modules/subgoal): /api/twitch/subcounter, an seiner bisherigen Stelle
 
 app.get('/api/homeassistant/events', (req, res) => {
   const log = loadEventLog();
@@ -1399,7 +1310,6 @@ app.get(ADMIN_OVERVIEW_PATH, (req, res) => {
   const tokens = loadTokens();
   const { broadcaster_id, ...auth } = tokens ? buildAuthStatus(tokens) : { authenticated: false };
   const { allowed_origins, ...runtime } = buildRuntimeStatus();
-  const { current, target, title, status, lastUpdated } = loadSubGoalCache();
   res.json({
     ...auth,
     ...runtime,
@@ -1426,8 +1336,7 @@ app.get(ADMIN_OVERVIEW_PATH, (req, res) => {
       skipped: Boolean(e.skippedManualTimeout),
       timestamp: e.timestamp
     })),
-    subgoal: { current, target, title, status, lastUpdated },
-    ...moduleHost.overview(),   // je Modul unter seinem Namen, z. B. topics: {visible, step, total, complete, current, clients}
+    ...moduleHost.overview(),   // je Modul unter seinem Namen, z. B. topics: {visible, step, total, complete, current, clients}, subgoal: {current, target, title, status, lastUpdated}
   });
 });
 
@@ -1680,12 +1589,12 @@ eventsub.afterWelcome('effects', subscribeToSubscriptions);
 eventsub.afterWelcome('effects', subscribeToChatNotifications);
 eventsub.afterWelcome('effects', subscribeToFollows);
 eventsub.afterWelcome('state', subscribeToChannelUpdate);
-eventsub.afterWelcome('subgoal', subscribeToGoals);
-eventsub.afterWelcome('subgoal', () => refreshSubGoalCache());   // Ausgangsstand einmal je Verbindung, danach aus den Goal-Ereignissen
+moduleHost.mountEventSub(eventsub, 'welcome', 'subgoal');   // Goal-Abos und Ausgangsstand (modules/subgoal), an der bisherigen Stelle
 eventsub.afterWelcome('predictions', () => predictionTracker.refresh());   // ebenso für die Wette
 eventsub.afterWelcome('predictions', () => pollTracker.refresh());         // und die Abstimmung
 eventsub.afterWelcome('state', () => refreshChannelCategory());
 eventsub.afterWelcome('stats', () => syncStreamWithTwitch());
+moduleHost.mountEventSub(eventsub, 'welcome');   // Schritte der übrigen Module
 
 // Empfänger je Ereignistyp
 eventsub.on('channel.raid', 'raid', (evt, msg) => {
@@ -1717,10 +1626,6 @@ eventsub.on('channel.update', 'state', evt => {
   setCurrentCategory(evt.category_name || null, 'channel.update');
 });
 
-for (const type of ['channel.goal.begin', 'channel.goal.progress', 'channel.goal.end']) {
-  eventsub.on(type, 'subgoal', evt => handleGoalEvent(type, evt));
-}
-
 for (const type of POLL_EVENT_TYPES) eventsub.on(type, 'predictions', evt => pollTracker.handleEvent(type, evt));
 eventsub.on('channel.poll.end', 'stats', evt => recordPollEnd(evt));
 for (const type of PREDICTION_EVENT_TYPES) eventsub.on(type, 'predictions', evt => predictionTracker.handleEvent(type, evt));
@@ -1746,7 +1651,7 @@ eventsub.on('stream.online', 'stream', async onlineEvent => {
     bduSilenceUntil = 0;
     console.log('[BdU] Stream gestartet – Funkstille (Tageskontingent) aufgehoben');
   }
-  await refreshSubGoalCache();
+  // den Sub-Goal-Stand holt danach modules/subgoal (eigener Empfänger, nach diesem)
 });
 
 eventsub.on('channel.follow', 'effects', evt => {
@@ -1763,12 +1668,15 @@ eventsub.on('channel.chat.notification', 'effects', evt => handleChatNotificatio
 
 // Diese Events treffen oft Sekunden VOR der Chat-Ankündigung ein. Sie werden nur protokolliert;
 // die Effekte löst die Chat-Ankündigung aus (channel.chat.notification, handleChatNotification),
-// den Sub-Goal-Stand liefern die Goal-Ereignisse (handleGoalEvent).
+// den Sub-Goal-Stand liefern die Goal-Ereignisse (modules/subgoal).
 for (const subType of ['channel.subscribe', 'channel.subscription.gift', 'channel.subscription.message']) {
   eventsub.on(subType, 'effects', evt => {
     console.log(`Sub-Event (${subType}): ${evt.user_name || evt.user_login || 'anonym'}${describeSubEvent(subType, evt)}`);
   });
 }
+
+// Empfänger der Module (z. B. modules/subgoal: channel.goal.*, stream.online), jeweils nach denen von server.js
+moduleHost.mountEventSub(eventsub, 'handlers');
 
 async function subscribeToRaid(sessionId) {
   try {
@@ -2811,20 +2719,6 @@ async function refreshChannelCategory() {
   }
 }
 
-// Sub-Goal über EventSub (Issue #60); Scope channel:read:goals
-async function subscribeToGoals(sessionId) {
-  try {
-    await getValidAccessToken();
-    const tokens = loadTokens();
-    for (const type of ['channel.goal.begin', 'channel.goal.progress', 'channel.goal.end']) {
-      await createEventSubSubscription(sessionId, type, '1', { broadcaster_user_id: tokens.broadcaster_id });
-    }
-    console.log('Goal-Subscriptions aktiv (Sub-Goal ohne Abfrage je Sub)');
-  } catch (err) {
-    console.error('Fehler beim Abonnieren der Goal-Ereignisse:', err.response?.data || err.message);
-  }
-}
-
 async function subscribeToChannelUpdate(sessionId) {
   try {
     await getValidAccessToken();
@@ -2924,8 +2818,7 @@ function printConsoleHelp() {
   console.log(' whitelist remove <id>      - Nutzer per ID aus der Whitelist entfernen');
   console.log(' whitelist list             - Aktuelle Whitelist anzeigen');
   console.log(' whitelist checks           - Auffälligkeiten der Aktivitätsprüfung anzeigen (live beim Chatten, inaktiv, unklar)');
-  console.log(' subgoal refresh            - Sub-Goal-Stand jetzt von Twitch laden');
-  console.log(' subgoal show               - Aktuellen gecachten Sub-Goal-Stand anzeigen');
+  moduleHost.helpLines('subgoal').forEach(line => console.log(line));   // modules/subgoal, an der bisherigen Stelle
   console.log(' events show                - Letzte 10 Follow/Sub/Gift-Ereignisse anzeigen');
   console.log(' effects mode <auto|off>   - Effekte ein- bzw. ausschalten');
   console.log(' effects show               - Aktuellen Effekt-Modus & Queue-Status anzeigen');
@@ -3036,22 +2929,6 @@ rl.on('line', async (input) => {
     }
 
     console.log('Unbekannter Whitelist-Befehl. Tippe "help" für eine Übersicht.');
-    return;
-  }
-
-  if (cmd === 'subgoal') {
-    const sub = parts[1] ? parts[1].toLowerCase() : '';
-    if (sub === 'refresh') {
-      console.log('Lade Sub-Goal-Stand von Twitch...');
-      await refreshSubGoalCache();
-      return;
-    }
-    if (sub === 'show') {
-      const c = loadSubGoalCache();
-      console.log(`Sub-Goal: ${c.current ?? '?'} / ${c.target ?? '?'} — "${c.title ?? 'kein Titel'}" (Stand: ${c.lastUpdated ?? 'nie geladen'})`);
-      return;
-    }
-    console.log('Nutzung: subgoal refresh | subgoal show');
     return;
   }
 
