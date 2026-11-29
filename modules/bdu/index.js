@@ -286,6 +286,8 @@ function createBduModule(ctx) {
 
   return {
     name: 'bdu',
+    switchable: { name: 'BdU-Chat' },   // ausgeschaltet: !BdU wird ignoriert, offene Anfragen verfallen (Spec bdu-chat.md)
+    chatFeatures: { [KEY]: { name: 'BdU-Chat', sender: 'bot', logPrefix: '[BdU] ' } },   // Vorgabe Bot (ADR 0017)
     routes: { widget: widgetRoutes },
     consoleCommands: [{
       name: 'bdu',

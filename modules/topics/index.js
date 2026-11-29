@@ -183,6 +183,7 @@ function createTopicsModule(ctx) {
 
   return {
     name: 'topics',
+    switchable: { name: 'Intro-Topics', offText: 'Stream-Deck-Tasten werden ignoriert, das Widget blendet aus' },
     routes: { widget: widgetRoutes, admin: adminRoutes },
     consoleCommands: [{
       name: 'topics',

@@ -45,6 +45,7 @@
   - Teil der Übersicht (`overview`), Reaktionen auf interne Ereignisse (`on`)
   - EventSub-Abos, Ausgangsstand und Empfänger (`eventsub`)
   - Chat-Befehle (`chatCommands`); die Chat-Brücke leitet sie nicht an Verbraucher weiter
+  - Modul-Schalter (`switchable`) und Chat-Funktionen für den Absender (`chatFeatures`); `server.js` legt in `MODULE_ORDER` und `CHAT_FEATURE_ORDER` nur die Reihenfolge fest
 
   Hilfe, Routen, EventSub-Schritte und Chat-Befehle hängt `server.js` mit Namen an der bisherigen Stelle ein, solange der Vertragstest die Reihenfolge festhält. Module rufen einander nicht auf; Übergreifendes läuft über `ctx` (gemeinsamer Stand in `ctx.state`, `core/state.js`) oder den Ereignisbus (`core/events.js`; jedes Ereignis steht im Katalog in docs/ARCHITEKTUR.md, das prüft der Architekturtest).
 - Konstanten nicht inline: Konstanten des Kerns in `core/config.js`, die eines umgezogenen Moduls in dessen Datei, die übrigen oben in `server.js`.
@@ -75,7 +76,7 @@
 ## Wo was steht
 | Inhalt | Ort |
 |---|---|
-| Wie Agenten arbeiten | AGENTS.md |
+| Wie Agenten arbeiten | AGENTS.md; Ergänzungen für einzelne Module in `modules/<name>/AGENTS.md` (z. B. `bdu`) |
 | Wie das System heute aufgebaut ist | docs/ARCHITEKTUR.md, README als Einstieg |
 | Welche Schnittstelle gilt | docs/specs/ |
 | Warum eine Entscheidung gilt | docs/adr/ (Nachfolger verlinken statt überschreiben) |

@@ -156,6 +156,17 @@ const twice = refuse({ name: 'b', consoleCommands: [{ name: 'aa', handle() {} }]
 const builtin = refuse({ name: 'c', consoleCommands: [{ name: 'bot', handle() {} }] });
 check('M15 Doppelter Konsolenbefehl (anderes Modul oder server.js selbst) wird beim Anmelden abgelehnt', twice.includes('hat schon Modul a') && builtin.includes('behandelt server.js schon selbst'), JSON.stringify({ twice, builtin }));
 
+// Haken switchable und chatFeatures (Schritt 4): an den Kern weitergereicht, ohne Kern-Anmeldung oder ohne Namen abgelehnt
+const handedOver = [];
+const coreHost = createModuleHost({ onSwitchable: (key, s) => handedOver.push(`schalter:${key}:${s.name}:${s.offText || '-'}`), onChatFeature: (key, f) => handedOver.push(`chat:${key}:${f.name}:${f.sender}:${f.logPrefix}`) });
+coreHost.add({ name: 'funk', switchable: { name: 'Funk', offText: 'Funk ruht' }, chatFeatures: { funk: { name: 'Funk', sender: 'bot', logPrefix: '[Funk] ' } } });
+const refuseCore = (host, mod) => { try { host.add(mod); return ''; } catch (err) { return err.message; } };
+const noName = refuseCore(coreHost, { name: 'ohne', switchable: {} });
+const noFeatureName = refuseCore(coreHost, { name: 'ohne2', chatFeatures: { x: {} } });
+const noCore = refuseCore(createModuleHost(), { name: 'funk2', switchable: { name: 'Funk 2' } });
+check('M23 switchable und chatFeatures: an den Kern weitergereicht; ohne Namen oder ohne Kern abgelehnt', JSON.stringify(handedOver) === '["schalter:funk:Funk:Funk ruht","chat:funk:Funk:bot:[Funk] "]'
+  && noName.includes('switchable braucht einen Namen') && noFeatureName.includes('Chat-Funktion x braucht einen Namen') && noCore.includes('kein Modul-Schalter im Kern'), JSON.stringify({ handedOver, noName, noFeatureName, noCore }));
+
 // Chat-Befehle der Module (3d)
 const chatHost = createModuleHost({ builtInChatCommands: ['!BdU', '!raidstats'] });
 const heard = [];

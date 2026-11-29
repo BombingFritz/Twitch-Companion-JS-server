@@ -1,34 +1,54 @@
 // Kern: gemeinsamer Laufzeitstand (ADR 0027, Schritt 3c, zweiter Teil; Nachtrag 27.11.2026, Abschnitt 4).
 // Nur was mindestens zwei Bereiche lesen: Modul-Schalter, Twitch-Kategorie, !privat-Liste, Stream live.
-// Welche Module schaltbar sind, gibt server.js mit (modules, offTexts); der Kern kennt keine Funktion selbst.
+// Welche Module schaltbar sind, geben server.js (modules, offTexts) und die Module (addModule) an; der Kern kennt keine Funktion selbst.
 'use strict';
 const fs = require('fs');
 
 // ctx: config (MODULES_FILE, PRIVACY_FILE),
-//      modules { key: Name } in der Reihenfolge der Schalter (Konsole, Webkonsole, modules.json),
+//      modules { key: Name } der schaltbaren Bereiche, die noch in server.js stehen; umgezogene Module melden sich
+//      über addModule an (Haken switchable, core/modules.js),
+//      order [key, …] Reihenfolge der Schalter in Konsole, Webkonsole und modules.json; nicht genannte stehen dahinter,
 //      offTexts { key: Hinweis beim Ausschalten }, sonst „Befehle im Chat werden ignoriert“,
 //      events (core/events.js) für 'module.switched', writeJson (writeJsonAtomic) für modules.json und die !privat-Liste,
 //      isLive() – Stream läuft (Quelle: Stream-Session, lib/stream-session.js)
 function createState(ctx) {
-  const { config: c, modules: names, offTexts = {}, events } = ctx;
+  const { config: c, events } = ctx;
+  const names = { ...ctx.modules };
+  const offTexts = { ...(ctx.offTexts || {}) };
+  const order = ctx.order || [];
+
+  // Schlüssel in der festen Reihenfolge, danach die übrigen in Anmeldereihenfolge
+  function ordered(obj) {
+    const keys = [...order.filter(k => Object.hasOwn(obj, k)), ...Object.keys(obj).filter(k => !order.includes(k))];
+    return Object.fromEntries(keys.map(k => [k, obj[k]]));
+  }
 
   // ── Modul-Schalter (modules.json) ──
-  // Fehlende Datei oder fehlender Eintrag: Modul an (Verhalten wie vor Einführung der Schalter)
-  function loadModuleSwitches() {
-    const switches = Object.fromEntries(Object.keys(names).map(k => [k, true]));
-    if (!fs.existsSync(c.MODULES_FILE)) return switches;
+  // Fehlende oder defekte Datei, fehlender Eintrag: Modul an (Verhalten wie vor Einführung der Schalter).
+  // Gelesen wird einmal beim Start; später angemeldete Module nehmen ihren Eintrag aus diesem Stand.
+  function readSwitchFile() {
+    if (!fs.existsSync(c.MODULES_FILE)) return {};
     try {
       const data = JSON.parse(fs.readFileSync(c.MODULES_FILE, 'utf8'));
-      for (const k of Object.keys(switches)) if (typeof data[k] === 'boolean') switches[k] = data[k];
-    } catch { /* defekte Datei: alle Module an */ }
-    return switches;
+      return data && typeof data === 'object' ? data : {};
+    } catch { return {}; /* defekte Datei: alle Module an */ }
   }
+  const switchFile = readSwitchFile();
+  const savedSwitch = k => (typeof switchFile[k] === 'boolean' ? switchFile[k] : true);
 
   function saveModuleSwitches(switches) {
     ctx.writeJson(c.MODULES_FILE, switches);
   }
 
-  let moduleSwitches = loadModuleSwitches();
+  let moduleSwitches = ordered(Object.fromEntries(Object.keys(names).map(k => [k, savedSwitch(k)])));
+
+  // Schaltbares Modul anmelden (beim Start, vor dem ersten Umschalten); doppelte Schlüssel werfen
+  function addModule(key, name, offText) {
+    if (Object.hasOwn(names, key)) throw new Error(`Modul-Schalter ${key} gibt es schon`);
+    names[key] = name;
+    if (offText) offTexts[key] = offText;
+    moduleSwitches = ordered({ ...moduleSwitches, [key]: savedSwitch(key) });
+  }
 
   function isEnabled(key) {
     return moduleSwitches[key];
@@ -103,7 +123,8 @@ function createState(ctx) {
 
   return {
     // Modul-Schalter
-    isEnabled, stateLabel, switchModule,
+    isEnabled, stateLabel, switchModule, addModule,
+    hasModule: key => Object.hasOwn(names, key),
     moduleSwitches: () => ({ ...moduleSwitches }),
     // Kategorie
     category: () => category,
