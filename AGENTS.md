@@ -32,7 +32,7 @@
 
 ## Architekturkonventionen
 - Neuer EventSub-Typ (Bereich noch in `server.js`): eigene `subscribeToXYZ(sessionId)`, angemeldet mit `eventsub.afterWelcome(…)` und Empfänger mit `eventsub.on(typ, …)` im Abschnitt „EVENTSUB – ANMELDUNG“ (`core/eventsub.js`). Neue Verbindungen nur über `eventsub.connect()`.
-- Neuer Chat-Befehl: eigene Handler-Funktion, Cooldown-Konstante, Mod-Check (Muster `handleChatCommand`).
+- Neuer Chat-Befehl: in einem umgezogenen Bereich als `chatCommands` des Moduls (`name`, `modOnly`, `cooldownMs`, `handle`). Für einen Bereich, der noch in `server.js` steht: eigene Handler-Funktion, Cooldown-Konstante, Mod-Check (Muster `handleChatCommand`) und Eintrag in `SERVER_CHAT_COMMANDS`.
 - Neue persistente Daten: eigene JSON-Datei mit `load…()`/`save…()`-Paar; Felder und Zweck im docs/DATENKATALOG.md eintragen.
 - Twitch-Anfragen per EventSub oder im festen Takt, und zwar nur über `twitchApi` (`lib/twitch-api.js`, ADR 0024: Drosselung, Token, 401/429), nie direkt mit `axios`. Neue EventSub-Abos über `createEventSubSubscription`. Ein neuer Widget- oder Plugin-Leseendpunkt ist ein GET, der den letzten bekannten Stand des Servers mit Zeitstempel ausgibt und dabei Twitch nicht selbst fragt (Muster `/api/twitch/stream`, ereignisgetrieben `/api/twitch/prediction/current`).
 - Home-Assistant-Effekte nur über `scheduleEffect(type, meta)`, nie direkt `axios.post` an `HA_WEBHOOK_URL`.
@@ -44,6 +44,7 @@
   - Konsolenbefehle mit Hilfezeilen (`consoleCommands`); ein Befehl, den `server.js` noch selbst behandelt (`CONSOLE_COMMANDS_IN_SERVER`), ist gesperrt
   - Teil der Übersicht (`overview`), Reaktionen auf interne Ereignisse (`on`)
   - EventSub-Abos, Ausgangsstand und Empfänger (`eventsub`)
+  - Chat-Befehle (`chatCommands`); die Chat-Brücke leitet sie nicht an Verbraucher weiter
 
   Hilfe, Routen und EventSub-Schritte hängt `server.js` mit Namen an der bisherigen Stelle ein, solange der Vertragstest die Reihenfolge festhält. Module rufen einander nicht auf; Übergreifendes läuft über `ctx` (gemeinsamer Stand in `ctx.state`, `core/state.js`) oder den Ereignisbus (`core/events.js`; jedes Ereignis steht im Katalog in docs/ARCHITEKTUR.md, das prüft der Architekturtest).
 - Konstanten nicht inline: Konstanten des Kerns in `core/config.js`, die eines umgezogenen Moduls in dessen Datei, die übrigen oben in `server.js`.

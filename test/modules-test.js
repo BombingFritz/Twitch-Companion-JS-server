@@ -87,8 +87,45 @@ const twice = refuse({ name: 'b', consoleCommands: [{ name: 'aa', handle() {} }]
 const builtin = refuse({ name: 'c', consoleCommands: [{ name: 'bot', handle() {} }] });
 check('M15 Doppelter Konsolenbefehl (anderes Modul oder server.js selbst) wird beim Anmelden abgelehnt', twice.includes('hat schon Modul a') && builtin.includes('behandelt server.js schon selbst'), JSON.stringify({ twice, builtin }));
 
+// Chat-Befehle der Module (3d)
+const chatHost = createModuleHost({ builtInChatCommands: ['!BdU', '!raidstats'] });
+const heard = [];
+chatHost.add({ name: 'gruss', chatCommands: [
+  { name: '!hallo', handle: (evt, args) => heard.push(`hallo:${evt.chatter_user_login}:${args.join('|')}`) },
+  { name: '!nurmod', modOnly: true, handle: () => heard.push('nurmod') },
+  { name: '!selten', cooldownMs: 60000, handle: () => heard.push('selten') },
+  { name: '!kaputt', handle: () => { throw new Error('bumm'); } },
+] });
+const refuseChat = mod => { try { chatHost.add(mod); return ''; } catch (err) { return err.message; } };
+const chatTwice = refuseChat({ name: 'zwei', chatCommands: [{ name: '!hallo', handle() {} }] });
+const chatBuiltin = refuseChat({ name: 'drei', chatCommands: [{ name: '!bdu', handle() {} }] });
+const chatBad = refuseChat({ name: 'vier', chatCommands: [{ name: '!Gross', handle() {} }] });
+check('M16 Chat-Befehle: doppelt, von server.js schon belegt (ohne Groß-/Kleinschreibung) oder ungültig wird beim Anmelden abgelehnt', chatTwice.includes('hat schon Modul gruss')
+  && chatBuiltin.includes('behandelt server.js schon selbst') && chatBad.includes('Kleinbuchstaben') && JSON.stringify(chatHost.chatCommandNames()) === '["!hallo","!nurmod","!selten","!kaputt"]', JSON.stringify({ chatTwice, chatBuiltin, chatBad }));
+const chatChecks = async () => {
+  const msg = (text, extra = {}) => ({ message: { text }, chatter_user_login: 'zuschauer', broadcaster_user_id: '1', ...extra });
+  const chatLogs = []; const keepLog = console.log, keepErr = console.error; console.log = console.error = m => chatLogs.push(m);
+  const isMod = evt => (evt.badges || []).some(b => b.set_id === 'moderator');
+  const r1 = await chatHost.handleChat(msg('  !HALLO  du da '), { isMod });
+  const r2 = await chatHost.handleChat(msg('!hallo'), { isMod });
+  const r3 = await chatHost.handleChat(msg('hallo !hallo'), { isMod });
+  const r4 = await chatHost.handleChat(msg('!hallo', { source_broadcaster_user_id: '2' }), { isMod });
+  await chatHost.handleChat(msg('!nurmod'), { isMod });
+  await chatHost.handleChat(msg('!nurmod', { badges: [{ set_id: 'moderator' }] }), { isMod });
+  await chatHost.handleChat(msg('!selten'), { isMod });
+  await chatHost.handleChat(msg('!selten'), { isMod });
+  let threw = false; try { await chatHost.handleChat(msg('!kaputt'), { isMod }); } catch { threw = true; }
+  console.log = keepLog; console.error = keepErr;
+  check('M17 Chat-Befehl: erstes Wort ohne Groß-/Kleinschreibung, Argumente, nicht aus fremdem Kanal (Shared Chat)', r1 && r2 && !r3 && !r4
+    && JSON.stringify(heard.slice(0, 2)) === '["hallo:zuschauer:du|da","hallo:zuschauer:"]', JSON.stringify({ heard, r3, r4 }));
+  check('M18 modOnly, Abklingzeit und Fehler im Befehl: mit Logzeile, kein Abbruch', JSON.stringify(heard.slice(2)) === '["nurmod","selten"]' && !threw
+    && chatLogs.some(l => l.includes('!nurmod von @zuschauer ignoriert – nur für Mods')) && chatLogs.some(l => l.includes('!selten von @zuschauer ignoriert – Abklingzeit'))
+    && chatLogs.some(l => l.includes('[Module] gruss: Fehler bei Chat-Befehl !kaputt: bumm')), JSON.stringify({ heard, chatLogs }));
+};
+
 // Asynchrone Empfänger (ADR 0027, Nachtrag, Abschnitt 6): Ohne Fänger hätte ein abgelehntes Promise den Server beendet
 (async () => {
+  await chatChecks();   // nacheinander, beide ersetzen console.* vorübergehend
   const bus = createEvents();
   const order = [];
   let unhandled = 0;
