@@ -97,7 +97,7 @@ Eine Abweichung ist nur erlaubt, wenn sie in `ERLAUBT` im Test mit ihrem PR steh
 ### Besitz des Zustands
 
 Nach ADR 0027, Nachtrag, Abschnitt 4, bekommt jede veränderliche Variable auf oberster Ebene von `server.js` genau einen Besitzer. Andere Bereiche lesen und ändern sie nur über dessen Funktionen.
-- **Vor dem Umbau:** 29 Variablen.
+- **Vor dem Umbau** (`5e44516`): 34 Variablen. Korrigiert nach der Zwischenprüfung vom 29.11.2026; hier stand zuvor 29, das war der Stand nach Schritt 3a.
 - **Nach Schritt 3b:** 27; `chatSenders` und `botLastError` liegen in `core/chat.js`.
 - **Nach Schritt 3c:** 23.
 - **Nach Schritt 3d, Teil 1:** 21, mit diesen Besitzern.
@@ -114,7 +114,18 @@ Nach ADR 0027, Nachtrag, Abschnitt 4, bekommt jede veränderliche Variable auf o
 | `effectMode`, `isProcessingEffectQueue`, `lastEffectSentAt` | Modul `effects` | Schritt 4 |
 | `adminExitRequested` | Modul `admin` | Schritt 5 |
 
-Die `!privat`-Liste (`privacyOptouts`) war eine Konstante mit veränderlichem Inhalt und liegt jetzt ebenfalls in `core/state.js`. Konstanten mit veränderlichem Inhalt (`Map`, `Set`, Objekte, z. B. `bduPending`, `raidQueue`) ziehen mit ihrem Bereich um.
+Die `!privat`-Liste (`privacyOptouts`) war eine Konstante mit veränderlichem Inhalt und liegt jetzt ebenfalls in `core/state.js`. Konstanten mit veränderlichem Inhalt (`Map`, `Set`, Listen, Objekte) ziehen mit ihrem Bereich um. Stand nach Schritt 3d (Zwischenprüfung 29.11.2026), ohne die Tracker aus `lib/`:
+
+| Konstante(n) | Besitzer |
+|---|---|
+| `pendingBursts`, `effectQueue`, `recentSubByUser`, `recentFollowByUser` | Modul `effects` |
+| `chatBridgeClients`, `chatBridgeLastSend` | Modul `chat-bridge` |
+| `raidQueue` | Modul `raid` |
+| `shoutedOutThisSession` | Modul `whitelist` (geleert bei `stream.online`) |
+| `lastPrivacyCommandByUser` | Modul `privacy` |
+| `bduClients`, `bduPending`, `bduAcceptedByUser` | Modul `bdu` |
+| `karteiPrivacyNames` | Modul `kartei` |
+| `uboatLastAnswerByUser` | Modul `uboat` |
 
 ### Interne Ereignisse
 
@@ -333,6 +344,10 @@ Nach den Subscriptions holt `modules/subgoal` einmal den Ausgangsstand des Sub-G
 Für jede Notification gilt vorab: Eine bereits gesehene `metadata.message_id` wird ignoriert.
 
 Seit Schritt 3d meldet `server.js` die Abos und Ausgangsstände mit `eventsub.afterWelcome` an, die Empfänger je Typ mit `eventsub.on`, beides in der Reihenfolge dieser Tabelle. Hat ein Typ mehrere Empfänger, laufen sie nacheinander, zum Beispiel bei `channel.poll.end` erst `pollTracker`, dann die Statistik. Bei `channel.chat.message` bleibt die Kette eine Funktion in fester Reihenfolge: Chat-Brücke, aktive Chatter, Statistik, `handleChatCommand`, `!privat`, BdU, Soldbuch, Whitelist, zuletzt die Chat-Befehle der Module (`moduleHost.handleChat`). Der Vertragstest hält die Abo-Liste gegen `5e44516` fest.
+
+Bekannte Eigenschaften, festgehalten nach der Zwischenprüfung vom 29.11.2026 (Z2, Z12):
+- **Empfänger der Module laufen hinter den eingebauten.** Ein Empfänger eines Moduls sieht den Stand nach allen Empfängern von `server.js` für denselben Typ. Eine Angabe wie „vor X“ gibt es nicht, solange kein Bereich sie braucht.
+- **Nachrichten werden nicht nacheinander abgearbeitet.** `ws.on('message')` ist asynchron ohne Warteschlange, gleichzeitig eintreffende Nachrichten laufen verschränkt, wie vor dem Umbau. Seit 3d hat sich die Verschränkung leicht verschoben: Im Golden Master des Reviews stand der Zähler `shoutouts` in `stream_stats.json` an anderer Stelle, die Werte waren gleich. Eine Warteschlange wäre eine Verhaltensänderung; der Nutzer hat am 29.11.2026 entschieden, vorerst keine einzuführen.
 
 ### Verbindungsverwaltung (`core/eventsub.js`)
 

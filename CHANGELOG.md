@@ -79,6 +79,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
   Die Folgen eines Schalters für BdU, UBOAT und Stream-Kartei hängen jetzt an `module.switched`. Topics nutzt seinen Schalter über `ctx.state`. ARCHITEKTUR.md führt den Besitz aller Variablen auf oberster Ebene von `server.js`; es sind noch 23 statt 27.
 
 ### Documentation
+- ADR 0027, zweiter Nachtrag (29.11.2026) nach einer unabhängigen Zwischenprüfung des Stands nach Schritt 3. Er hält fest:
+  - Golden-Master-Test für die Dauer des Umbaus
+  - Schritt 4 erst nach Stream-Prüfpunkt B
+  - neue Reihenfolge für Schritt 4 nach gemessener Verflechtung (`bdu` zuerst, `admin` zuletzt)
+  - Fehler in Routen der Module als JSON ohne Stack
+  - vier Vorbereitungs-PRs
+
+  Korrigiert: BUGS.md nennt `eventsub.connect()` statt `connectEventSub()`; `core/guard.js` nennt nicht mehr `/status`; ARCHITEKTUR.md zählt 34 statt 29 Variablen vor dem Umbau und führt die veränderlichen Konstanten mit Besitzer. Notiert sind die Reihenfolge der Empfänger und die Verschränkung gleichzeitiger EventSub-Nachrichten.
 - ADR 0027: `server.js` wird schrittweise in einen Kern (`core/`) und Module (`modules/<name>/`) aufgeteilt, ohne das Verhalten zu ändern. Reihenfolge, Abhängigkeitsregeln und Umbauregeln stehen im ADR. Neue Funktionen warten, bis ihr Bereich umgezogen ist.
 - ADR 0027, Nachtrag nach zwei Reviews des Umbaus. Er legt fest:
   - die Ist-Form der Modul-Anmeldung und Regeln für neue Haken
