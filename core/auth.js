@@ -42,12 +42,26 @@ function createAuth(ctx) {
 
   // Rechtzeitig vor dem Ablauf erneuern, damit Widgets mit /token nicht in einen abgelaufenen Token laufen.
   // Scheitert es, erst nach TOKEN_PROACTIVE_RETRY_MS wieder versuchen, damit das Fehlerprotokoll nicht volläuft.
+  // Der Prüftimer läuft nur zwischen start() und stop() (ADR 0027, Abschnitt 7); server.js startet ihn zusammen mit den Modulen.
   let tokenProactiveRetryAt = 0;
-  setInterval(() => {
+  let tokenCheckTimer = null;
+
+  function checkTokenExpiry() {
     const expiresAt = tokenStore.expiresAt();
     if (!expiresAt || expiresAt - Date.now() > c.TOKEN_PROACTIVE_REFRESH_MS || Date.now() < tokenProactiveRetryAt) return;
     tokenStore.refresh().catch(() => { tokenProactiveRetryAt = Date.now() + c.TOKEN_PROACTIVE_RETRY_MS; });
-  }, c.TOKEN_CHECK_INTERVAL_MS).unref();
+  }
+
+  function start() {
+    if (tokenCheckTimer) return;   // nur ein Timer, auch bei doppeltem Aufruf
+    tokenCheckTimer = setInterval(checkTokenExpiry, c.TOKEN_CHECK_INTERVAL_MS);
+    tokenCheckTimer.unref();
+  }
+
+  function stop() {
+    clearInterval(tokenCheckTimer);
+    tokenCheckTimer = null;
+  }
 
   // ── Bot-Account „DerBdu“ (ADR 0017): nur ID und Name, gesendet wird mit dem App-Token ──
   function loadBotConfig() {
@@ -271,6 +285,7 @@ function createAuth(ctx) {
   return {
     tokenStore, twitchApi, loadTokens, saveTokens, getValidAccessToken,
     loadBotConfig, saveBotConfig, removeBotConfig, getAppAccessToken, routes,
+    start, stop, checkTokenExpiry,
   };
 }
 

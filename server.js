@@ -1282,6 +1282,7 @@ function endServerFromAdmin(res, exitCode, message) {
   res.json({ ok: true, pid: process.pid, at: new Date().toISOString() });
   streamSession.flush();
   moduleHost.stop();   // Timer und Dateibeobachtung der Module beenden (ADR 0027, Abschnitt 7)
+  auth.stop();         // Prüftimer der Tokens
   setTimeout(() => process.exit(exitCode), ADMIN_EXIT_DELAY_MS);
 }
 
@@ -2468,6 +2469,7 @@ app.listen(PORT_NUM, SERVER_HOST, (err) => {
   if (karteiConfigured) console.log(`Stream-Kartei: an (Repository ${karteiRepo}, Zweig ${STREAM_KARTEI_BRANCH})${state.isEnabled('kartei') ? '' : ' – deaktiviert ("kartei activate" schaltet ein)'}`);
   else if ((STREAM_KARTEI_TOKEN || '').trim() || karteiRepo) console.warn('Stream-Kartei: aus – STREAM_KARTEI_REPO (Form Besitzer/Name) und STREAM_KARTEI_TOKEN müssen beide gesetzt sein');
   console.log('═════════════════════════════════════════════');
+  auth.start();                // Prüftimer der Tokens: rechtzeitig vor Ablauf erneuern (core/auth.js, ADR 0027, Abschnitt 7)
   moduleHost.start('uboat');   // Spielstand lesen und beobachten (modules/uboat), an der bisherigen Stelle nach der Startanzeige
   moduleHost.start();          // übrige Module (ADR 0027, Abschnitt 7)
 

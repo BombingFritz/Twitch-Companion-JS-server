@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Changed
+- Der Prüftimer der Tokens (Erneuerung vor Ablauf) läuft nur noch zwischen `auth.start()` und `auth.stop()` (ADR 0027, Abschnitt 7). Er startet mit den Modulen nach der Startanzeige und endet beim Beenden oder Neustart aus der Webkonsole. Für den Betrieb ändert sich nichts.
 - UBOAT-Soldbuch ist ein Modul (`modules/uboat/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens:
   - **Im Modul:** `!soldbuch`, `GET /api/uboat/crew`, Konsole `uboat …`, Zuordnungs- und Verlaufsdatei, Konstanten `UBOAT_*`, Schalter und Chat-Funktion `uboat`.
   - **Lebenszyklus:** neue Haken `start()` und `stop()` am Modul-Host. Die Beobachtung des Spielstands beginnt wie bisher nach der Startanzeige und endet jetzt auch beim Beenden oder Neustart aus der Webkonsole.
@@ -33,6 +34,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
   - **Fehler in Routen:** Ein Fehler in einer Route eines Moduls antwortet mit 500 und `{ "error": "Interner Fehler", "module": "<name>" }` ohne Stack und erscheint mit Modulname im Log.
 
 ### Tests
+- `test/core-test.js`: Prüftimer der Tokens erst nach `start()` (A5).
 - `test/modules-test.js`: Lebenszyklus `start`/`stop` mit Namen, ohne Namen, Fehlern und ungültigem Haken (M24).
 - `test/core-test.js`: Schalter und Chat-Funktionen später anmelden, mit fester Reihenfolge und gespeichertem Wert (Z7, C7). `test/modules-test.js`: Weitergabe der Haken an den Kern (M23).
 - Vertragstest: Eine geänderte Reihenfolge erscheint je vertauschtem Paar („`<a>` jetzt vor `<b>`“) statt nur als „andere Reihenfolge“. So deckt eine erlaubte Vertauschung keine späteren zu.

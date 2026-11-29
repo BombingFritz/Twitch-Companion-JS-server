@@ -85,6 +85,26 @@ check('H5 Eigene Liste ersetzt die Standard-Herkünfte', listed.isAllowedOrigin(
   check('A3 Defekte Bot-Datei: kein Bot', auth.loadBotConfig() === null);
   check('A4 Twitch-Zugriff und Endpunkte angelegt', typeof auth.twitchApi.get === 'function' && typeof auth.routes === 'function');
 
+  // Prüftimer der Tokens nur zwischen start() und stop() (ADR 0027, Abschnitt 7): Token läuft in 1 min ab, Erneuerung scheitert
+  const timerDir = fs.mkdtempSync(path.join(dir, 'timer-'));
+  const timerCfg = { ...cfg, TOKEN_FILE: path.join(timerDir, 'tokens.json'), BOT_FILE: path.join(timerDir, 'bot.json'), TOKEN_CHECK_INTERVAL_MS: 20 };
+  fs.writeFileSync(timerCfg.TOKEN_FILE, JSON.stringify({ access_token: 'A', refresh_token: 'R', broadcaster_id: '1', obtained_at: Date.now(), expires_in: 60, expires_at: Date.now() + 60 * 1000 }));
+  let refreshTries = 0;
+  const timerLogs = []; const keepTimerErr = console.error, keepTimerWarn = console.warn, keepTimerLog = console.log;
+  console.error = console.warn = console.log = m => timerLogs.push(m);
+  const timerAuth = createAuth({ config: timerCfg, http: { post: async () => { refreshTries += 1; throw new Error('kein Netz im Test'); }, get: async () => { throw new Error('kein Netz im Test'); } },
+    writeJson: writeJsonAtomic, logIfChanged: () => {}, access, onBroadcasterLogin: () => {}, onBotAuthorized: () => {}, botFeatureLabels: () => 'nichts' });
+  await new Promise(r => setTimeout(r, 100));
+  const beforeStart = refreshTries;
+  timerAuth.start(); timerAuth.start();   // doppelt: nur ein Timer
+  const until = Date.now() + 2000;
+  while (refreshTries === 0 && Date.now() < until) await new Promise(r => setTimeout(r, 10));
+  await new Promise(r => setTimeout(r, 100));
+  const afterStart = refreshTries;
+  timerAuth.stop();
+  console.error = keepTimerErr; console.warn = keepTimerWarn; console.log = keepTimerLog;
+  check('A5 Prüftimer: vor start() keine Erneuerung, danach eine; nach gescheitertem Versuch Pause (TOKEN_PROACTIVE_RETRY_MS)', beforeStart === 0 && afterStart === 1, JSON.stringify({ beforeStart, afterStart }));
+
   // createChat (Schritt 3b): Absender je Funktion, Bot mit Rückfall auf den Broadcaster, Kürzung, is_sent:false
   const { createChat } = require(path.join(root, 'core', 'chat'));
   const posts = []; let botFails = false; let botMsgs = 0;
