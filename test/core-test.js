@@ -158,6 +158,61 @@ check('H5 Eigene Liste ersetzt die Standard-Herkünfte', listed.isAllowedOrigin(
   check('Z6 Defekte !privat-Datei: niemand privat, Warnung; fehlende modules.json: alle an; Stream live aus der Quelle', st2.privateUserIds().length === 0
     && warns.some(w => w.includes('ist unlesbar – niemand gilt als privat')) && st2.isEnabled('a') === true && st2.isLive() === true && st.isLive() === true, JSON.stringify(warns));
 
+  // createEventSub (Schritt 3d): Schritte nach dem Welcome, Verteiler, Entdopplung, Reconnect ohne zweite Anmeldung
+  const { createEventSub } = require(path.join(root, 'core', 'eventsub'));
+  const { EventEmitter } = require('events');
+  const wsList = [];
+  class FakeWS extends EventEmitter { constructor(url) { super(); this.url = url; this.readyState = 1; wsList.push(this); } close() { this.readyState = 3; this.emit('close'); } terminate() { this.close(); } }
+  FakeWS.OPEN = 1;
+  const posted = [];
+  const es = createEventSub({ config: cfg, WebSocket: FakeWS, getValidAccessToken: async () => 'tok', twitchApi: { post: async (url, body) => { posted.push(body); return {}; } } });
+  const trail = [];
+  es.afterWelcome('a', async sessionId => { await es.createSubscription(sessionId, 'x.eins', '1', { id: '1' }); trail.push('abo1'); });
+  es.afterWelcome('b', async () => { await new Promise(r => setImmediate(r)); trail.push('stand'); });
+  es.on('x.eins', 'a', async evt => { await new Promise(r => setImmediate(r)); trail.push(`a:${evt.n}`); });
+  es.on('x.eins', 'b', evt => trail.push(`b:${evt.n}`));
+  const esLogs = []; const keepEsLog = console.log; console.log = (...a) => esLogs.push(a.join(' '));
+  const sendWs = (ws, type, payload, id, sub) => ws.emit('message', JSON.stringify({ metadata: { message_type: type, message_id: id, subscription_type: sub }, payload }));
+  es.connect();
+  sendWs(wsList[0], 'session_welcome', { session: { id: 's1', keepalive_timeout_seconds: 3600 } }, 'w1');
+  const untilEs = async cond => { const end = Date.now() + 2000; while (!cond() && Date.now() < end) await new Promise(r => setTimeout(r, 5)); };
+  await untilEs(() => trail.includes('stand'));
+  sendWs(wsList[0], 'notification', { event: { n: 1 } }, 'm1', 'x.eins');
+  sendWs(wsList[0], 'notification', { event: { n: 1 } }, 'm1', 'x.eins');   // doppelt zugestellt
+  await untilEs(() => trail.includes('b:1'));
+  check('E1 Nach dem Welcome: Schritte nacheinander, Abo mit Session und Websocket-Transport', JSON.stringify(trail.slice(0, 2)) === '["abo1","stand"]'
+    && posted[0].type === 'x.eins' && posted[0].transport.session_id === 's1' && posted[0].transport.method === 'websocket' && es.isConnected(), JSON.stringify({ trail, posted }));
+  check('E2 Verteiler: Empfänger je Typ nacheinander in Reihenfolge der Anmeldung, auch wenn der erste wartet; doppelte Nachricht nur einmal', JSON.stringify(trail.slice(2)) === '["a:1","b:1"]'
+    && esLogs.some(l => l.includes('Doppelt zugestellte EventSub-Nachricht ignoriert (x.eins, ID: m1)')), JSON.stringify({ trail, esLogs }));
+  sendWs(wsList[0], 'session_reconnect', { session: { reconnect_url: 'wss://neu.example/ws' } }, 'r1');
+  sendWs(wsList[1], 'session_welcome', { session: { id: 's2', keepalive_timeout_seconds: 3600 } }, 'w2');
+  await untilEs(() => esLogs.some(l => l.includes('Vorherige EventSub-Verbindung geschlossen')));
+  console.log = keepEsLog;
+  check('E3 Reconnect: neue Verbindung übernimmt, alte wird geschlossen ohne Neuaufbau, keine zweite Anmeldung der Abos', wsList.length === 2 && wsList[1].url === 'wss://neu.example/ws'
+    && wsList[0].readyState === 3 && posted.length === 1 && es.isConnected() && esLogs.some(l => l.includes('EventSub-Reconnect abgeschlossen')), JSON.stringify({ n: wsList.length, posted: posted.length, esLogs }));
+  for (const t of wsList) t.removeAllListeners('close');   // keine Zeitgeber über das Testende hinaus
+
+  // Fehler je Empfänger und Schritt abgefangen (3d, zweiter Commit): die folgenden laufen weiter
+  const ws2 = []; class FakeWS2 extends FakeWS { constructor(u) { super(u); ws2.push(this); } }
+  const es2 = createEventSub({ config: cfg, WebSocket: FakeWS2, getValidAccessToken: async () => 'tok', twitchApi: { post: async () => ({}) } });
+  const trail2 = [];
+  es2.afterWelcome('kaputt', () => { throw new Error('Abo gescheitert'); });
+  es2.afterWelcome('heil', async () => { trail2.push('zweiter Schritt'); });
+  es2.on('x.zwei', 'sync', () => { throw new Error('sofort'); });
+  es2.on('x.zwei', 'async', async () => { await new Promise(r => setImmediate(r)); throw new Error('später'); });
+  es2.on('x.zwei', 'heil', () => trail2.push('dritter Empfänger'));
+  const errs2 = []; const keepErr = console.error; console.error = m => errs2.push(m); console.log = () => {};
+  es2.connect();
+  sendWs(ws2[0], 'session_welcome', { session: { id: 't1', keepalive_timeout_seconds: 3600 } }, 'w');
+  await untilEs(() => trail2.includes('zweiter Schritt'));
+  sendWs(ws2[0], 'notification', { event: {} }, 'n1', 'x.zwei');
+  await untilEs(() => trail2.includes('dritter Empfänger'));
+  console.error = keepErr; console.log = keepEsLog;
+  for (const t of ws2) t.removeAllListeners('close');
+  check('E4 Fehler eines Schritts oder Empfängers (auch asynchron) hält die folgenden nicht auf, Logzeile mit Besitzer', JSON.stringify(trail2) === '["zweiter Schritt","dritter Empfänger"]'
+    && errs2.includes('[EventSub] kaputt: Fehler nach dem Welcome: Abo gescheitert') && errs2.includes('[EventSub] sync: Fehler bei x.zwei: sofort')
+    && errs2.includes('[EventSub] async: Fehler bei x.zwei: später'), JSON.stringify({ trail2, errs2 }));
+
   for (const x of results) realLog(`${x.ok ? 'OK  ' : 'FAIL'} ${x.name}${x.ok ? '' : `  -> ${x.info}`}`);
   process.chdir(os.tmpdir());
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* egal */ }

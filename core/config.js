@@ -53,6 +53,13 @@ module.exports = {
   CHAT_SENDER_VALUES: ['bot', 'broadcaster'],
   CHAT_MAX_CHARS: 500,                        // Twitch-Limit je Chat-Nachricht
 
+  // EventSub (ADR 0007, core/eventsub.js)
+  EVENTSUB_WS_URL: 'wss://eventsub.wss.twitch.tv/ws',
+  EVENTSUB_RECONNECT_DELAY_MS: 5000,          // Neuaufbau nach unerwartetem Verbindungsende
+  EVENTSUB_KEEPALIVE_DEFAULT_S: 10,           // falls session_welcome keinen keepalive_timeout_seconds liefert
+  EVENTSUB_KEEPALIVE_GRACE_MS: 5000,          // Zuschlag auf das Keepalive-Intervall, bevor die Verbindung als tot gilt
+  EVENT_MESSAGE_ID_TTL_MS: 10 * 60 * 1000,    // Twitch-Wiederzustellungen derselben Nachricht
+
   // Gemeinsamer Stand (ADR 0027, core/state.js)
   MODULES_FILE: './modules.json',             // Modul-Schalter (… activate|deactivate), überdauert Neustarts
   PRIVACY_FILE: './privacy_optouts.json',     // !privat: User-IDs mit Zeitpunkt (docs/DATENKATALOG.md)
