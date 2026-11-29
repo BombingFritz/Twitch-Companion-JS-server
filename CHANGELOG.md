@@ -5,12 +5,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Changed
+- Effekte und Statistik sind Kerndienste (ADR 0027, zweiter Nachtrag, Befund Z7), ohne Änderung des Verhaltens:
+  - **`core/effects.js`:** Bündeln, Warteschlange mit Mindestabstand, Effekt-Modus (`effect_mode.json`), `events.json` und Versand an Home Assistant. Module bekommen den Dienst als `ctx.effects`.
+  - **`core/stats.js`:** Zähler, Stream-Ablauf samt `stream_stats.json` und Berichte. Module bekommen den Dienst als `ctx.stats`.
+  - **Konstanten:** Die zugehörigen Konstanten (`EFFECT_*`, `STATS_ENABLED`, `STREAM_*`) liegen in `core/config.js`.
+  - **Keine Lambda-Umwege mehr:** Intro-Topics bekommt `effects` und `requireAdminWrite` direkt, Sub-Goal `createSubscription` direkt und statt des ganzen Auth-Dienstes nur den Twitch-Zugriff.
+  - **Vergleich mit `5e44516`:** Vertragstest und Golden Master zeigen keine Abweichung. Dateien, Payloads, Logzeilen und Endpunkte sind gleich.
 - Härtung des Modul-Hosts (ADR 0027, zweiter Nachtrag, Befunde Z4 und Z5 der Zwischenprüfung). Für die heutigen Module ändert sich nichts.
   - **Einmal einhängen:** Routen und EventSub eines Moduls werden je Phase genau einmal eingehängt. Ein zweites Einhängen oder ein `add()` danach bricht den Start mit klarer Meldung ab, statt ein Modul still doppelt oder gar nicht einzuhängen.
   - **Fehler in Konsolenbefehlen:** Ein Fehler in einem Konsolenbefehl eines Moduls erscheint mit Modulname im Log, auch ein abgelehntes Promise.
   - **Fehler in Routen:** Ein Fehler in einer Route eines Moduls antwortet mit 500 und `{ "error": "Interner Fehler", "module": "<name>" }` ohne Stack und erscheint mit Modulname im Log.
 
 ### Tests
+- Neuer Test `test/kern-dienste-test.js` für beide Kerndienste ohne Server. Er prüft den Vertrag aus ADR 0027, Abschnitt 5:
+  - Bündeln und Mindestabstand
+  - die unveränderte Payload
+  - ohne Webhook und im Modus „aus“ geht nichts hinaus
+  - stille Effekte, Fehler des Webhooks, Speichern des Modus
+  - `count` bei abgeschalteter Statistik
 - Architekturtest erweitert (Z6, Z8):
   - `http` und `https` nur in `server.js`
   - kein `import()`, kein `createRequire` und kein eingebautes `fetch()` in den Produktionsdateien

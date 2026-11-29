@@ -77,6 +77,7 @@ const runs = [
   ['consumer-polls-test.js', []],
   ['core-test.js', []],
   ['modules-test.js', []],
+  ['kern-dienste-test.js', []],
   ['architektur-test.js', []],
   ['vertrag-test.js', []],
   ['golden-test.js', []],

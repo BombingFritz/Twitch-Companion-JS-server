@@ -13,7 +13,7 @@ const TOPICS_ACTIONS = ['next', 'back', 'toggle', 'reset'];
 const ADMIN_TOPICS_PATH = '/api/admin/topics';
 const LOCAL_ONLY = 'Nur für lokale Aufrufe über localhost oder 127.0.0.1';
 
-// ctx: state (core/state.js, Modul-Schalter 'topics'), writeJson (writeJsonAtomic, topics.json), scheduleEffect(type, meta), logIfChanged, isLocalWidgetRequest,
+// ctx: state (core/state.js, Modul-Schalter 'topics'), writeJson (writeJsonAtomic, topics.json), effects (core/effects.js: schedule(type, meta)), logIfChanged, isLocalWidgetRequest,
 //      requireAdminWrite, adminJsonLimit, deckPath (still im HTTP-Protokoll wie die Topics-Endpunkte)
 function createTopicsModule(ctx) {
   const KEY = 'topics';                    // Schlüssel des Modul-Schalters
@@ -61,7 +61,7 @@ function createTopicsModule(ctx) {
     },
     onEffect: (type, meta) => {
       try {
-        ctx.scheduleEffect(type, meta);
+        ctx.effects.schedule(type, meta);
       } catch (err) {
         ctx.logIfChanged('topics-effect-error', `[Topics] Effekt konnte nicht eingereiht werden: ${err.message}`, 'error');
       }
