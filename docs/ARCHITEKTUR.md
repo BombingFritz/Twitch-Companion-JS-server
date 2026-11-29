@@ -63,6 +63,20 @@ Aufteilung nach ADR 0027: Kern in `core/`, Funktionen ziehen nach und nach in `m
   - `on`: Empfänger für Twitch-Ereignisse, eingehängt nach denen von `server.js`.
   - Ereignistypen, die mehrere Bereiche brauchen (`channel.chat.message`), abonniert der Kern bzw. `server.js` einmal.
 
+**Regeln des Modul-Hosts (Zwischenprüfung Z4, Z5):**
+- **Reihenfolge:** Alle Module werden mit `add()` angemeldet, bevor `server.js` Routen oder EventSub einhängt.
+- **Einmal einhängen:** Routen und EventSub werden je Phase genau einmal eingehängt. Danach wirft:
+  - ein zweites Einhängen ohne Namen
+  - ein Einhängen mit Namen
+  - ein weiteres `add()`
+
+  Sonst wären Endpunkte oder Abos eines Moduls still doppelt oder fehlten ganz. Hilfezeilen sind davon ausgenommen, sie werden nur gelesen.
+- **Fehler in Konsolenbefehlen:** Ein Fehler in einem Konsolenbefehl eines Moduls, auch ein abgelehntes Promise, erscheint als `[Module] <name>: Fehler bei Konsolenbefehl <befehl>: …`. Der Befehl gilt als übernommen.
+- **Fehler in Routen:** Die Routen eines Moduls landen wie bisher direkt in `app`, die Reihenfolge bleibt also gleich. Ihre Handler sind aber umhüllt.
+  - Ein Fehler, auch asynchron, antwortet mit 500 und `{ "error": "Interner Fehler", "module": "<name>" }`, ohne Stack (Nutzer, 29.11.2026).
+  - Er erscheint als `[Module] <name>: Fehler bei <METHODE> <pfad>: …`.
+  - Fehler-Middleware mit vier Argumenten bleibt unverändert.
+
 | Modul | Inhalt |
 |---|---|
 | `modules/topics/` (ADR 0020, 0021) | `createTopicsModule`: Datei `topics.json`, Ereignisse an Widgets und Plugin, Effekte über `ctx.scheduleEffect`, `/api/topics`, `/api/topics/stream`, `POST /api/topics/:action`, `/api/admin/topics…`, Konsole `topics …`, Testmodus (still im HTTP-Protokoll, stille Effekte sichtbar), Teil `topics` der Übersicht; Konstanten `TOPICS_*`, `ADMIN_TOPICS_PATH`. `ctx`: `state` (Schalter `topics`), `scheduleEffect`, `logIfChanged`, `isLocalWidgetRequest`, `requireAdminWrite`, `adminJsonLimit`, `deckPath`. Zustand und Regeln weiter in `lib/topics.js` |
@@ -77,7 +91,9 @@ Aufteilung nach ADR 0027: Kern in `core/`, Funktionen ziehen nach und nach in `m
 - Niemand importiert `server.js`.
 - Es gibt keine Zyklen.
 - Jedes `require` hat einen festen Pfad.
-- `axios` und `ws` lädt nur `server.js`.
+- `axios`, `ws`, `http` und `https` lädt nur `server.js` (`http` nur für `http.createServer`).
+- Es gibt kein `import()`, kein `createRequire` und kein eingebautes `fetch()` (Zwischenprüfung Z6). Das wären Wege am Import-Check und an `twitchApi` vorbei.
+- `CONSOLE_COMMANDS_IN_SERVER` und `SERVER_CHAT_COMMANDS` nennen genau die Konsolen- und Chat-Befehle, die `server.js` selbst behandelt (Z8). Sonst könnte ein Modul einen Befehl doppelt belegen oder die Chat-Brücke einen Serverbefehl an Verbraucher weitergeben.
 - Jedes gesendete oder von einem Modul gehörte interne Ereignis steht im Katalog unter „Interne Ereignisse“, und jedes dort genannte wird gesendet.
 - Außerhalb von `core/store.js` gibt es keine direkten Schreibzugriffe (`writeFileSync`, `writeFile`, `appendFile…`, `createWriteStream`). Seit 28.11.2026 ist die Liste der Ausnahmen (`KNOWN_WRITES` im Test) leer; vorher waren es 15 Altlasten.
 

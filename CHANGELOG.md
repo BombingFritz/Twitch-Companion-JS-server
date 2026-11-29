@@ -4,7 +4,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 
 ## [Unreleased]
 
+### Changed
+- Härtung des Modul-Hosts (ADR 0027, zweiter Nachtrag, Befunde Z4 und Z5 der Zwischenprüfung). Für die heutigen Module ändert sich nichts.
+  - **Einmal einhängen:** Routen und EventSub eines Moduls werden je Phase genau einmal eingehängt. Ein zweites Einhängen oder ein `add()` danach bricht den Start mit klarer Meldung ab, statt ein Modul still doppelt oder gar nicht einzuhängen.
+  - **Fehler in Konsolenbefehlen:** Ein Fehler in einem Konsolenbefehl eines Moduls erscheint mit Modulname im Log, auch ein abgelehntes Promise.
+  - **Fehler in Routen:** Ein Fehler in einer Route eines Moduls antwortet mit 500 und `{ "error": "Interner Fehler", "module": "<name>" }` ohne Stack und erscheint mit Modulname im Log.
+
 ### Tests
+- Architekturtest erweitert (Z6, Z8):
+  - `http` und `https` nur in `server.js`
+  - kein `import()`, kein `createRequire` und kein eingebautes `fetch()` in den Produktionsdateien
+  - `SERVER_CHAT_COMMANDS` nennt genau die Chat-Befehle, die `server.js` selbst behandelt
+- `test/keepalive-test.js` zählt die EventSub-Abos relativ statt fest 22 und 44 (Z3). Welche Abos es genau sind, prüft der Vertragstest. Ein neues Modul mit eigenem Abo bricht diesen Test damit nicht mehr.
+- `test/modules-test.js`: neue Prüfungen für einmaliges Einhängen und für Fehler in Konsolenbefehlen und Routen von Modulen.
 - Neuer Golden-Master-Test `test/golden-test.js` (ADR 0027, zweiter Nachtrag, Befund Z1 der Zwischenprüfung). Er spielt einen festen Ablauf mit Chat, Effekten, Raid, Wette, Abstimmung und Webkonsole ab. Verglichen werden die Inhalte mit dem Stand vor dem Umbau `5e44516`: Chat-Texte, Home-Assistant-Payloads, Antworten der Endpunkte, Laufzeitdateien, Logzeilen und grob der Abstand der Effekte. Er fängt damit auch geänderte Texte und Zeitkonstanten, die der Vertragstest nicht sieht. Ergebnis: gleich bis auf `unhandled_errors` (PR #113).
 
 ## [1.3.0-alpha.1] – 2026-11-29
