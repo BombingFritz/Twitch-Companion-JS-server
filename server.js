@@ -5,8 +5,8 @@ const path = require('path');
 const http = require('http');
 const readline = require('readline');
 const WebSocket = require('ws');
-const { createUboatCrew, normalizeName: normalizeCrewName } = require('./lib/uboat-crew');
-const uboatHistoryLib = require('./lib/uboat-history');
+const { normalizeName: normalizeCrewName } = require('./lib/uboat-crew');   // Stream-Kartei: Namen wie beim Soldbuch vergleichen
+const { wasRecentlyTriggered } = require('./lib/recent');
 const { createGithubPublisher } = require('./lib/github-publisher');
 const kartei = require('./lib/stream-kartei');
 const { reportWarnings, isReportId } = require('./lib/stream-reports');
@@ -33,6 +33,7 @@ const { createEffects } = require('./core/effects');
 const { createTopicsModule } = require('./modules/topics');
 const { createSubgoalModule } = require('./modules/subgoal');
 const { createBduModule } = require('./modules/bdu');
+const { createUboatModule } = require('./modules/uboat');
 
 const app = express();
 const {
@@ -55,15 +56,13 @@ const RAID_FILE = './raids.json';
 const WHITELIST_FILE = './whitelist.json';
 // events.json, effect_mode.json, stream_stats.json und stream_reports/: Dateinamen in core/config.js (core/effects.js, core/stats.js)
 const WHITELIST_CHECKS_FILE = './whitelist_checks.json';   // Auffälligkeiten der Aktivitätsprüfung (ADR 0015), Quelle für den Stream-Bericht
-const UBOAT_CREW_MAP_FILE = './uboat_crew_map.json';       // Zuordnung Twitch-Login -> Name im Spiel (ADR 0016)
-const UBOAT_HISTORY_FILE = './uboat_crew_history.json';    // Verlauf je Kampagne: gesicherte Lebensläufe, Feindfahrten je Person (Stream-Kartei 1c)
 // Konsolenbefehle, die der rl.on('line')-Handler unten selbst behandelt; Module dürfen sie nicht noch einmal anmelden (core/modules.js)
-const CONSOLE_COMMANDS_IN_SERVER = ['bot', 'effects', 'events', 'help', 'http', 'kartei', 'results', 'uboat', 'whitelist'];
+const CONSOLE_COMMANDS_IN_SERVER = ['bot', 'effects', 'events', 'help', 'http', 'kartei', 'results', 'whitelist'];
 // modules.json und privacy_optouts.json: Dateinamen in core/config.js, Stand in core/state.js
 // Per Konsole und Webkonsole schaltbare Bereiche, die noch hier stehen, Standard: an. Umgezogene Module melden ihren Schalter
 // selbst an (Haken switchable). MODULE_ORDER legt nur die Reihenfolge der Anzeige fest (Konsole, Webkonsole, modules.json).
 const MODULE_ORDER = ['bdu', 'uboat', 'topics', 'kartei'];
-const MODULE_NAMES = { uboat: 'UBOAT-Soldbuch', kartei: 'Stream-Kartei' };
+const MODULE_NAMES = { kartei: 'Stream-Kartei' };
 const MODULE_OFF_TEXT = { kartei: 'es wird nichts mehr hochgeladen, der letzte Stand bleibt online' };   // sonst: Befehle im Chat werden ignoriert
 
 // Stream-Kartei (ADR 0026, docs/specs/stream-kartei.md): letzter Stand der Spielfiguren auf einer öffentlichen Website
@@ -92,7 +91,7 @@ const PRIVACY_TEXT_OFF = `Privatmodus aus: In der Stream-Statistik erscheinst du
 // die noch in server.js sind; umgezogene Module melden ihre selbst an (Haken chatFeatures). CHAT_FEATURE_ORDER legt nur die
 // Reihenfolge fest (bot sender, Webkonsole, chat_senders.json, Startzeile „Bot-Account: …“).
 const CHAT_FEATURE_ORDER = ['bdu', 'uboat', 'raid', 'whitelist', 'raidstats', 'privacy', 'prediction', 'poll', 'rimworld', 'coinflip'];
-const CHAT_FEATURES = { uboat: 'UBOAT-Soldbuch', raid: 'Raid-Begrüßung', whitelist: 'Whitelist-Begrüßung', raidstats: '!raidstats', privacy: '!privat-Antwort',
+const CHAT_FEATURES = { raid: 'Raid-Begrüßung', whitelist: 'Whitelist-Begrüßung', raidstats: '!raidstats', privacy: '!privat-Antwort',
   prediction: 'Wett-Ergebnis', poll: 'Abstimmungs-Ergebnis', rimworld: 'RimWorld', coinflip: 'CoinFlip' };
 // Chat-Brücke für lokale Verbraucher (Spec chat-bruecke.md, ADR 0025): diese Chat-Funktionen dürfen über POST /api/chat/send senden
 const CHAT_BRIDGE_FEATURES = ['rimworld', 'coinflip'];
@@ -114,7 +113,7 @@ const POLL_REQUEST_MAX_AGE_MS = 2 * 60 * 60 * 1000;   // offene Aufträge ohne E
 // (Nutzer, 14.11.2026). Aus nur, solange ein älteres Widget seine Zeile noch selbst sendet.
 const CHAT_RESULTS_FILE = './chat_results.json';
 const CHAT_RESULT_LINES = { prediction: 'Wett-Ergebnis', poll: 'Abstimmungs-Ergebnis' };
-const CHAT_SENDER_DEFAULTS = { uboat: 'bot', rimworld: 'bot' };   // alle übrigen: Broadcaster (rimworld: Nutzer, 20.11.2026); bdu im Modul
+const CHAT_SENDER_DEFAULTS = { rimworld: 'bot' };   // alle übrigen: Broadcaster (rimworld: Nutzer, 20.11.2026); bdu und uboat in ihren Modulen
 const { CHAT_SENDER_VALUES } = config;
 // Login-, Token-, Bot- und Twitch-API-Konstanten (ADR 0013, 0017, 0024) stehen in core/config.js
 
@@ -186,20 +185,11 @@ const TWITCH_ID_PATTERN = /^\d{1,20}$/;
 
 // BdU-Chat (!BdU, ADR 0014, docs/specs/bdu-chat.md): Modul modules/bdu (ADR 0027), Konstanten dort
 
-// UBOAT-Soldbuch (!soldbuch, siehe ADR 0016 und docs/specs/uboat-personalakte.md)
-const UBOAT_COMMAND = '!soldbuch';                // Vergleich ohne Groß-/Kleinschreibung, "!Soldbuch" geht auch
+// UBOAT-Soldbuch (!soldbuch, ADR 0016, docs/specs/uboat-personalakte.md): Modul modules/uboat (ADR 0027), Konstanten dort
+
 // Befehle, die server.js selbst beantwortet: gehen nicht über die Chat-Brücke an Verbraucher (Nutzer, 20.11.2026);
-// die Befehle der Module (z. B. !bdu) kommen über moduleHost.chatCommandNames() dazu
-const SERVER_CHAT_COMMANDS = [UBOAT_COMMAND, PRIVACY_COMMAND, '!raidstats'];
-const UBOAT_USER_COOLDOWN_MS = 60 * 1000;         // je Zuschauer höchstens eine Antwort pro Minute
-const UBOAT_CATEGORY_NAMES = ['UBOAT'];           // Twitch-Kategorie, in der der Befehl antwortet (Name im Stream vom 11.11.2026 bestätigt)
-const UBOAT_SAVE_SETTLE_MS = 3 * 1000;            // Spielstand erst lesen, wenn er so lange unverändert ist
-const UBOAT_POLL_MS = 60 * 1000;                  // zusätzlich zur Dateibeobachtung
-const UBOAT_KNOWN_GAME_VERSIONS = ['2026.1 Patch 21'];   // Parser daran erprobt; andere: Hinweis in der Konsole
-const UBOAT_HIDDEN_SKILLS = ['Authority', 'Skipper'];    // in der Akte nicht nennen (Spielmechanik bzw. doppelt zum Typ)
-const UBOAT_FRESH_MS = 60 * 60 * 1000;           // Spielstand höchstens so alt: "Der Eintrag ist aktuell." im Soldbuch
-// Kein Soldbuch zum Namen: keine Antwort im Chat, nur Hinweis in der Konsole
-const UBOAT_TEXT_UNAVAILABLE = 'Die Soldbücher sind gerade nicht verfügbar.';
+// die Befehle der Module (z. B. !bdu, !soldbuch) kommen über moduleHost.chatCommandNames() dazu
+const SERVER_CHAT_COMMANDS = [PRIVACY_COMMAND, '!raidstats'];
 
 // ═══════════════════════════════════════════════════════════════════
 // STATISTIK UND LIVE-LOG (ADR 0019, ADR 0018); Log-Kern in core/log.js
@@ -304,7 +294,7 @@ const chat = createChat({
   features: CHAT_FEATURES,
   order: CHAT_FEATURE_ORDER,
   defaults: CHAT_SENDER_DEFAULTS,
-  logPrefixes: { uboat: '[UBOAT] ', prediction: '[Wette] ', poll: '[Abstimmung] ', rimworld: '[RimWorld] ', coinflip: '[CoinFlip] ' },
+  logPrefixes: { prediction: '[Wette] ', poll: '[Abstimmung] ', rimworld: '[RimWorld] ', coinflip: '[CoinFlip] ' },
   auth,
   onBotMessageSent: () => stats.count('bot_messages'),
 });
@@ -568,13 +558,20 @@ const bduModule = moduleHost.add(createBduModule({
   stats,
   isLocalWidgetRequest,
 }));
+// UBOAT-Soldbuch (ADR 0027, Schritt 4). Übergang, solange Stream-Kartei, /status, Kategorie-Logzeile und Startzeile hier stehen:
+// server.js liest über uboatModule (statusFields, categoryNote, startLine, hasData, crewState, crewMap), das Modul meldet
+// neue Spielstände und Zuordnungen über onCrewChanged an die Stream-Kartei und prüft !privat über isPrivateLogin.
+const uboatModule = moduleHost.add(createUboatModule({
+  state,
+  sendChat: sendChatMessage,
+  writeJson: writeJsonAtomic,
+  savesDir: UBOAT_SAVES_DIR,
+  formatDate: formatDateDe,
+  onCrewChanged: () => requestKartei(),
+  isPrivateLogin,
+}));
 
 // Folgen eines Modul-Schalters für Bereiche, die noch in server.js stehen (ziehen mit ihrem Modul um)
-events.on('module.switched', 'uboat', ({ key, on }) => {
-  if (key === 'uboat' && on && !uboatCrew) {
-    console.log('[UBOAT] Hinweis: UBOAT_SAVES_DIR ist nicht gesetzt – das Soldbuch antwortet erst, wenn der Ordner in der .env steht (Neustart nötig)');
-  }
-});
 events.on('module.switched', 'kartei', ({ key, on, changed }) => {
   if (key === 'kartei' && on) {
     if (!karteiConfigured) console.log('[Kartei] Hinweis: STREAM_KARTEI_REPO und STREAM_KARTEI_TOKEN sind nicht gesetzt – es wird nichts veröffentlicht (.env, Neustart nötig)');
@@ -982,8 +979,8 @@ app.get('/api/effects/mode', (req, res) => {
 // INTRO-TOPICS UND STREAM DECK (ADR 0020, ADR 0021) – nur vom eigenen Rechner
 // ═══════════════════════════════════════════════════════════════════
 
-// Endpunkte der Module für Widgets und Stream Deck (Intro-Topics: /api/topics, /api/topics/stream, POST /api/topics/:action)
-moduleHost.mountRoutes(app, 'widget');
+// Intro-Topics (modules/topics): /api/topics, /api/topics/stream, POST /api/topics/:action, an der bisherigen Stelle
+moduleHost.mountRoutes(app, 'widget', 'topics');
 
 // Übersicht für das Stream-Deck-Plugin (docs/specs/stream-deck.md)
 app.get(DECK_PATH, (req, res) => {
@@ -998,21 +995,11 @@ app.get(DECK_PATH, (req, res) => {
   });
 });
 
-// UBOAT-Crew aus dem letzten Spielstand (ADR 0016), z. B. für ein späteres Widget „Heute an Bord“
-app.get('/api/uboat/crew', (req, res) => {
-  if (!uboatCrew) return res.json({ enabled: false, active: false, category: state.category(), crew: [] });
-  const s = uboatCrew.getState();
-  res.json({
-    enabled: true,
-    active: isUboatCategoryActive(),
-    category: state.category(),
-    source: s.source,
-    savedAt: s.savedAt ? new Date(s.savedAt).toISOString() : null,
-    loadedAt: s.loadedAt ? new Date(s.loadedAt).toISOString() : null,
-    gameVersion: s.gameVersion,
-    crew: s.crew
-  });
-});
+// UBOAT-Soldbuch (modules/uboat): /api/uboat/crew
+moduleHost.mountRoutes(app, 'widget', 'uboat');
+
+// Endpunkte der übrigen Module für Widgets und Stream Deck (heute keine; jedes umgezogene Modul hängt oben an seiner Stelle)
+moduleHost.mountRoutes(app, 'widget');
 
 // Anmeldestand für /status und die Webkonsole (setzt vorhandene Tokens voraus)
 function buildAuthStatus(tokens) {
@@ -1044,10 +1031,7 @@ function buildRuntimeStatus() {
     bot_features: botFeatures(),
     bdu_widget_connected: bduModule.widgetConnected(),
     bdu_silence_until: bduModule.silenceUntilText(),   // räumt eine abgelaufene Funkstille ab (K9)
-    uboat_enabled: Boolean(uboatCrew),
-    uboat_active: isUboatCategoryActive(),
-    uboat_save: uboatCrew ? uboatCrew.getState().source : null,
-    uboat_saved_at: uboatCrew && uboatCrew.getState().savedAt ? new Date(uboatCrew.getState().savedAt).toISOString() : null,
+    ...uboatModule.statusFields(),   // uboat_enabled, uboat_active, uboat_save, uboat_saved_at
     pid: process.pid,
     started_at: SERVER_STARTED_AT
   };
@@ -1297,6 +1281,7 @@ function endServerFromAdmin(res, exitCode, message) {
   console.log(`[Webkonsole] ${message} (PID ${process.pid}).`);
   res.json({ ok: true, pid: process.pid, at: new Date().toISOString() });
   streamSession.flush();
+  moduleHost.stop();   // Timer und Dateibeobachtung der Module beenden (ADR 0027, Abschnitt 7)
   setTimeout(() => process.exit(exitCode), ADMIN_EXIT_DELAY_MS);
 }
 
@@ -1332,23 +1317,7 @@ const shoutedOutThisSession = new Set();
 const recentSubByUser = new Map();  // user_id/login -> Zeitstempel des letzten Sub-Effekts
 const recentFollowByUser = new Map();
 
-function pruneOldEntries(map, maxAgeMs) {
-  const cutoff = Date.now() - maxAgeMs;
-  for (const [key, ts] of map) {
-    if (ts < cutoff) map.delete(key);
-  }
-}
-
-// Liefert true, wenn für diesen Schlüssel innerhalb des Zeitfensters schon ein Effekt
-// ausgelöst wurde. Ohne Schlüssel (z.B. anonym) wird nie entdoppelt.
-function wasRecentlyTriggered(map, key, windowMs) {
-  if (!key) return false;
-  pruneOldEntries(map, windowMs);
-  const last = map.get(key);
-  if (last && Date.now() - last < windowMs) return true;
-  map.set(key, Date.now());
-  return false;
-}
+// Entdopplung je Nutzer (wasRecentlyTriggered): lib/recent.js
 
 // ═══════════════════════════════════════════════════════════════════
 // EVENTSUB – ANMELDUNG (core/eventsub.js, ADR 0027 Schritt 3d)
@@ -1401,7 +1370,7 @@ eventsub.on('channel.chat.message', 'chat', async evt => {
   await handleChatCommand(evt);
   await handlePrivacyCommand(evt);
   await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }, 'bdu');   // !bdu (modules/bdu), an der bisherigen Stelle
-  await handleUboatCommand(evt);
+  await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }, 'uboat');   // !soldbuch (modules/uboat), an der bisherigen Stelle
   await handleWhitelistShoutout(evt);
   await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster });   // Chat-Befehle der Module (chatCommands), zuletzt
 });
@@ -2056,108 +2025,6 @@ async function handleRaidEvent(evt) {
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// UBOAT-SOLDBUCH – Crew aus dem letzten Spielstand (ADR 0016)
-// Formatlogik und Einlesen in lib/uboat-save.js und lib/uboat-crew.js; hier nur
-// Kategorie, Chat-Befehl, Zuordnungsdatei und Anzeige.
-// ═══════════════════════════════════════════════════════════════════
-
-// %USERPROFILE% o. Ä. im Pfad aus der .env auflösen (dotenv tut das nicht)
-const uboatSavesDir = (UBOAT_SAVES_DIR || '').trim().replace(/%([^%]+)%/g, (m, v) => process.env[v] ?? m);
-
-// Verlauf je Kampagne (Stream-Kartei 1c): Lebensläufe, die das Spiel später löscht, und Feindfahrten je Person.
-// Geschrieben nur bei Änderung (neuer Lebenslauf, neue Feindfahrt), also selten.
-function loadUboatHistory() {
-  try { return uboatHistoryLib.normalize(JSON.parse(fs.readFileSync(UBOAT_HISTORY_FILE, 'utf8'))); }
-  catch { return uboatHistoryLib.emptyHistory(); }
-}
-function saveUboatHistory(h) {
-  writeJsonAtomic(UBOAT_HISTORY_FILE, h);
-}
-let uboatHistory = loadUboatHistory();
-let uboatHistoryPreview = null;   // Nachlesen: Vorschau bis "uboat nachlesen übernehmen" (nur im Arbeitsspeicher)
-const uboatHistoryAdapter = {
-  observe(res) { if (uboatHistoryLib.observe(uboatHistory, res)) saveUboatHistory(uboatHistory); },
-  figure(key, name, birthTicks) { return uboatHistoryLib.figureOf(uboatHistory, key, name, birthTicks); },
-};
-
-const uboatCrew = uboatSavesDir
-  ? createUboatCrew({
-    savesDir: uboatSavesDir,
-    knownGameVersions: UBOAT_KNOWN_GAME_VERSIONS,
-    hiddenSkills: UBOAT_HIDDEN_SKILLS,
-    settleMs: UBOAT_SAVE_SETTLE_MS,
-    pollMs: UBOAT_POLL_MS,
-    freshMs: UBOAT_FRESH_MS,
-    onLoad: () => requestKartei(),   // Stream-Kartei: neuer Spielstand
-    history: uboatHistoryAdapter,
-  })
-  : null;
-
-// Nachlesen alter Spielstände derselben Kampagne: erst Vorschau, gespeichert erst nach Bestätigung (Nutzer, 22.11.2026)
-async function uboatHistoryScan() {
-  if (!uboatCrew) { console.log('UBOAT-Soldbuch: aus (UBOAT_SAVES_DIR in .env setzen)'); return; }
-  if (!uboatCrew.getState().campaign) { console.log('[UBOAT] Kein Spielstand mit Kampagne gelesen – erst "uboat reload"'); return; }
-  console.log(`[UBOAT] Nachlesen: Spielstände der Kampagne ${uboatCrew.getState().campaign} werden gelesen (je Datei etwa 1 s) …`);
-  const scan = await uboatCrew.scanCampaignSaves();
-  const pv = uboatHistoryLib.preview(uboatHistory, scan.saves.map(s => s.res));
-  uboatHistoryPreview = { ...pv, campaign: scan.campaign, results: scan.saves.map(s => s.res) };
-  console.log(`[UBOAT] Gelesen: ${scan.saves.length} Spielstände dieser Kampagne${scan.skipped.length ? `, ${scan.skipped.length} nicht lesbar` : ''}`);
-  for (const s of scan.saves) {
-    const k = s.res.career;
-    console.log(`  ${formatDateDe(new Date(s.mtimeMs))}  ${s.name}  – Feindfahrt ${k.assignmentIndex}${k.atSea ? ', auf See' : ', im Hafen (zählt nicht)'}`);
-  }
-  const camp = pv.history.campaigns[scan.campaign] || { patrols: {}, persons: [] };
-  console.log(`  Feindfahrten: ${Object.entries(camp.patrols).map(([n, d]) => `${n} (ab ${d || '?'})`).join(', ') || '–'}`);
-  if (!pv.diff.length) { console.log('[UBOAT] Nichts Neues gegenüber dem Verlauf – nichts zu übernehmen'); uboatHistoryPreview = null; return; }
-  console.log('[UBOAT] Würde übernommen (Name [früher …]: Feindfahrten an Bord; + neu; L = Lebenslauf gesichert):');
-  for (const d of pv.diff) {
-    const former = d.names.filter(n => n !== d.name);
-    console.log(`  ${d.name}${former.length ? ` [früher ${former.join(', ')}]` : ''}: ${d.patrols.join(', ') || '–'}${d.newPatrols.length ? ` (+${d.newPatrols.join(', ')})` : ''}${d.newBackground ? ' L' : ''}`);
-  }
-  console.log('[UBOAT] Prüfen und mit "uboat nachlesen übernehmen" speichern oder mit "uboat nachlesen verwerfen" verwerfen');
-}
-
-function uboatHistoryApply() {
-  if (!uboatHistoryPreview) { console.log('[UBOAT] Keine Vorschau – erst "uboat nachlesen"'); return; }
-  // Auf den aktuellen Verlauf anwenden: Was seit der Vorschau aus neuen Spielständen dazukam, bleibt erhalten
-  uboatHistory = uboatHistoryLib.preview(uboatHistory, uboatHistoryPreview.results).history;
-  saveUboatHistory(uboatHistory);
-  console.log(`[UBOAT] Nachlesen übernommen: ${uboatHistoryPreview.diff.length} Figuren ergänzt`);
-  uboatHistoryPreview = null;
-  if (uboatCrew) uboatCrew.rebuild();   // Crew mit Verlauf neu aufbauen; stößt die Stream-Kartei an
-}
-
-// Kontrolle einer Person: frühere Namen, Feindfahrten, Lebenslauf (Wunsch des Nutzers, 22.11.2026).
-// Liest aus der Vorschau, solange eine offen ist, sonst aus dem gespeicherten Verlauf. Nur lokal in der Konsole,
-// frühere Namen gehen nicht auf die Website.
-function uboatHistoryShow(query) {
-  if (!uboatCrew) { console.log('UBOAT-Soldbuch: aus (UBOAT_SAVES_DIR in .env setzen)'); return; }
-  const campaign = uboatCrew.getState().campaign;
-  if (!campaign) { console.log('[UBOAT] Kein Spielstand mit Kampagne gelesen – erst "uboat reload"'); return; }
-  const fromPreview = Boolean(uboatHistoryPreview && uboatHistoryPreview.campaign === campaign);
-  const h = fromPreview ? uboatHistoryPreview.history : uboatHistory;
-  const hits = uboatHistoryLib.findPersons(h, campaign, query, normalizeCrewName);
-  const where = fromPreview ? 'Vorschau, noch nicht übernommen' : 'gespeicherter Verlauf';
-  if (!hits.length) { console.log(`[UBOAT] Verlauf: niemand mit Namen „${query}“ (${where}, Kampagne ${campaign})`); return; }
-  console.log(`[UBOAT] Verlauf „${query}“ (${where}, Kampagne ${campaign}): ${hits.length} ${hits.length === 1 ? 'Person' : 'Personen'}`);
-  for (const p of hits) {
-    const d = uboatCrew.personDetails(p.name, p.birth, p.background);
-    const former = p.names.filter(n => n !== p.name);
-    const born = uboatHistoryLib.birthDate(p.birth);
-    const head = [
-      former.length ? `früher ${former.join(', ')}` : null,
-      born ? `geboren ${formatDateDe(born)}` : null,
-      d.member ? [d.member.typeLabel, d.member.statusLabel].filter(Boolean).join(', ') : 'nicht im aktuellen Spielstand',
-    ].filter(Boolean).join('; ');
-    console.log(`  ${p.name} – ${head}`);
-    console.log(`    Feindfahrten an Bord: ${p.patrols.length ? `${p.patrols.join(', ')} (${p.patrols.length})` : 'keine'}`);
-    const src = { save: 'steht im Spielstand', kept: 'gesichert, im Spielstand nicht mehr vorhanden' }[d.backgroundSource];
-    if (!d.background) console.log('    Lebenslauf: keiner, weder im Spielstand noch im Verlauf (Offiziere haben im Spiel oft keinen)');
-    else console.log(`    Lebenslauf (${src}): ${d.background.replace(/\s*\n\s*/g, ' / ')}`);
-  }
-}
-
-// ═══════════════════════════════════════════════════════════════════
 // STREAM-KARTEI (ADR 0026, docs/specs/stream-kartei.md) – letzter Stand der UBOAT-Crew öffentlich im Zweig
 // „data“ von STREAM_KARTEI_REPO. Format und Takt in lib/stream-kartei.js, GitHub in lib/github-publisher.js.
 // ═══════════════════════════════════════════════════════════════════
@@ -2197,7 +2064,7 @@ async function karteiPrivateNames() {
 
 // Figuren der !privat-Zuschauer: nach denselben Regeln wie !soldbuch (Zuordnungsdatei, Login, Anzeigename)
 function karteiHiddenNames(privateNames) {
-  const map = loadUboatCrewMap();
+  const map = uboatModule.crewMap();
   const hidden = new Set();
   for (const { login, name } of privateNames) {
     for (const n of [login && map[login], login, name]) { const key = normalizeCrewName(n); if (key) hidden.add(key); }
@@ -2206,11 +2073,11 @@ function karteiHiddenNames(privateNames) {
 }
 
 async function buildKarteiData() {
-  if (!uboatCrew || !uboatCrew.hasData()) return { skip: 'noch kein UBOAT-Spielstand gelesen' };
+  if (!uboatModule.hasData()) return { skip: 'noch kein UBOAT-Spielstand gelesen' };
   const privateNames = await karteiPrivateNames();
   if (!privateNames) return { skip: 'Namen der !privat-Zuschauer nicht ermittelbar' };
   const hidden = karteiHiddenNames(privateNames);
-  return { data: kartei.buildUboatCrew(uboatCrew.getState(), { isHidden: m => hidden.has(normalizeCrewName(m.name)) }) };
+  return { data: kartei.buildUboatCrew(uboatModule.crewState(), { isHidden: m => hidden.has(normalizeCrewName(m.name)) }) };
 }
 
 const karteiScheduler = karteiPublisher
@@ -2278,32 +2145,12 @@ async function isPrivateLogin(login) {
     return null;
   }
 }
-const uboatLastAnswerByUser = new Map();   // user_id -> Zeitpunkt der letzten Antwort
 // Twitch-Kategorie des eigenen Kanals: core/state.js (state.category(), Zeitpunkte für /api/twitch/channel)
-
-function loadUboatCrewMap() {
-  try {
-    const raw = JSON.parse(fs.readFileSync(UBOAT_CREW_MAP_FILE, 'utf8'));
-    const map = {};
-    for (const [login, name] of Object.entries(raw)) map[login.toLowerCase()] = String(name);
-    return map;
-  } catch {
-    return {};
-  }
-}
-
-function saveUboatCrewMap(map) {
-  writeJsonAtomic(UBOAT_CREW_MAP_FILE, map);
-}
-
-function isUboatCategoryActive() {
-  return Boolean(state.category()) && UBOAT_CATEGORY_NAMES.some(n => n.toLowerCase() === state.category().toLowerCase());
-}
 
 function setCurrentCategory(name, source) {
   if (!state.setCategory(name)) return;   // bestätigt wird sie auch ohne Änderung
   streamSession.setCategory(name);
-  console.log(`[Kategorie] Twitch-Kategorie: ${name || 'unbekannt'} (${source})${uboatCrew ? ` – UBOAT-Soldbuch ${!state.isEnabled('uboat') ? 'deaktiviert' : isUboatCategoryActive() ? 'aktiv' : 'inaktiv'}` : ''}`);
+  console.log(`[Kategorie] Twitch-Kategorie: ${name || 'unbekannt'} (${source})${uboatModule.categoryNote()}`);
 }
 
 // Kategorie beim Verbindungsaufbau holen; danach hält channel.update sie aktuell.
@@ -2327,69 +2174,6 @@ async function subscribeToChannelUpdate(sessionId) {
   } catch (err) {
     console.error('Fehler beim Abonnieren von channel.update:', err.response?.data || err.message);
   }
-}
-
-// "!soldbuch": Soldbuch des eigenen Matrosen. Für alle Zuschauer, nur in der UBOAT-Kategorie.
-async function handleUboatCommand(evt) {
-  const text = (evt.message?.text || '').trim().toLowerCase();
-  if (!(text === UBOAT_COMMAND || text.startsWith(UBOAT_COMMAND + ' '))) return;
-  // Shared Chat: Nachrichten aus fremden Kanälen ignorieren
-  if (evt.source_broadcaster_user_id && evt.source_broadcaster_user_id !== evt.broadcaster_user_id) return;
-
-  const login = evt.chatter_user_login;
-  if (!uboatCrew) {
-    console.log(`[UBOAT] ${UBOAT_COMMAND} von @${login} ignoriert – UBOAT_SAVES_DIR nicht gesetzt`);
-    return;
-  }
-  if (!state.isEnabled('uboat')) {
-    console.log(`[UBOAT] ${UBOAT_COMMAND} von @${login} ignoriert – UBOAT-Soldbuch deaktiviert`);
-    return;
-  }
-  if (!isUboatCategoryActive()) {
-    console.log(`[UBOAT] ${UBOAT_COMMAND} von @${login} ignoriert – Kategorie „${state.category() || 'unbekannt'}“`);
-    return;
-  }
-  if (wasRecentlyTriggered(uboatLastAnswerByUser, evt.chatter_user_id || login, UBOAT_USER_COOLDOWN_MS)) {
-    console.log(`[UBOAT] ${UBOAT_COMMAND} von @${login} ignoriert – Cooldown (${UBOAT_USER_COOLDOWN_MS / 1000} s)`);
-    return;
-  }
-  if (!uboatCrew.hasData()) {
-    console.log(`[UBOAT] ${UBOAT_COMMAND} von @${login}: noch kein Spielstand eingelesen`);
-    await sendChatMessage(UBOAT_TEXT_UNAVAILABLE, evt.message_id, 'uboat');
-    return;
-  }
-  const found = uboatCrew.findMember(login, evt.chatter_user_name, loadUboatCrewMap());
-  if (found && found.ambiguous) {
-    console.warn(`[UBOAT] @${login} passt auf mehrere Crewmitglieder (${found.ambiguous.join(', ')}) – mit "uboat map ${login} <Name im Spiel>" festlegen`);
-  }
-  if (!found || !found.member) {
-    console.log(`[UBOAT] Kein Soldbuch für @${login} (${evt.chatter_user_name || login}) – keine Antwort im Chat; ggf. "uboat map ${login} <Name im Spiel>"`);
-    return;
-  }
-  console.log(`[UBOAT] Soldbuch für @${login}: ${found.member.name}`);
-  await sendChatMessage(uboatCrew.formatAkte(found.member), evt.message_id, 'uboat');
-}
-
-function printUboatStatus() {
-  if (!uboatCrew) {
-    console.log(`UBOAT-Soldbuch: aus (UBOAT_SAVES_DIR in .env setzen); Schalter: ${moduleStateLabel('uboat')}`);
-    return;
-  }
-  console.log(`UBOAT-Soldbuch: ${moduleStateLabel('uboat')}`);
-  const s = uboatCrew.getState();
-  const map = loadUboatCrewMap();
-  const mappedBy = {};
-  for (const [login, name] of Object.entries(map)) mappedBy[name.toLowerCase()] = login;
-  console.log(`UBOAT-Spielstände: ${uboatSavesDir}`);
-  console.log(`Spielstand: ${s.source || 'keiner'}${s.savedAt ? ` (Stand ${uboatCrew.formatStand(s.savedAt)}, Spielversion ${s.gameVersion || 'unbekannt'})` : ''}${s.error ? ` – letzter Fehler: ${s.error}` : ''}`);
-  console.log(`Kategorie: ${state.category() || 'unbekannt'} – Befehl ${isUboatCategoryActive() ? 'aktiv' : 'inaktiv'}`);
-  if (s.mods) console.log(`Mods im Spielstand (${s.mods.length}, davon ${s.mods.filter(m => m.kind === 'workshop').length} aus dem Steam Workshop): ${s.mods.map(m => m.name).join(', ')}`);
-  else if (s.source) console.log('Mods im Spielstand: keine Liste (ältere Spielstände)');
-  console.log(`Crew (${s.crew.length}):`);
-  s.crew.forEach(m => console.log(` - ${m.typeLabel.padEnd(10)} Stufe ${m.level}  ${m.name}${mappedBy[m.name.toLowerCase()] ? `  ← @${mappedBy[m.name.toLowerCase()]}` : ''}`));
-  const crewNames = new Set(s.crew.map(m => m.name.toLowerCase()));
-  const orphaned = Object.entries(map).filter(([, name]) => !crewNames.has(name.toLowerCase()));
-  if (orphaned.length) console.log(`Zuordnungen ohne passendes Crewmitglied: ${orphaned.map(([l, n]) => `@${l} → ${n}`).join(', ')}`);
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -2422,14 +2206,7 @@ function printConsoleHelp() {
   console.log(' effects mode <auto|off>   - Effekte ein- bzw. ausschalten');
   console.log(' effects show               - Aktuellen Effekt-Modus & Queue-Status anzeigen');
   moduleHost.helpLines('bdu').forEach(line => console.log(line));       // modules/bdu, an der bisherigen Stelle
-  console.log(' uboat show                 - UBOAT: gelesener Spielstand, Kategorie, Crew und Zuordnungen anzeigen');
-  console.log(' uboat reload               - UBOAT: neuesten Spielstand sofort einlesen');
-  console.log(' uboat map <login> <Name>   - UBOAT: Twitch-Login einem Crewmitglied (Name im Spiel) zuordnen');
-  console.log(' uboat nachlesen            - UBOAT: ältere Spielstände der Kampagne lesen (Feindfahrten, Lebensläufe), nur Vorschau');
-  console.log(' uboat nachlesen übernehmen - UBOAT: Vorschau in den Verlauf speichern (… verwerfen: Vorschau verwerfen)');
-  console.log(' uboat verlauf <Name>       - UBOAT: frühere Namen, Feindfahrten und Lebenslauf einer Person (aus der Vorschau, sonst dem Verlauf)');
-  console.log(' uboat unmap <login>        - UBOAT: Zuordnung entfernen');
-  console.log(' uboat activate|deactivate  - UBOAT-Soldbuch ein- bzw. ausschalten (bleibt nach Neustart)');
+  moduleHost.helpLines('uboat').forEach(line => console.log(line));     // modules/uboat, an der bisherigen Stelle
   console.log(' kartei show|publish        - Stream-Kartei: Stand der Website bzw. jetzt veröffentlichen (nur bei Änderung, Abstand 10 min)');
   console.log(' kartei activate|deactivate - Stream-Kartei ein- bzw. ausschalten (bleibt nach Neustart)');
   moduleHost.helpLines().forEach(line => console.log(line));   // Befehle der Module, z. B. topics
@@ -2594,63 +2371,6 @@ rl.on('line', async (input) => {
     return;
   }
 
-  if (cmd === 'uboat') {
-    const sub = (parts[1] || '').toLowerCase();
-    if (sub === 'show') {
-      printUboatStatus();
-      return;
-    }
-    if (sub === 'reload') {
-      if (!uboatCrew) { console.log('UBOAT-Soldbuch: aus (UBOAT_SAVES_DIR in .env setzen)'); return; }
-      if (!uboatCrew.reload()) console.log('[UBOAT] Kein lesbarer Spielstand gefunden');
-      return;
-    }
-    if (sub === 'map' && parts[2] && parts[3]) {
-      const login = parts[2].replace(/^@/, '').toLowerCase();
-      const name = parts.slice(3).join(' ');
-      // !privat-Zuschauer sind nicht verknüpfbar (Stream-Kartei, Nutzer 21.11.2026)
-      const isPrivate = await isPrivateLogin(login);
-      if (isPrivate) { console.log(`[UBOAT] @${login} hat !privat eingeschaltet – keine Zuordnung gespeichert`); return; }
-      const map = loadUboatCrewMap();
-      map[login] = name;
-      saveUboatCrewMap(map);
-      const known = uboatCrew && uboatCrew.getState().crew.some(m => m.name.toLowerCase() === name.toLowerCase());
-      console.log(`[UBOAT] @${login} → ${name} gespeichert${uboatCrew && !known ? ' (Hinweis: im gelesenen Spielstand gibt es kein Crewmitglied mit diesem Namen)' : ''}`
-        + `${isPrivate === null ? ' (Hinweis: !privat ließ sich gerade nicht prüfen; die Website blendet !privat-Zuschauer trotzdem aus)' : ''}`);
-      requestKartei();
-      return;
-    }
-    if (sub === 'unmap' && parts[2]) {
-      const login = parts[2].replace(/^@/, '').toLowerCase();
-      const map = loadUboatCrewMap();
-      if (!(login in map)) { console.log(`[UBOAT] Für @${login} gibt es keine Zuordnung`); return; }
-      delete map[login];
-      saveUboatCrewMap(map);
-      console.log(`[UBOAT] Zuordnung für @${login} entfernt`);
-      return;
-    }
-    if (sub === 'activate') {
-      switchModule('uboat', true);
-      return;
-    }
-    if (sub === 'deactivate') {
-      switchModule('uboat', false);
-      return;
-    }
-    if (sub === 'nachlesen') {
-      const what = (parts[2] || '').toLowerCase();
-      if (!what) { await uboatHistoryScan(); return; }
-      if (what === 'übernehmen' || what === 'uebernehmen') { uboatHistoryApply(); return; }
-      if (what === 'verwerfen') { console.log(uboatHistoryPreview ? '[UBOAT] Vorschau verworfen' : '[UBOAT] Keine Vorschau'); uboatHistoryPreview = null; return; }
-    }
-    if (sub === 'verlauf' && parts[2]) {
-      uboatHistoryShow(parts.slice(2).join(' '));
-      return;
-    }
-    console.log('Nutzung: uboat show | uboat reload | uboat map <login> <Name im Spiel> | uboat unmap <login> | uboat nachlesen [übernehmen|verwerfen] | uboat verlauf <Name> | uboat activate | uboat deactivate');
-    return;
-  }
-
   if (cmd === 'results') {
     const line = (parts[1] || '').toLowerCase();
     const value = (parts[2] || '').toLowerCase();
@@ -2744,11 +2464,12 @@ app.listen(PORT_NUM, SERVER_HOST, (err) => {
   const bot = loadBotConfig();
   console.log(`Bot-Account: ${bot ? `${bot.bot_name || bot.bot_login} (${botFeatureLabels()})` : `nicht eingerichtet – http://localhost:${PORT_NUM}/login-bot (vorher /mod DerBdu im Chat)`}`);
   console.log(`BdU-Chat: ${moduleStateLabel('bdu')}`);
-  console.log(`UBOAT-Soldbuch: ${uboatCrew ? `an (Spielstände: ${uboatSavesDir})` : 'aus (UBOAT_SAVES_DIR in .env)'}${state.isEnabled('uboat') ? '' : ' – deaktiviert ("uboat activate" schaltet ein)'}`);
+  console.log(uboatModule.startLine());
   if (karteiConfigured) console.log(`Stream-Kartei: an (Repository ${karteiRepo}, Zweig ${STREAM_KARTEI_BRANCH})${state.isEnabled('kartei') ? '' : ' – deaktiviert ("kartei activate" schaltet ein)'}`);
   else if ((STREAM_KARTEI_TOKEN || '').trim() || karteiRepo) console.warn('Stream-Kartei: aus – STREAM_KARTEI_REPO (Form Besitzer/Name) und STREAM_KARTEI_TOKEN müssen beide gesetzt sein');
   console.log('═════════════════════════════════════════════');
-  if (uboatCrew) uboatCrew.start();
+  moduleHost.start('uboat');   // Spielstand lesen und beobachten (modules/uboat), an der bisherigen Stelle nach der Startanzeige
+  moduleHost.start();          // übrige Module (ADR 0027, Abschnitt 7)
 
   const tokens = loadTokens();
   if (tokens) {

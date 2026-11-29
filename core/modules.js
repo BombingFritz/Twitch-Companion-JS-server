@@ -20,6 +20,9 @@
 //   eventsub: { afterWelcome: [fn(sessionId)], on: { '<typ>': fn(event, msg) } }   (seit 3d)
 //                             Schritte nach jedem frischen EventSub-Welcome (eigene Abos, Ausgangsstand) und Empfänger
 //                             je Ereignistyp; eingehängt in core/eventsub.js über mountEventSub.
+//   start(), stop()           (seit Schritt 4, erstes Modul mit eigenem Timer: uboat)
+//                             Timer, Dateibeobachtung und Verbindungen beginnen in start() und enden in stop().
+//                             server.js ruft start() nach dem Anmelden auf, stop() beim Beenden und Neustart.
 //   switchable: { name, offText }   (seit Schritt 4)
 //                             Modul-Schalter unter dem Modulnamen (Konsole „<name> activate|deactivate“, Webkonsole,
 //                             modules.json); offText: Hinweis beim Ausschalten. Weitergereicht an options.onSwitchable.
@@ -28,7 +31,7 @@
 //                             beim Versand. Weitergereicht an options.onChatFeature.
 //
 // Übergang, solange server.js noch Bereiche enthält: server.js kann ein Modul an seiner alten Stelle einhängen
-// (mountRoutes, helpLines, mountEventSub, handleChat mit Namen), damit Reihenfolge von Routen, Hilfe, Abos, Chat-Befehlen und Logzeilen gleich
+// (mountRoutes, helpLines, mountEventSub, handleChat, start mit Namen), damit Reihenfolge von Routen, Hilfe, Abos, Chat-Befehlen und Logzeilen gleich
 // bleibt (Vertragstest). Ein so eingehängter Teil fehlt beim späteren Aufruf ohne Namen.
 // Routen und EventSub werden je Phase genau einmal eingehängt, alle add() kommen davor (Zwischenprüfung Z5).
 // Fehler in Konsolenbefehlen und Routen eines Moduls erscheinen mit Modulname im Log, Routen antworten 500 als JSON (Z4).
@@ -69,6 +72,16 @@ function createModuleHost(options = {}) {
   // Fehler in einem Konsolenbefehl oder einer Route eines Moduls: Logzeile mit Modulname (Zwischenprüfung Z4)
   function report(name, what, err) {
     console.error(`[Module] ${name}: Fehler bei ${what}: ${err && err.message !== undefined ? err.message : String(err)}`);
+  }
+
+  function runHook(m, hook) {
+    if (typeof m[hook] !== 'function') return;
+    try {
+      const result = m[hook]();
+      if (result && typeof result.then === 'function') result.then(undefined, err => report(m.name, hook, err));
+    } catch (err) {
+      report(m.name, hook, err);
+    }
   }
 
   // Hülle um app für die Routen eines Moduls: Die Routen landen wie bisher direkt in app (Reihenfolge, Vertragstest),
@@ -128,6 +141,7 @@ function createModuleHost(options = {}) {
       const es = mod.eventsub || {};
       for (const fn of es.afterWelcome || []) if (typeof fn !== 'function') throw new Error(`Modul ${mod.name}: Schritt nach dem Welcome ist keine Funktion`);
       for (const [type, fn] of Object.entries(es.on || {})) if (typeof fn !== 'function') throw new Error(`Modul ${mod.name}: Empfänger für EventSub ${type} ist keine Funktion`);
+      for (const hook of ['start', 'stop']) if (mod[hook] !== undefined && typeof mod[hook] !== 'function') throw new Error(`Modul ${mod.name}: ${hook} ist keine Funktion`);
       if (mod.switchable && typeof mod.switchable.name !== 'string') throw new Error(`Modul ${mod.name}: switchable braucht einen Namen`);
       for (const [key, f] of Object.entries(mod.chatFeatures || {})) {
         if (!f || typeof f.name !== 'string') throw new Error(`Modul ${mod.name}: Chat-Funktion ${key} braucht einen Namen`);
@@ -155,6 +169,14 @@ function createModuleHost(options = {}) {
         if (phase === 'welcome') for (const fn of es.afterWelcome || []) eventsub.afterWelcome(m.name, fn);
         else for (const [type, fn] of Object.entries(es.on || {})) eventsub.on(type, m.name, fn);
       }
+    },
+    // Lebenszyklus (ADR 0027, Abschnitt 7): start() einmal je Modul, mit Namen an der bisherigen Stelle (Übergang),
+    // ohne Namen die übrigen; stop() alle beim Beenden. Ein Fehler erscheint mit Modulname und hält die übrigen nicht auf.
+    start(name) {
+      for (const m of pick('start', name, true)) runHook(m, 'start');
+    },
+    stop() {
+      for (const m of modules) runHook(m, 'stop');
     },
     // true, wenn ein Modul den Befehl übernommen hat
     handleConsole(cmd, parts) {
