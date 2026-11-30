@@ -164,6 +164,18 @@ const refuseCore = (host, mod) => { try { host.add(mod); return ''; } catch (err
 const noName = refuseCore(coreHost, { name: 'ohne', switchable: {} });
 const noFeatureName = refuseCore(coreHost, { name: 'ohne2', chatFeatures: { x: {} } });
 const noCore = refuseCore(createModuleHost(), { name: 'funk2', switchable: { name: 'Funk 2' } });
+// Haken effectTypes (Schritt 4, effects): still und Text der Logzeile je Effekttyp; doppelt oder ohne describe abgelehnt
+const effectHost = createModuleHost();
+effectHost.add({ name: 'laut', effectTypes: { follow: { describe: (meta, count) => `${count}x @${meta.userName}` } } });
+effectHost.add({ name: 'leise', effectTypes: { thema: { silent: true, describe: meta => `Thema ${meta.title}` } } });
+const effectDup = refuseCore(effectHost, { name: 'doppelt', effectTypes: { follow: { describe: () => '' } } });
+const effectNoText = refuseCore(effectHost, { name: 'ohne', effectTypes: { x: {} } });
+check('M26 effectTypes: still nur für angemeldete stille Typen, Text vom Modul, unbekannt undefined; doppelt oder ohne describe abgelehnt',
+  effectHost.isSilentEffect('thema') && !effectHost.isSilentEffect('follow') && !effectHost.isSilentEffect('unbekannt')
+  && effectHost.describeEffect('follow', { userName: 'anna' }, 2) === '2x @anna' && effectHost.describeEffect('thema', { title: 'A' }) === 'Thema A'
+  && effectHost.describeEffect('unbekannt', {}) === undefined && effectDup.includes('hat schon Modul laut') && effectNoText.includes('braucht describe'),
+  JSON.stringify({ effectDup, effectNoText }));
+
 // Einzelne Schritte nach dem Welcome an ihrer alten Stelle (Schritt 4, predictions): Abos früh, Ausgangsstand später
 const welcomeOrder = [];
 const welcomeEventSub = { afterWelcome: (owner, fn) => welcomeOrder.push(`${owner}:${fn.name || fn()}`), on() {} };

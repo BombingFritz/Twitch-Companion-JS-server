@@ -5,6 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Changed
+- Effekte sind ein Modul (`modules/effects/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens:
+  - **Im Modul:**
+    - Follow-, Sub- und Gift-Effekte samt Abos, Empfängern und Entdoppelung je Nutzer
+    - `GET /api/homeassistant/events`, `GET /api/effects/mode`, `POST /api/admin/effects/mode`
+    - Konsole `events show`, `effects mode|show`
+  - **Neuer Haken `effectTypes`:** Module melden ihre Effekttypen selbst an (Text der Logzeile, „still“). `describeEffect` und `SILENT_EFFECT_TYPES` entfallen in `server.js`; Topics meldet seine stillen Effekte selbst an.
+  - **Unverändert:** Bündeln, Warteschlange, Effekt-Modus und Versand an Home Assistant bleiben im Kerndienst (`core/effects.js`). Die Payload `{type, count, meta, timestamp}` ist gleich.
+  - **Vergleich mit `5e44516`:** Vertragstest und Golden Master ohne neue Abweichung.
 - Wette und Abstimmung sind ein Modul (`modules/predictions/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens:
   - **Im Modul:**
     - Stand aus EventSub mit `GET /api/twitch/prediction/current` und `/api/twitch/poll/current`
@@ -57,6 +65,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
   - **Fehler in Routen:** Ein Fehler in einer Route eines Moduls antwortet mit 500 und `{ "error": "Interner Fehler", "module": "<name>" }` ohne Stack und erscheint mit Modulname im Log.
 
 ### Tests
+- `test/modules-test.js`: Haken `effectTypes` (M26).
 - `test/modules-test.js`: Schritte nach dem Welcome einzeln einhängen (M25).
 - Golden Master: Reine Tagesdaten werden beim Vergleich ersetzt. Die Attrappe „Video vor 3 Tagen“ machte die Logzeile „zuletzt aktiv am …“ abhängig vom Tag des Laufs; der Test schlug ab dem 30.11.2026 auch ohne Änderung an.
 - `test/core-test.js`: Shoutouts der Session (Z8).

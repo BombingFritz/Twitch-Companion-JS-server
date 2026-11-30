@@ -20,6 +20,9 @@
 //   eventsub: { afterWelcome: [fn(sessionId)], on: { '<typ>': fn(event, msg) } }   (seit 3d)
 //                             Schritte nach jedem frischen EventSub-Welcome (eigene Abos, Ausgangsstand) und Empfänger
 //                             je Ereignistyp; eingehängt in core/eventsub.js über mountEventSub.
+//   effectTypes: { '<typ>': { silent, describe(meta, count) } }   (seit Schritt 4, effects)
+//                             Effekttypen des Moduls für core/effects.js: still (Topics) und Text der Logzeile
+//                             „Effekt ausgelöst: …“. Abgefragt über isSilentEffect und describeEffect.
 //   start(), stop()           (seit Schritt 4, erstes Modul mit eigenem Timer: uboat)
 //                             Timer, Dateibeobachtung und Verbindungen beginnen in start() und enden in stop().
 //                             server.js ruft start() nach dem Anmelden auf, stop() beim Beenden und Neustart.
@@ -143,6 +146,11 @@ function createModuleHost(options = {}) {
       for (const fn of es.afterWelcome || []) if (typeof fn !== 'function') throw new Error(`Modul ${mod.name}: Schritt nach dem Welcome ist keine Funktion`);
       for (const [type, fn] of Object.entries(es.on || {})) if (typeof fn !== 'function') throw new Error(`Modul ${mod.name}: Empfänger für EventSub ${type} ist keine Funktion`);
       for (const hook of ['start', 'stop']) if (mod[hook] !== undefined && typeof mod[hook] !== 'function') throw new Error(`Modul ${mod.name}: ${hook} ist keine Funktion`);
+      for (const [type, t] of Object.entries(mod.effectTypes || {})) {
+        if (!t || typeof t.describe !== 'function') throw new Error(`Modul ${mod.name}: Effekttyp ${type} braucht describe`);
+        const other = modules.find(m => Object.hasOwn(m.effectTypes || {}, type));
+        if (other) throw new Error(`Modul ${mod.name}: Effekttyp ${type} hat schon Modul ${other.name} angemeldet`);
+      }
       if (mod.switchable && typeof mod.switchable.name !== 'string') throw new Error(`Modul ${mod.name}: switchable braucht einen Namen`);
       for (const [key, f] of Object.entries(mod.chatFeatures || {})) {
         if (!f || typeof f.name !== 'string') throw new Error(`Modul ${mod.name}: Chat-Funktion ${key} braucht einen Namen`);
@@ -257,6 +265,15 @@ function createModuleHost(options = {}) {
     },
     silentEffectsVisible() {
       return modules.some(m => typeof m.showsSilentEffects === 'function' && m.showsSilentEffects());
+    },
+    // Effekttypen der Module (Haken effectTypes) für core/effects.js: still (kein Log, kein Event-Log, keine Statistik)
+    // und Text der Logzeile; unbekannte Typen: nicht still, Text undefined (der Aufrufer nimmt dann die Metadaten)
+    isSilentEffect(type) {
+      return modules.some(m => Boolean((m.effectTypes || {})[type]?.silent));
+    },
+    describeEffect(type, meta, count) {
+      const m = modules.find(x => Object.hasOwn(x.effectTypes || {}, type));
+      return m ? m.effectTypes[type].describe(meta, count) : undefined;
     },
     overview() {
       const out = {};
