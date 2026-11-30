@@ -236,9 +236,11 @@ Teil C:
 - `lib/consumer-polls.js`: Prüfung, Helix-Body, Einordnung der Twitch-Fehler, `poll_result`, offene Aufträge
 - `lib/live-state.js`: `applyHelix` für die Antwort von „Create Poll“
 - bis Schritt 4 von ADR 0027 `server.js`: `POST /api/twitch/poll/start`, `deliverConsumerPollResult` im `onChange` des `pollTracker`, Rücksetzen von `consumerPollScopeMissing` in `/callback`
-- seit Schritt 4 (30.11.2026) in `modules/predictions/index.js`: `POST /api/twitch/poll/start`, Aufträge, Rücksetzen nach `broadcaster.login`. Den Endstand meldet das Modul als internes Ereignis `poll.result`. Die Chat-Brücke in `server.js` stellt es zu und loggt wie bisher. Schnittstelle und Texte unverändert.
+- seit Schritt 4 (30.11.2026) in `modules/predictions/index.js`: `POST /api/twitch/poll/start`, Aufträge, Rücksetzen nach `broadcaster.login`. Den Endstand meldet das Modul als internes Ereignis `poll.result`. Die Chat-Brücke stellt es zu und loggt wie bisher. Schnittstelle und Texte unverändert.
 
 Teil D: `chatBridge.raidEvent` und `notifyRaidToBridge` im `channel.raid`-Zweig.
+
+Seit Schritt 4 von ADR 0027 (30.11.2026) stehen Teil A, B und D sowie die Zustellung aus Teil C in `modules/chat-bridge/index.js`. Die Chat-Funktionen `rimworld` und `coinflip` meldet das Modul selbst an. Schnittstelle, Texte und Logzeilen unverändert.
 
 Tests:
 - `test/chat-bridge-test.js`, `test/consumer-polls-test.js`

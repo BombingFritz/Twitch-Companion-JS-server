@@ -7,7 +7,6 @@ const readline = require('readline');
 const WebSocket = require('ws');
 const { wasRecentlyTriggered } = require('./lib/recent');
 const { reportWarnings, isReportId } = require('./lib/stream-reports');
-const chatBridge = require('./lib/chat-bridge');
 // Kern (ADR 0027): Konfiguration, Speichern, Log, HTTP-Zugriffsschutz
 const config = require('./core/config');
 const { writeJsonAtomic, writeTextAtomic } = require('./core/store');
@@ -33,6 +32,7 @@ const { createPrivacyModule, PRIVACY_ANON_NAME } = require('./modules/privacy');
 const { createKarteiModule } = require('./modules/kartei');
 const { createPredictionsModule } = require('./modules/predictions');
 const { createEffectsModule } = require('./modules/effects');
+const { createChatBridgeModule } = require('./modules/chat-bridge');
 
 const app = express();
 const {
@@ -75,21 +75,10 @@ const DECK_PATH = '/api/deck';
 // die noch in server.js sind; umgezogene Module melden ihre selbst an (Haken chatFeatures). CHAT_FEATURE_ORDER legt nur die
 // Reihenfolge fest (bot sender, Webkonsole, chat_senders.json, Startzeile „Bot-Account: …“).
 const CHAT_FEATURE_ORDER = ['bdu', 'uboat', 'raid', 'whitelist', 'raidstats', 'privacy', 'prediction', 'poll', 'rimworld', 'coinflip'];
-const CHAT_FEATURES = { raid: 'Raid-Begrüßung', raidstats: '!raidstats', rimworld: 'RimWorld', coinflip: 'CoinFlip' };
-// Chat-Brücke für lokale Verbraucher (Spec chat-bruecke.md, ADR 0025): diese Chat-Funktionen dürfen über POST /api/chat/send senden
-const CHAT_BRIDGE_FEATURES = ['rimworld', 'coinflip'];
-const CHAT_BRIDGE_STREAM_PATH = '/api/chat/stream';
-const CHAT_BRIDGE_SEND_PATH = '/api/chat/send';
-const CHAT_BRIDGE_MIN_GAP_MS = 1000;              // je Funktion höchstens eine Nachricht je Sekunde
-const CHAT_BRIDGE_PING_MS = 30 * 1000;            // Lebenszeichen auf dem Ereignisstrom
-const CHAT_BRIDGE_JSON_LIMIT = '2kb';             // eine Chat-Nachricht hat höchstens 500 Zeichen
-// Aktive Chatter und Kategorie für lokale Verbraucher (Spec chat-bruecke.md, Teil B, Issue #79)
-const CHAT_ACTIVE_PATH = '/api/chat/active';
-const CHAT_ACTIVE_WINDOW_MS = 60 * 60 * 1000;     // wer in dieser Zeit geschrieben hat, zählt als aktiv
-const CHAT_ACTIVE_MAX = 2000;                     // Obergrenze der Liste im Arbeitsspeicher
-const CHANNEL_INFO_PATH = '/api/twitch/channel';
+const CHAT_FEATURES = { raid: 'Raid-Begrüßung', raidstats: '!raidstats' };
+// Chat-Brücke samt aktiven Chattern, Kanal-Infos und den Funktionen rimworld und coinflip: Modul modules/chat-bridge (ADR 0027), Konstanten dort
 // Wette, Abstimmung, Ergebniszeilen und Abstimmung für Verbraucher (Teil C): Modul modules/predictions (ADR 0027), Konstanten dort
-const CHAT_SENDER_DEFAULTS = { rimworld: 'bot' };   // alle übrigen: Broadcaster (rimworld: Nutzer, 20.11.2026); bdu und uboat in ihren Modulen
+const CHAT_SENDER_DEFAULTS = {};   // alle hier: Broadcaster; Vorgaben der Module (bdu, uboat, rimworld) melden diese selbst an
 const { CHAT_SENDER_VALUES } = config;
 // Login-, Token-, Bot- und Twitch-API-Konstanten (ADR 0013, 0017, 0024) stehen in core/config.js
 
@@ -133,8 +122,7 @@ const STREAM_VIEWERS_PATH = '/api/twitch/stream'; // letzter bekannter Stand fü
 const STREAM_LUCKY_PATH = '/api/stream/lucky';    // Glückspilz des Abends aus der Stream-Statistik (Spec wetten-abstimmungen.md, Schritt 4)
 // Leseendpunkte, die Widgets im Takt abfragen: erfolgreiche Abrufe erscheinen nicht im HTTP-Protokoll (außer mit "http debug on").
 // /token bleibt sichtbar (Token-Ausgabe), ebenso jede Antwort ab 400.
-const HTTP_QUIET_WIDGET_PATHS = ['/api/twitch/stream', '/api/stream/lucky',
-  '/api/chat/active', '/api/twitch/channel'];
+const HTTP_QUIET_WIDGET_PATHS = ['/api/twitch/stream', '/api/stream/lucky'];   // die der Module: Haken quiet
 const STATS_EXCLUDED_CHATTERS = ['nightbot', 'streamelements', 'derbdu'];   // zählen nicht als Chatnachricht; wird später im Reiter „Whitelist“ bearbeitbar
 const ADMIN_MODULES_PATH = '/api/admin/modules';
 const ADMIN_CHAT_SENDER_PATH = '/api/admin/chat/sender';   // Absender je Chat-Funktion (Spec bot-account.md)
@@ -251,7 +239,6 @@ const chat = createChat({
   features: CHAT_FEATURES,
   order: CHAT_FEATURE_ORDER,
   defaults: CHAT_SENDER_DEFAULTS,
-  logPrefixes: { rimworld: '[RimWorld] ', coinflip: '[CoinFlip] ' },
   auth,
   onBotMessageSent: () => stats.count('bot_messages'),
 });
@@ -426,7 +413,8 @@ const whitelistModule = moduleHost.add(createWhitelistModule({
   adminJsonLimit: ADMIN_JSON_LIMIT,
 }));
 // !privat (ADR 0022, ADR 0027 Schritt 4). Die Liste liegt in core/state.js; wer auf das Umschalten reagiert, hört auf
-// 'privacy.changed' (Katalog in docs/ARCHITEKTUR.md): Chat-Brücke, Namen der !privat-Zuschauer, Stream-Kartei, in dieser Reihenfolge wie bisher.
+// 'privacy.changed' (Katalog in docs/ARCHITEKTUR.md): Chat-Brücke (modules/chat-bridge), Namen der !privat-Zuschauer, Stream-Kartei,
+// in dieser Reihenfolge wie bisher.
 moduleHost.add(createPrivacyModule({
   state,
   events,
@@ -435,7 +423,20 @@ moduleHost.add(createPrivacyModule({
   isLocalWidgetRequest,
   privacyFile: config.PRIVACY_FILE,
 }));
-events.on('privacy.changed', 'chat-bridge', ({ userId, login, on }) => notifyPrivacyChange(userId, login, on));   // Verbraucher löschen ggf. gespeicherte Daten
+// Chat-Brücke (ADR 0025, ADR 0027 Schritt 4): hier angemeldet, damit sie 'privacy.changed' wie bisher als Erste bekommt.
+// Den Endstand einer Abstimmung bekommt sie als 'poll.result' von modules/predictions. Übergang: chat_bridge in der Übersicht über clientList().
+const chatBridgeModule = moduleHost.add(createChatBridgeModule({
+  state,
+  isLocalWidgetRequest,
+  version: APP_VERSION,
+  loadTokens,
+  loadBotConfig,
+  sendChat: sendChatMessage,
+  senderOf: chat.senderOf,
+  excludedChatters: STATS_EXCLUDED_CHATTERS,
+  isCountedChatter,
+  serverCommands: () => [...SERVER_CHAT_COMMANDS, ...moduleHost.chatCommandNames()],
+}));
 events.on('privacy.changed', 'privacy-names', ({ userId, login, name }) => privacyNames.remember(userId, login, name));
 // Stream-Kartei (ADR 0026, ADR 0027 Schritt 4): nach den Empfängern oben, damit 'privacy.changed' in der bisherigen Reihenfolge ankommt
 const karteiModule = moduleHost.add(createKarteiModule({
@@ -450,7 +451,7 @@ const karteiModule = moduleHost.add(createKarteiModule({
   adminJsonLimit: ADMIN_JSON_LIMIT,
 }));
 // Wette und Abstimmung (Spec wetten-abstimmungen.md; Teil C der Chat-Brücke), ADR 0027 Schritt 4. Den Endstand einer Abstimmung
-// für einen Verbraucher meldet es als 'poll.result'; zustellen kann nur die Chat-Brücke (Empfänger unten bei ihren Endpunkten).
+// für einen Verbraucher meldet es als 'poll.result'; zustellen kann nur die Chat-Brücke (modules/chat-bridge).
 const predictionsModule = moduleHost.add(createPredictionsModule({
   state,
   events,
@@ -551,106 +552,9 @@ auth.routes(app);
 
 // ── BdU-Chat: Verbindung des Enigma-Widgets (Server-Sent Events); isLocalWidgetRequest liegt in core/http.js ──
 
-// ── Chat-Brücke für lokale Verbraucher (Spec chat-bruecke.md, Teil A, Issue #74, ADR 0025) ──
-// Verbraucher melden Befehle oder Präfixe an und bekommen passende Chat-Nachrichten als Ereignis; sie senden über den Server.
-const chatBridgeClients = [];             // {res, client, commands, prefixes, ping}
-const chatBridgeLastSend = new Map();     // feature -> Zeitpunkt des letzten Versands
-
-function chatBridgeExcludedLogins() {
-  const bot = loadBotConfig();
-  return [...STATS_EXCLUDED_CHATTERS, ...(bot && bot.bot_login ? [String(bot.bot_login).toLowerCase()] : [])];
-}
-
-function writeChatBridgeEvent(client, event, data) {
-  try { client.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); } catch { /* Verbindung schon zu; close räumt auf */ }
-}
-
-function forwardChatToBridge(evt) {
-  if (!chatBridgeClients.length) return;
-  if (!chatBridge.isForwardable(evt, { excludedLogins: chatBridgeExcludedLogins(), serverCommands: [...SERVER_CHAT_COMMANDS, ...moduleHost.chatCommandNames()] })) return;
-  let payload = null;
-  for (const client of chatBridgeClients) {
-    if (!chatBridge.matches(client, evt.message.text)) continue;
-    payload = payload || chatBridge.chatEvent(evt, { isPrivate: isPrivateUser });
-    writeChatBridgeEvent(client, 'chat', payload);
-  }
-}
-
-// Teil B: wer im eigenen Kanal schreibt (ohne Broadcaster, Bots, fremden geteilten Chat, !privat), für Coins in der RimWorld-Mod
-const activeChatters = chatBridge.createActiveChatters({ windowMs: CHAT_ACTIVE_WINDOW_MS, max: CHAT_ACTIVE_MAX });
-
-function noteActiveChatter(evt) {
-  if (!isCountedChatter(evt)) return;
-  if (chatBridgeExcludedLogins().includes(String(evt.chatter_user_login || '').toLowerCase())) return;
-  if (isPrivateUser(String(evt.chatter_user_id))) return;
-  activeChatters.note(evt);
-}
-
-app.get(CHAT_ACTIVE_PATH, (req, res) => {
-  if (!isLocalWidgetRequest(req, CHAT_ACTIVE_PATH)) return res.status(403).json({ error: 'Nur für lokale Aufrufe über localhost oder 127.0.0.1' });
-  res.json(activeChatters.snapshot());
-});
-
-app.get(CHANNEL_INFO_PATH, (req, res) => {
-  if (!isLocalWidgetRequest(req, CHANNEL_INFO_PATH)) return res.status(403).json({ error: 'Nur für lokale Aufrufe über localhost oder 127.0.0.1' });
-  res.json({ category: state.category(), categoryChangedAt: state.categoryChangedAt(), live: state.isLive(), updatedAt: state.categoryConfirmedAt() });
-});
-
-function notifyPrivacyChange(userId, userLogin, isPrivate) {
-  if (isPrivate) activeChatters.remove(userId);   // Teil B: fällt sofort aus der Liste der aktiven Chatter
-  const data = { userId: String(userId), userLogin: userLogin || null, private: Boolean(isPrivate), at: new Date().toISOString() };
-  for (const client of chatBridgeClients) writeChatBridgeEvent(client, 'privacy', data);
-}
-
-// Teil D (#80): eingehender Raid an alle verbundenen Verbraucher; doppelte Zustellung filtert core/eventsub.js vorher (ADR 0009)
-function notifyRaidToBridge(evt, messageId) {
-  if (!chatBridgeClients.length) return;
-  const data = chatBridge.raidEvent(evt, messageId);
-  for (const client of chatBridgeClients) writeChatBridgeEvent(client, 'raid', data);
-  console.log(`[Chat-Brücke] Raid von @${data.fromLogin} an ${chatBridgeClients.length} Verbraucher gemeldet`);
-}
-
-app.get(CHAT_BRIDGE_STREAM_PATH, (req, res) => {
-  if (!isLocalWidgetRequest(req, CHAT_BRIDGE_STREAM_PATH)) {
-    return res.status(403).json({ error: 'Nur für lokale Aufrufe über localhost oder 127.0.0.1' });
-  }
-  const sub = chatBridge.parseSubscription(req.query);
-  if (sub.error) return res.status(400).json({ error: sub.error });
-  res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'Connection': 'keep-alive' });
-  res.write('retry: 5000\n\n');
-  const client = { res, ...sub, connectedAt: Date.now() };
-  const bot = loadBotConfig();
-  writeChatBridgeEvent(client, 'hello', { server: 'twitch-companion-js-server', version: APP_VERSION, client: sub.client, commands: sub.commands, prefixes: sub.prefixes, botLogin: bot ? bot.bot_login : null });
-  client.ping = setInterval(() => res.write(': ping\n\n'), CHAT_BRIDGE_PING_MS);
-  chatBridgeClients.push(client);
-  console.log(`[Chat-Brücke] ${sub.client} verbunden (${[...sub.commands, ...sub.prefixes.map(p => `${p}…`)].join(', ')}; verbunden: ${chatBridgeClients.length})`);
-  req.on('close', () => {
-    clearInterval(client.ping);
-    const i = chatBridgeClients.indexOf(client);
-    if (i >= 0) chatBridgeClients.splice(i, 1);
-    console.log(`[Chat-Brücke] ${sub.client} getrennt (verbunden: ${chatBridgeClients.length})`);
-  });
-});
-
-app.post(CHAT_BRIDGE_SEND_PATH, express.json({ limit: CHAT_BRIDGE_JSON_LIMIT }), async (req, res) => {
-  if (!isLocalWidgetRequest(req, CHAT_BRIDGE_SEND_PATH)) {
-    return res.status(403).json({ ok: false, sent: false, error: 'Nur für lokale Aufrufe über localhost oder 127.0.0.1' });
-  }
-  if (!req.is('application/json')) return res.status(415).json({ ok: false, sent: false, error: 'Content-Type application/json erwartet' });
-  const { feature, message } = req.body || {};
-  if (typeof feature !== 'string' || !CHAT_BRIDGE_FEATURES.includes(feature)) return res.status(400).json({ ok: false, sent: false, error: `feature muss eine von ${CHAT_BRIDGE_FEATURES.join(', ')} sein` });
-  const text = typeof message === 'string' ? message.trim() : '';
-  if (!text) return res.status(400).json({ ok: false, sent: false, error: 'message fehlt oder ist leer' });
-  if (!loadTokens()) return res.status(503).json({ ok: false, sent: false, error: 'Broadcaster nicht angemeldet' });
-  const since = Date.now() - (chatBridgeLastSend.get(feature) || 0);
-  if (since < CHAT_BRIDGE_MIN_GAP_MS) {
-    return res.status(429).json({ ok: false, sent: false, error: 'zu schnell, höchstens eine Nachricht je Sekunde', retryAfterMs: CHAT_BRIDGE_MIN_GAP_MS - since });
-  }
-  chatBridgeLastSend.set(feature, Date.now());
-  const sender = chat.senderOf(feature) === 'bot' && loadBotConfig() ? 'bot' : 'broadcaster';
-  const sent = await sendChatMessage(text, null, feature);
-  res.json({ ok: true, sent: Boolean(sent), sender });
-});
+// Chat-Brücke (modules/chat-bridge, Spec chat-bruecke.md): /api/chat/active, /api/twitch/channel, /api/chat/stream,
+// POST /api/chat/send, an der bisherigen Stelle
+moduleHost.mountRoutes(app, 'widget', 'chat-bridge');
 
 // BdU-Chat (modules/bdu): /api/bdu/stream und /api/bdu/answer
 moduleHost.mountRoutes(app, 'widget', 'bdu');
@@ -661,15 +565,6 @@ moduleHost.mountRoutes(app, 'widget', 'privacy');
 // Wette und Abstimmung (modules/predictions): /api/twitch/prediction/current, /api/twitch/poll/current, POST /api/twitch/poll/start,
 // an der bisherigen Stelle
 moduleHost.mountRoutes(app, 'widget', 'predictions');
-
-// Endstand einer Abstimmung im Auftrag eines Verbrauchers (Teil C): an dessen Verbindungen im Ereignisstrom der Chat-Brücke
-events.on('poll.result', 'chat-bridge', ({ client, status, data }) => {
-  const targets = chatBridgeClients.filter(c => c.client === client);
-  for (const target of targets) writeChatBridgeEvent(target, 'poll_result', data);
-  console.log(targets.length
-    ? `[Abstimmung] Ergebnis an ${client} gemeldet (${status})`
-    : `[Abstimmung] Ergebnis für ${client} verworfen: nicht verbunden (${status})`);
-});
 
 // ── Zuschauerzahl (ADR 0023): Der Server fragt Twitch im festen Takt, Widgets bekommen nur den letzten Stand ──
 const streamViewers = { live: false, viewers: null, updatedAt: null };
@@ -835,7 +730,7 @@ app.get(ADMIN_OVERVIEW_PATH, (req, res) => {
     chat_senders: chatSenderList(),
     chat_results: predictionsModule.chatResultList(),   // Ergebniszeilen (modules/predictions)
     // Chat-Brücke (ADR 0025): wer gerade verbunden ist, für das Licht in der Webkonsole (Name und Version folgen mit #70)
-    chat_bridge: { clients: chatBridgeClients.map(c => ({ client: c.client, connectedAt: new Date(c.connectedAt).toISOString() })) },
+    chat_bridge: { clients: chatBridgeModule.clientList() },   // modules/chat-bridge
     recent_effects: effects.eventLog().slice(-ADMIN_RECENT_EFFECTS).reverse().map(e => ({
       type: e.type,
       count: e.count,
@@ -1032,20 +927,20 @@ eventsub.afterWelcome('stats', () => syncStreamWithTwitch());
 moduleHost.mountEventSub(eventsub, 'welcome');   // Schritte der übrigen Module
 
 // Empfänger je Ereignistyp
-eventsub.on('channel.raid', 'raid', (evt, msg) => {
+// Chat-Brücke (modules/chat-bridge) zuerst: eingehende Raids sofort an Verbraucher (die Begrüßung wartet womöglich in der
+// Warteschlange), Chat-Nachrichten weiterleiten und aktive Chatter merken, bevor die Chat-Befehle laufen
+moduleHost.mountEventSub(eventsub, 'handlers', 'chat-bridge');
+eventsub.on('channel.raid', 'raid', evt => {
   if (evt.from_broadcaster_user_id === loadTokens()?.broadcaster_id) {
     console.log(`Ausgehender Raid zu @${evt.to_broadcaster_user_login}`);
     streamSession.onRaidOut();
   } else {
     stats.count('raids');
-    notifyRaidToBridge(evt, msg.metadata.message_id);   // sofort, die Begrüßung wartet womöglich in der Warteschlange
     enqueueRaidEvent(evt);
   }
 });
 
 eventsub.on('channel.chat.message', 'chat', async evt => {
-  forwardChatToBridge(evt);   // zuerst, damit Verbraucher nicht auf die übrigen Befehle warten
-  noteActiveChatter(evt);
   if (isCountedChatter(evt)) {
     stats.count('chat_messages');
     streamSession.noteChatter(evt.chatter_user_id, evt.chatter_user_name || evt.chatter_user_login);

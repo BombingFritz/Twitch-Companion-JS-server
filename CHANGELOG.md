@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Changed
+- Die Chat-Brücke ist ein Modul (`modules/chat-bridge/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens:
+  - **Im Modul:** `/api/chat/stream`, `POST /api/chat/send`, `/api/chat/active`, `/api/twitch/channel`, Weiterleitung, aktive Chatter, Meldungen zu `!privat`, Raid und Abstimmung, Chat-Funktionen `rimworld` und `coinflip`.
+  - **Weiterleitung und Raid-Meldung** laufen als eigene EventSub-Empfänger vor denen von `server.js`. Ein Fehler darin hält die Chat-Befehle nicht mehr auf.
+  - **Tests:** Das Szenario `chat-bruecke` wartet auf Ergebnisse statt fester Pausen (Z11).
+  - **Vergleich mit `5e44516`:** Vertragstest und Golden Master ohne neue Abweichung.
 - Modul-Host: Die Haken `isQuiet` und `pollPaths` sind zum Haken `quiet` zusammengelegt (ADR 0027, Zwischenprüfung Z9). Welche Abrufe still im HTTP-Protokoll bleiben, ändert sich nicht.
 - Effekte sind ein Modul (`modules/effects/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens:
   - **Im Modul:**
