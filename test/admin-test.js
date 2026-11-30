@@ -900,6 +900,9 @@ const connect = query => new Promise((resolve, reject) => {
   req.on('error', reject);
 });
 const waitFor = async (cond, ms = 3000) => { const end = Date.now() + ms; while (!cond() && Date.now() < end) await sleep(25); return cond(); };
+// ebenso für Bedingungen, die selbst warten (z. B. eine Anfrage an den Server)
+const waitForAsync = async (cond, ms = 3000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await cond()) return true; await sleep(25); } return cond(); };
+const hasHello = c => c.events.some(e => e.event === 'hello');
 
 // Chat-Brücke für lokale Verbraucher (Spec chat-bruecke.md, Teil A, Issue #74; Raid Teil D, #80)
 async function chatBruecke() {
@@ -911,7 +914,7 @@ async function chatBruecke() {
 
   const rim = await connect('client=rimworld&prefixes=!,$');
   const coin = await connect('client=coinflip&commands=flip,!flip');
-  await sleep(100);
+  await waitFor(() => hasHello(rim) && hasHello(coin));
   const hello = rim.events.find(e => e.event === 'hello');
   check('B1 Verbinden ohne Origin: hello mit Anmeldung', rim.status === 200 && hello && hello.data.client === 'rimworld' && JSON.stringify(hello.data.prefixes) === '["!","$"]' && hello.data.server === 'twitch-companion-js-server', JSON.stringify(rim.events));
 
@@ -925,7 +928,8 @@ async function chatBruecke() {
   chat('nightbot', '98', '!bal');
   chat('fremd', '55', '$beer', { source_broadcaster_user_id: '999' });
   chat('fritz', '4711', '!admin', { badges: [{ set_id: 'broadcaster' }] });
-  await sleep(150);
+  // die letzte Nachricht geht an rim: dann sind alle davor verarbeitet (EventSub-Nachrichten der Reihe nach)
+  await waitFor(() => chats(rim).includes('!admin') && chats(coin).length > 0);
   check('B2 Präfixe: $beer, $beer 5, !bal, !admin des Broadcasters; nicht Plaudern, Server-Befehle, Bots, fremder Chat',
     JSON.stringify(chats(rim)) === '["$beer","$beer 5","!bal","!admin"]', JSON.stringify(chats(rim)));
   check('B3 Zweite Verbindung bekommt nur ihre Befehle', JSON.stringify(chats(coin)) === '["FLIP"]', JSON.stringify(chats(coin)));
@@ -934,9 +938,9 @@ async function chatBruecke() {
   check('B4 Felder und Abzeichen', beer.data.userId === '7' && beer.data.userLogin === 'kalle' && beer.data.messageId && beer.data.private === false && admin.data.badges.broadcaster === true, JSON.stringify(beer.data));
 
   chat('kalle', '7', '!privat');
-  await sleep(150);
+  await waitFor(() => rim.events.some(e => e.event === 'privacy') && coin.events.some(e => e.event === 'privacy'));
   chat('kalle', '7', '$beer');
-  await sleep(100);
+  await waitFor(() => chats(rim).length === 5);
   const privacy = rim.events.find(e => e.event === 'privacy');
   check('B5 !privat: Ereignis privacy an alle, Nachrichten danach mit private: true',
     privacy && privacy.data.userId === '7' && privacy.data.private === true && coin.events.some(e => e.event === 'privacy')
@@ -968,7 +972,7 @@ async function chatBruecke() {
   check('B15 Chat-Absender: rimworld Vorgabe Bot, coinflip Broadcaster', ov.chat_senders.find(x => x.feature === 'rimworld').sender === 'bot' && ov.chat_senders.find(x => x.feature === 'coinflip').sender === 'broadcaster');
   check('B15a Übersicht nennt die verbundenen Verbraucher mit Zeitpunkt', JSON.stringify(ov.chat_bridge.clients.map(c => c.client)) === '["rimworld","coinflip"]' && ov.chat_bridge.clients.every(c => !Number.isNaN(Date.parse(c.connectedAt))), JSON.stringify(ov.chat_bridge));
   rim.close(); coin.close();
-  await sleep(100);
+  await waitFor(() => logs.some(l => l.startsWith('[Chat-Brücke] rimworld getrennt')) && logs.some(l => l.startsWith('[Chat-Brücke] coinflip getrennt')));
   check('B16 Trennen wird protokolliert, Übersicht danach leer', logs.some(l => l.startsWith('[Chat-Brücke] rimworld getrennt')) && JSON.parse((await request(OVERVIEW)).body).chat_bridge.clients.length === 0);
 
   // Teil B: aktive Chatter und Kategorie (#79)
@@ -977,11 +981,11 @@ async function chatBruecke() {
   check('B17 Aktive Chatter: anna (8) dabei; kalle (!privat), Broadcaster, Bots und fremder Chat nicht', ids.includes('8') && !ids.includes('7') && !ids.includes('4711') && !ids.includes('99') && !ids.includes('98') && !ids.includes('55')
     && act.windowMinutes === 60 && !Number.isNaN(Date.parse(act.updatedAt)), JSON.stringify(act));
   chat('stille', '12', 'nur plaudern, kein Befehl', { badges: [{ set_id: 'vip' }] });
-  await sleep(100);
-  const act2 = JSON.parse((await request('/api/chat/active')).body);
+  let act2 = {};
+  await waitForAsync(async () => { act2 = JSON.parse((await request('/api/chat/active')).body); return act2.chatters[0]?.id === '12'; });
   check('B18 Plaudern ohne Befehl zählt, zuletzt aktiv zuerst, Abzeichen', act2.chatters[0].id === '12' && act2.chatters[0].vip === true && act2.chatters[0].login === 'stille', JSON.stringify(act2.chatters[0]));
   sockets[0].emit('message', JSON.stringify({ metadata: { message_type: 'notification', subscription_type: 'channel.update', message_id: 'cu1' }, payload: { event: { broadcaster_user_id: '4711', category_name: 'RimWorld' } } }));
-  await sleep(50);
+  await waitFor(() => logs.some(l => l.includes('Twitch-Kategorie: RimWorld (channel.update)')));
   const ch = JSON.parse((await request('/api/twitch/channel')).body);
   check('B19 Kategorie mit Zeitpunkt der Änderung', ch.category === 'RimWorld' && !Number.isNaN(Date.parse(ch.categoryChangedAt)) && ch.updatedAt === ch.categoryChangedAt && ch.live === false, JSON.stringify(ch));
   r = await request('/api/chat/active', { Origin: 'https://fremd.example' });
@@ -991,14 +995,15 @@ async function chatBruecke() {
   // Eingehender Raid doppelt zugestellt, ausgehender Raid: an beide Verbraucher genau eine Meldung.
   const rim2 = await connect('client=rimworld&prefixes=!');
   const coin2 = await connect('client=coinflip&commands=flip');
-  await sleep(100);
+  await waitFor(() => hasHello(rim2) && hasHello(coin2));
   const raid = (id, event) => sockets[0].emit('message', JSON.stringify({ metadata: { message_type: 'notification', subscription_type: 'channel.raid', message_id: id }, payload: { event } }));
   const incoming = { from_broadcaster_user_id: '77', from_broadcaster_user_login: 'raider', from_broadcaster_user_name: 'Raider', to_broadcaster_user_id: '4711', to_broadcaster_user_login: 'testkanal', viewers: 12 };
   raid('raid-1', incoming);
   raid('raid-1', incoming);
   raid('raid-out', { from_broadcaster_user_id: '4711', from_broadcaster_user_login: 'testkanal', to_broadcaster_user_id: '88', to_broadcaster_user_login: 'freund', viewers: 5 });
-  await waitFor(() => rim2.events.some(e => e.event === 'raid') && coin2.events.some(e => e.event === 'raid'));
-  await sleep(150);
+  // der ausgehende Raid kommt zuletzt: ist er verarbeitet, kommt auch keine doppelte Meldung mehr
+  await waitFor(() => rim2.events.some(e => e.event === 'raid') && coin2.events.some(e => e.event === 'raid')
+    && logs.some(l => l.includes('Raid-Event von @raider in Warteschlange')) && logs.some(l => l.includes('Ausgehender Raid zu @freund')));
   const raids = c => c.events.filter(e => e.event === 'raid').map(e => e.data);
   const r1 = raids(rim2)[0] || {};
   check('B21 Eingehender Raid: genau eine Meldung mit ID, Zeitpunkt, Kanal und Zuschauern, an alle Verbraucher',
