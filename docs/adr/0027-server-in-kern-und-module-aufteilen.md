@@ -444,4 +444,11 @@ Ergänzt „Während des Umbaus“:
 - Die alten Haken lehnt `add()` mit klarer Meldung ab.
 - Die eigenen Regeln von `server.js` (Webkonsole, `HTTP_QUIET_WIDGET_PATHS`) bleiben in `isQuietRequest`, bis ihre Bereiche umziehen.
 
+**Z11 nachgeholt, Teil 1 (30.11.2026):** In den eigenen Tests der umgezogenen Bereiche warten die Tests jetzt auf das erwartete Ergebnis statt fester Pausen: `k9-test`, `bdu-test`, `kartei-test`, `uboat-test`, `topics-test`, `modul-test`, rund 40 Stellen.
+- **Was bleibt:**
+  - die Warteschleifen selbst
+  - die kurze Pause nach dem Ende des Verbindungsaufbaus (Muster `welcome()` in `admin-test`, AGENTS.md)
+  - feste Pausen, die prüfen, dass etwas *nicht* geschieht. Auf Abwesenheit lässt sich nicht warten. Diese Stellen sind im Test kommentiert.
+- **Teil 2 offen:** die Szenarien der umgezogenen Bereiche in `admin-test` (rund 90 Pausen, auch für noch nicht umgezogene Bereiche), dazu `shoutout-test` und `aktiv-test` (Whitelist). Er folgt als eigener PR.
+
 **Übernommen als Regel oder später:** Jede neue Aufnahme in den Kern wird im PR mit zwei lesenden Bereichen begründet (Z13). Feste Wartezeiten in Tests werden beim Umzug des jeweiligen Bereichs ersetzt (Z11). `isQuiet` und `pollPaths` werden zusammengelegt, wenn `effects` umzieht (Z9).

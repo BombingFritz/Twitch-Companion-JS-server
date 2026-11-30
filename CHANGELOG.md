@@ -66,6 +66,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
   - **Fehler in Routen:** Ein Fehler in einer Route eines Moduls antwortet mit 500 und `{ "error": "Interner Fehler", "module": "<name>" }` ohne Stack und erscheint mit Modulname im Log.
 
 ### Tests
+- Feste Wartezeiten ersetzt (ADR 0027, Z11, Teil 1): `k9-test`, `bdu-test`, `kartei-test`, `uboat-test`, `topics-test` und `modul-test` warten auf das erwartete Ergebnis statt auf feste Pausen. Das macht sie schneller und robuster auf langsamen Rechnern. Bewusst feste Pausen (Prüfung, dass etwas nicht geschieht) sind kommentiert.
 - `test/modules-test.js`: Haken `quiet` (M27).
 - `test/modules-test.js`: Haken `effectTypes` (M26).
 - `test/modules-test.js`: Schritte nach dem Welcome einzeln einhängen (M25).

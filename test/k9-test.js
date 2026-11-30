@@ -16,14 +16,16 @@ const logs = []; const real = console.log; console.log = console.warn = console.
 const realNow = Date.now; let offset = 0; Date.now = () => realNow() + offset;
 require(serverPath);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// auf das erwartete Ergebnis warten statt fester Pausen (ADR 0027, Z11)
+const waitFor = async (cond, ms = 3000) => { const end = realNow() + ms; while (!cond() && realNow() < end) await sleep(20); return cond(); };
 const req = (method, p, body) => new Promise(res => { const r = http.request({ host: '127.0.0.1', port: PORT, path: p, method, headers: { 'Content-Type': 'application/json' } }, rs => { let d = ''; rs.on('data', c => d += c); rs.on('end', () => res(JSON.parse(d))); }); if (body) r.write(JSON.stringify(body)); r.end(); });
 (async () => {
-  await sleep(300);
+  await waitFor(() => logs.some(l => l.includes('Server läuft auf')) && sockets.length > 0);
   let lastId = null;
   http.get({ host: '127.0.0.1', port: PORT, path: '/api/bdu/stream' }, rs => rs.on('data', c => { const m = /event: request\ndata: (.*)\n/.exec(c.toString()); if (m) lastId = JSON.parse(m[1]).id; }));
-  await sleep(300);
+  await waitFor(() => logs.some(l => l.includes('Enigma-Widget verbunden')));
   sockets[0].emit('message', JSON.stringify({ metadata: { message_type: 'notification', subscription_type: 'channel.chat.message', message_id: 'm1' }, payload: { event: { chatter_user_id: '5', chatter_user_login: 'zuschauer', broadcaster_user_id: '1', message_id: 'cm1', message: { text: '!BdU Feindkontakt' }, badges: [] } } }));
-  await sleep(300);
+  await waitFor(() => lastId !== null);
   await req('POST', '/api/bdu/answer', { id: lastId, status: 'quota', error: 'Rate limit per minute' });
   const s1 = await req('GET', '/status');
   offset = 31 * 60 * 1000;

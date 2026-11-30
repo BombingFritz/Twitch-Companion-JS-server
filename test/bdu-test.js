@@ -52,7 +52,7 @@ const answer = (id, status, extra = {}) => req('POST', '/api/bdu/answer', { id, 
 const dailyCount = () => { rl.emit('line', 'bdu show'); const l = logs.filter(x => x.includes('heute angenommen:')).pop() || ''; const m = /heute angenommen: (\d+)/.exec(l); return m ? Number(m[1]) : null; };
 
 (async () => {
-  await sleep(300);
+  await waitFor(() => has(/Server läuft auf/) && sockets.length > 0);   // statt fester Pause (ADR 0027, Z11)
   http.get({ host: '127.0.0.1', port: PORT, path: '/api/bdu/stream' }, rs => {
     let buf = '';
     rs.on('data', c => { buf += c; let i; while ((i = buf.indexOf('\n\n')) >= 0) { const block = buf.slice(0, i); buf = buf.slice(i + 2); const m = /^event: request\ndata: (.*)$/m.exec(block); if (m) requests.push(JSON.parse(m[1])); } });
@@ -73,14 +73,19 @@ const dailyCount = () => { rl.emit('line', 'bdu show'); const l = logs.filter(x 
 
   // D3: zweiter Fehler binnen 2 min → keine zweite Störungsmeldung
   await answer(b1.request && b1.request.id, 'error', { error: 'Warteschlange voll' });
-  await sleep(100);
+  await waitFor(() => has(/Anfrage von @bert nicht angerechnet/));
   check('D3 Zweiter Fehler binnen 2 min: keine zweite Meldung, nur Log', posts.length === 1 && has(/Anfrage von @bert nicht angerechnet; keine Störungsmeldung \(letzte vor \d+ s\)/), JSON.stringify(posts));
 
   // D4: Nutzerlimit zurückgenommen → derselbe Zuschauer viermal hintereinander angenommen
   let accepted = 0;
   for (let i = 0; i < 4; i++) {
     const x = await ask('10', 'anna', `Frage ${i}`);
-    if (x.request) { accepted += 1; await answer(x.request.id, 'error', { error: 'kaputt' }); await sleep(50); }
+    if (x.request) {
+      accepted += 1;
+      const seen = logs.filter(l => l.includes('Anfrage von @anna nicht angerechnet')).length;
+      await answer(x.request.id, 'error', { error: 'kaputt' });
+      await waitFor(() => logs.filter(l => l.includes('Anfrage von @anna nicht angerechnet')).length > seen);
+    }
   }
   check('D4 Nutzerlimit nicht angerechnet: vier Anfragen in Folge angenommen', accepted === 4 && !has(/!BdU von @anna abgelehnt/), String(accepted));
   check('D5 Tageszähler nicht angerechnet: heute 0', dailyCount() === 0, logs.filter(x => x.includes('heute angenommen')).pop());

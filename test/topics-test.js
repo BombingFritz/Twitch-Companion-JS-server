@@ -19,12 +19,14 @@ class FakeWS extends EventEmitter { constructor() { super(); this.readyState = 1
 FakeWS.OPEN = 1;
 const haPosts = [];
 let haFails = false;
+let haAttempts = 0;    // auch gescheiterte Versuche (Z11: darauf warten statt fester Pause)
+let streamChecks = 0;  // GET /helix/streams: letzter Schritt nach dem Welcome
 const fakeAxios = {
   post: async (url, body) => {
-    if (url === HA_URL) { if (haFails) throw new Error('HA nicht erreichbar'); haPosts.push(body); }
+    if (url === HA_URL) { haAttempts += 1; if (haFails) throw new Error('HA nicht erreichbar'); haPosts.push(body); }
     return { data: { data: [] } };
   },
-  get: async () => ({ data: { data: [] } }),
+  get: async url => { if (String(url).includes('helix/streams')) streamChecks += 1; return { data: { data: [] } }; },
 };
 const rl = new EventEmitter();
 const orig = Module._load;
@@ -34,6 +36,8 @@ console.log = console.warn = console.error = (...a) => logs.push(a.map(x => type
 require(serverPath);
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Auf das erwartete Ergebnis warten statt fester Pausen (ADR 0027, Z11); cond darf asynchron sein
+const waitFor = async (cond, ms = 3000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await cond()) return true; await sleep(20); } return cond(); };
 const request = (p, { method = 'GET', headers = {}, body } = {}) => new Promise((res, rej) => {
   const req = http.request({ host: '127.0.0.1', port: PORT, path: p, method, headers: { ...(body !== undefined ? { 'Content-Length': Buffer.byteLength(body) } : {}), ...headers } }, r => {
     let d = ''; r.on('data', c => d += c); r.on('end', () => { let json = null; try { json = JSON.parse(d); } catch { /* kein JSON */ } res({ status: r.statusCode, json, text: d }); });
@@ -44,7 +48,7 @@ const JSON_TYPE = { 'Content-Type': 'application/json' };
 const press = (action, headers = {}) => request(`/api/topics/${action}`, { method: 'POST', headers: { ...JSON_TYPE, ...headers }, body: '{}' });
 const ADMIN = { Origin: `http://localhost:${PORT}`, ...JSON_TYPE };
 const results = []; const check = (name, cond, info = '') => results.push({ name, ok: !!cond, info });
-const cmd = async line => { rl.emit('line', line); await sleep(60); };
+const cmd = async line => { const mark = logs.length; rl.emit('line', line); await waitFor(() => logs.length > mark, 2000); };
 const statuses = s => s.items.map(i => i.status[0]).join('');
 let n = 0;
 const send = (message_type, subType, payload) => sockets[0].emit('message', JSON.stringify({ metadata: { message_type, subscription_type: subType, message_id: `m${++n}` }, payload }));
@@ -64,16 +68,19 @@ function connect(headers = {}) {
           if (ev && data && ev[1] === 'state') events.push(JSON.parse(data[1]));
         }
       });
-      setTimeout(() => resolve({ req, res, events, status: res.statusCode }), 100);
+      // fertig, sobald der erste Zustand da ist (Widget verbunden); abgelehnte Verbindungen sofort
+      const done = () => resolve({ req, res, events, status: res.statusCode });
+      if (res.statusCode !== 200) done(); else waitFor(() => events.length > 0).then(done);
     });
   });
 }
 
 (async () => {
   try {
-    await sleep(500);
+    await waitFor(() => sockets.length > 0 && logs.some(l => l.includes('Server läuft auf')), 5000);
     send('session_welcome', null, { session: { id: 's1', keepalive_timeout_seconds: 600 } });
-    await sleep(300);
+    await waitFor(() => streamChecks > 0, 15000);
+    await sleep(50);   // Ende des Verbindungsaufbaus nach dem letzten Schritt (Muster welcome() in admin-test, AGENTS.md)
     // Verbindung und Lesen
     const w1 = await connect({ Origin: 'null' });
     const w2 = await connect();
@@ -103,14 +110,14 @@ function connect(headers = {}) {
     const seq = [];
     for (let i = 0; i < 6; i++) seq.push(statuses((await press('next')).json.state));
     check('S10 Klickfolge 6 × weiter', seq.join(',') === 'aoo,eoo,eao,eeo,eea,eee', seq.join(','));
-    await sleep(100);
+    await waitFor(() => w1.events.length === 8 && w2.events.length === 8);
     check('S11 Beide Widgets bekommen jede Änderung', w1.events.length === 8 && w2.events.length === 8 && w1.events[7].complete, `${w1.events.length}/${w2.events.length}`);
-    await sleep(5300);
+    await waitFor(() => { const e = w1.events[w1.events.length - 1]; return !e.visible && e.hide_reason === 'auto'; }, 8000);   // nach TOPICS_AUTO_HIDE_MS (5 s)
     const last = w1.events[w1.events.length - 1];
     check('S12 Nach 5 s ausgeblendet (auto)', !last.visible && last.hide_reason === 'auto', JSON.stringify(last));
 
     // Effekte: kommen bei HA an, aber in keinem Log, nicht im Event-Log, nicht in der Statistik
-    await sleep(9000);
+    await waitFor(() => ['topic_active', 'topic_done', 'topics_complete'].every(t => haPosts.some(p => p.type === t)), 15000);   // Effekte mit 4 s Abstand
     const types = haPosts.map(p => p.type);
     check('S13 Topic-Effekte erreichen Home Assistant (gebündelt)', types.includes('topic_active') && types.includes('topic_done') && types.includes('topics_complete'), JSON.stringify(haPosts));
     const p0 = haPosts.find(p => p.type === 'topics_complete');
@@ -126,7 +133,7 @@ function connect(headers = {}) {
     // Ein/Aus und Zurück
     r = await press('toggle');
     check('S18 Ein/Aus zeigt die fertige Liste', r.json.state.visible && r.json.state.complete);
-    await sleep(5500);
+    await sleep(5500);   // bewusst fest: geprüft wird, dass nach 5 s NICHT ausgeblendet wird
     check('S19 Kein Ausblenden nach manuellem Einblenden', (await request('/api/topics')).json.visible);
     r = await press('back');
     check('S20 Zurück', statuses(r.json.state) === 'eea');
@@ -135,19 +142,23 @@ function connect(headers = {}) {
     await cmd('topics debug on');
     const dbgStart = logs.length;
     await press('next');
-    await sleep(7000);
+    await waitFor(() => logs.slice(dbgStart).some(l => /Effekt ausgelöst: topic_done/.test(l)), 12000);
     const dbg = logs.slice(dbgStart);
     check('S21 Testmodus: Tastendruck, HTTP und Effekt im Log', dbg.some(l => /\[Topics\] Taste next/.test(l)) && dbg.some(l => /\[HTTP\] POST \/api\/topics\/next/.test(l)) && dbg.some(l => /Effekt ausgelöst: topic_done/.test(l)), JSON.stringify(dbg));
     await cmd('topics debug off');
     const offStart = logs.length;
     await press('back');
-    await sleep(200);
+    await sleep(200);   // bewusst fest: geprüft wird, dass NICHTS mehr im Log erscheint
     check('S22 Testmodus aus: wieder still', !logs.slice(offStart).some(l => /Topics\] Taste|\[HTTP\].*topics/.test(l)), JSON.stringify(logs.slice(offStart)));
 
     // HA-Fehler: einmal sichtbar, nicht je Tastendruck
     haFails = true;
     const errStart = logs.length;
-    await press('next'); await sleep(3000); await press('back'); await press('next'); await sleep(7000);
+    await press('next');
+    await waitFor(() => logs.slice(errStart).some(l => /Home Assistant Webhook \(Intro-Topics\)/.test(l)), 12000);
+    const attemptsAfterFirst = haAttempts;
+    await press('back'); await press('next');
+    await waitFor(() => haAttempts > attemptsAfterFirst, 12000);   // weiterer gescheiterter Versand, der nicht erneut gemeldet werden darf
     const errLines = logs.slice(errStart).filter(l => /Home Assistant Webhook \(Intro-Topics\)/.test(l));
     check('S23 Kaputter Webhook: Fehler genau einmal gemeldet', errLines.length === 1, JSON.stringify(logs.slice(errStart)));
     haFails = false;
@@ -160,7 +171,7 @@ function connect(headers = {}) {
 
     // Modulschalter
     await cmd('topics deactivate');
-    await sleep(100);
+    await waitFor(() => w1.events[w1.events.length - 1].enabled === false);
     r = await press('next');
     const off = w1.events[w1.events.length - 1];
     check('S26 Modul aus: 503, Widgets erfahren enabled false, gespeichert', r.status === 503 && off.enabled === false && JSON.parse(fs.readFileSync('modules.json', 'utf8')).topics === false, `${r.status} ${JSON.stringify(off)}`);
@@ -177,7 +188,7 @@ function connect(headers = {}) {
     r = await request('/api/admin/topics', { method: 'POST', headers: ADMIN, body: JSON.stringify({ items: ['Begrüßung', 'Neues', 'Plan', 'Fragen'], display: { title: 'Agenda', background: { vertikal: 'transparent' } } }) });
     const saved = JSON.parse(fs.readFileSync('topics.json', 'utf8'));
     check('S31 Liste und Anzeige gespeichert', r.status === 200 && saved.items.length === 4 && saved.display.title === 'Agenda' && saved.display.background.vertikal === 'transparent' && saved.display.background.horizontal === 'transparent', r.text);
-    await sleep(100);
+    await waitFor(() => w1.events[w1.events.length - 1].total === 4);
     check('S32 Widgets bekommen neue Liste und Anzeige', w1.events[w1.events.length - 1].total === 4 && w1.events[w1.events.length - 1].display.title === 'Agenda');
     r = await request('/api/admin/topics', { method: 'POST', headers: ADMIN, body: JSON.stringify({ items: [] }) });
     check('S33 Ungültige Liste: 400, Datei unverändert', r.status === 400 && JSON.parse(fs.readFileSync('topics.json', 'utf8')).items.length === 4, r.text);
@@ -189,20 +200,21 @@ function connect(headers = {}) {
     // Neuer Stream setzt zurück, Wiederaufnahme nicht
     await press('next'); await press('next');
     send('notification', 'stream.online', { event: { id: 'stream-1', type: 'live', started_at: new Date().toISOString() } });
-    await sleep(300);
+    await waitFor(() => logs.some(l => /Neuer Stream – Intro-Topics zurückgesetzt/.test(l)));
     let st = (await request('/api/topics')).json;
     check('S36 Neuer Stream: zurückgesetzt und ausgeblendet', st.step === 0 && !st.visible && logs.some(l => /Neuer Stream – Intro-Topics zurückgesetzt/.test(l)), JSON.stringify(st));
     await press('next'); await press('next');
     send('notification', 'stream.offline', { event: {} });
-    await sleep(100);
+    await waitFor(() => logs.some(l => l.includes('Twitch meldet: Stream ist offline')));
+    const onlineSeen = logs.filter(l => l.includes('Stream gestartet – Whitelist-Shoutout-Tracking')).length;
     send('notification', 'stream.online', { event: { id: 'stream-1b', type: 'live', started_at: new Date().toISOString() } });
-    await sleep(300);
+    await waitFor(() => logs.filter(l => l.includes('Stream gestartet – Whitelist-Shoutout-Tracking')).length > onlineSeen);   // Ereignis verarbeitet
     st = (await request('/api/topics')).json;
     check('S37 Wiederaufnahme nach Unterbrechung: Stand bleibt', st.step === 1, JSON.stringify(st));
 
     // Verbindungen schließen
     w1.req.destroy(); w2.req.destroy();
-    await sleep(200);
+    await waitFor(async () => (await request('/api/admin/overview', { headers: { Origin: `http://localhost:${PORT}` } })).json.topics.clients === 0);
     r = await request('/api/admin/overview', { headers: { Origin: `http://localhost:${PORT}` } });
     check('S38 Getrennte Widgets werden abgemeldet', r.json.topics.clients === 0, JSON.stringify(r.json.topics));
   } catch (err) {

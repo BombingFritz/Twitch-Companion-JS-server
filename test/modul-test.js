@@ -23,9 +23,10 @@ const sockets = [];
 class FakeWS extends EventEmitter { constructor() { super(); this.readyState = 1; sockets.push(this); } close() { this.emit('close'); } terminate() { this.emit('close'); } }
 FakeWS.OPEN = 1;
 const chatPosts = [];
+let streamChecks = 0;   // GET /helix/streams: letzter Schritt nach dem Welcome
 const fakeAxios = {
   post: async (url, body) => { if (url.includes('/chat/messages')) chatPosts.push(body); return { data: { data: [] } }; },
-  get: async (url) => url.includes('/helix/channels') ? { data: { data: [{ game_name: 'UBOAT' }] } } : { data: { data: [] } },
+  get: async (url) => { if (url.includes('helix/streams')) streamChecks += 1; return url.includes('/helix/channels') ? { data: { data: [{ game_name: 'UBOAT' }] } } : { data: { data: [] } }; },
 };
 const rl = new EventEmitter();
 const orig = Module._load;
@@ -35,6 +36,8 @@ console.log = console.warn = console.error = (...a) => logs.push(a.map(x => type
 require(serverPath);
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Auf das erwartete Ergebnis warten statt fester Pausen (ADR 0027, Z11)
+const waitFor = async (cond, ms = 3000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await cond()) return true; await sleep(20); } return cond(); };
 let n = 0;
 const send = (message_type, subType, payload) => sockets[0].emit('message', JSON.stringify({ metadata: { message_type, subscription_type: subType, message_id: `m${++n}` }, payload }));
 const chat = (login, text) => send('notification', 'channel.chat.message', { event: {
@@ -44,8 +47,14 @@ const postJson = (p, body) => new Promise((res, rej) => { const data = JSON.stri
 const results = []; const check = (name, cond, info = '') => results.push({ name, ok: !!cond, info });
 const has = re => logs.some(l => re.test(l));
 const fileState = () => { try { return JSON.parse(fs.readFileSync('modules.json', 'utf8')); } catch { return null; } };
-const cmd = async line => { rl.emit('line', line); await sleep(50); };
-async function ask(login, text) { const before = chatPosts.length; chat(login, text); await sleep(200); return chatPosts.length > before ? chatPosts[chatPosts.length - 1] : null; }
+const cmd = async line => { const mark = logs.length; rl.emit('line', line); await waitFor(() => logs.length > mark, 2000); };
+// fertig bei einer Chat-Antwort, einer Anfrage an das Widget oder der Logzeile, dass der Befehl ignoriert wurde
+async function ask(login, text) {
+  const before = chatPosts.length, sseBefore = sseRequests.length, mark = logs.length;
+  chat(login, text);
+  await waitFor(() => chatPosts.length > before || sseRequests.length > sseBefore || logs.slice(mark).some(l => l.includes(`@${login} `) && /ignoriert|Kein Soldbuch/.test(l)));
+  return chatPosts.length > before ? chatPosts[chatPosts.length - 1] : null;
+}
 
 // Enigma-Widget-Attrappe: sammelt "request"-Ereignisse
 const sseRequests = [];
@@ -69,10 +78,11 @@ function connectWidget() {
 }
 
 (async () => {
-  await sleep(500);
+  await waitFor(() => sockets.length > 0 && has(/Server läuft auf/), 5000);
   send('session_welcome', null, { session: { id: 's1', keepalive_timeout_seconds: 600 } });
-  await sleep(300);
-  await connectWidget(); await sleep(100);
+  await waitFor(() => streamChecks > 0, 15000);
+  await sleep(50);   // Ende des Verbindungsaufbaus nach dem letzten Schritt (Muster welcome() in admin-test, AGENTS.md)
+  await connectWidget(); await waitFor(() => has(/Enigma-Widget verbunden/));
 
   if (scenario === 'schalten') {
     check('M1 ohne modules.json: Startanzeige BdU-Chat aktiviert', has(/^BdU-Chat: aktiviert$/) && has(/^UBOAT-Soldbuch: an \(Spielstände: .*\)$/));
@@ -97,7 +107,7 @@ function connectWidget() {
     await cmd('bdu deactivate');
     check('M10 deaktivieren verwirft offene Anfragen', has(/\[BdU\] Offene Anfragen verworfen/));
     const ans = await postJson('/api/bdu/answer', { id: sseRequests[0] && sseRequests[0].id, status: 'ok', text: 'Weitermachen.' });
-    await sleep(100);
+    await sleep(100);   // bewusst fest: geprüft wird, dass NICHTS gepostet wird
     check('M11 späte Antwort des Widgets wird nicht gepostet', ans.status === 404 && !chatPosts.some(p => p.message.startsWith('FT vom BdU')), `${ans.status} ${JSON.stringify(chatPosts)}`);
 
     r = await ask('kobold', '!soldbuch');
@@ -108,8 +118,8 @@ function connectWidget() {
     check('M14 deaktiviert: !soldbuch ignoriert, Hinweis nur in der Konsole', r === null && has(/!soldbuch von @alpaka ignoriert – UBOAT-Soldbuch deaktiviert/));
     await cmd('uboat show');
     check('M15 uboat show nennt den Schalter', has(/^UBOAT-Soldbuch: deaktiviert \("uboat activate" schaltet ein\)$/));
-    send('notification', 'channel.update', { event: { broadcaster_user_id: '1', category_name: 'Korea. IL-2 Series' } }); await sleep(100);
-    send('notification', 'channel.update', { event: { broadcaster_user_id: '1', category_name: 'UBOAT' } }); await sleep(100);
+    send('notification', 'channel.update', { event: { broadcaster_user_id: '1', category_name: 'Korea. IL-2 Series' } }); await waitFor(() => has(/Twitch-Kategorie: Korea\. IL-2 Series \(channel\.update\)/));
+    send('notification', 'channel.update', { event: { broadcaster_user_id: '1', category_name: 'UBOAT' } }); await waitFor(() => has(/Twitch-Kategorie: UBOAT \(channel\.update\)/));
     check('M16 Kategoriewechsel meldet „deaktiviert“', has(/Twitch-Kategorie: UBOAT \(channel\.update\) – UBOAT-Soldbuch deaktiviert/));
     await cmd('uboat activate');
     check('M17 uboat activate: gespeichert', fileState()?.uboat === true && has(/UBOAT-Soldbuch aktiviert \(gespeichert/));
