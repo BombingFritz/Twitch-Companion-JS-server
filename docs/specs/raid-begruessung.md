@@ -32,3 +32,5 @@ Eingehende Raids automatisch im Chat begrüßen und die Raid-Statistik pflegen.
 
 ## Berührte Funktionen/Dateien
 `enqueueRaidEvent`, `processRaidQueue`, `handleRaidEvent`, `trackRaid`, `getRanks`, `getLeaderboardText`, `build*Message`, `handleChatCommand`; `raids.json`
+
+Seit Schritt 4 von ADR 0027 (30.11.2026) in `modules/raid/index.js`. Dort heißt `handleChatCommand` jetzt `handleRaidstats`, `!raidstats` meldet das Modul als Chat-Befehl an. Verhalten, Texte und Logzeilen unverändert. Ausgehende Raids behandelt weiter die Statistik in `server.js`.

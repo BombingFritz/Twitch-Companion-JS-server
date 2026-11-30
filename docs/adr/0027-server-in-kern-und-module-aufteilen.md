@@ -466,3 +466,11 @@ Ergänzt „Während des Umbaus“:
 - **Z11:** Das Szenario `chat-bruecke` in `admin-test` wartet auf Ergebnisse statt fester Pausen.
 
 **Übernommen als Regel oder später:** Jede neue Aufnahme in den Kern wird im PR mit zwei lesenden Bereichen begründet (Z13). Feste Wartezeiten in Tests werden beim Umzug des jeweiligen Bereichs ersetzt (Z11). `isQuiet` und `pollPaths` werden zusammengelegt, wenn `effects` umzieht (Z9).
+
+**Präzisiert beim Umzug von `raid` (30.11.2026), von Claude festgelegt:**
+- **Was im Modul steht:** Warteschlange und Begrüßung eingehender Raids, Shoutout nach dem Raid, Raid-Statistik (`raids.json`), `!raidstats`, das Abo `channel.raid` für eingehende Raids und die Chat-Funktionen `raid` und `raidstats`.
+- **Ausgehende Raids bleiben bei der Statistik:** Das zweite Abo (`from_broadcaster_user_id`) und das Ende der Stream-Erfassung gehören zu `stats`. Der bisherige gemeinsame Empfänger ist deshalb geteilt: erst der Empfänger der Statistik in `server.js` (nur ausgehend), dann der des Moduls (nur eingehend). Den Zähler `raids` erhöht das Modul über `ctx.stats` vor dem Einreihen, wie bisher.
+- **`!raidstats` prüft selbst:** Der Befehl nutzt nicht `modOnly` und `cooldownMs` des Modul-Hosts, weil deren Logzeilen anders lauten. Er prüft Mod-Status, Abklingzeit und „die ganze Nachricht ist `!raidstats`“ selbst, mit den bisherigen Zeilen. `server.js` hängt ihn an der bisherigen Stelle am Anfang der Chat-Kette ein. Neu: Wie alle Modulbefehle wird er aus einem fremden Kanal im geteilten Chat ignoriert.
+- **`SERVER_CHAT_COMMANDS` bleibt als leere Liste:** Der Modul-Host und die Chat-Brücke lesen sie weiter. Der Architekturtest akzeptiert eine leere Liste (T16); die Erkennung selbst prüft T15.
+- **Was in `server.js` bleibt:** `raid_queue_length` in `/status` über `queueLength()`, bis `/status` mit `admin` umzieht.
+- **Z11:** `jahr-test` wartet auf Ergebnisse. `shoutout-test` und `aktiv-test` sind schon mit Z11 Teil 2 umgestellt.

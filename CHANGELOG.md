@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Changed
+- Die Raid-Begrüßung ist ein Modul (`modules/raid/`, ADR 0027, Schritt 4), ohne Änderung der Texte und Logzeilen:
+  - **Im Modul:** Warteschlange, Begrüßung, Shoutout nach dem Raid, Raid-Statistik (`raids.json`), `!raidstats`, Abo und Empfänger für eingehende Raids, Chat-Funktionen `raid` und `raidstats`.
+  - **Bleibt in `server.js`:** ausgehende Raids (Ende der Stream-Erfassung) bei der Statistik. `server.js` beantwortet keinen Chat-Befehl mehr selbst, `SERVER_CHAT_COMMANDS` ist leer.
+  - **Kleine Änderung:** `!raidstats` aus einem fremden Kanal im geteilten Chat (Shared Chat) wird jetzt ignoriert, wie alle Chat-Befehle der Module.
+  - **Tests:** `jahr-test` wartet auf Ergebnisse statt fester Pausen (Z11). Der Architekturtest akzeptiert eine leere Liste `SERVER_CHAT_COMMANDS` (T16).
+  - **Vergleich mit `5e44516`:** Vertragstest und Golden Master ohne neue Abweichung.
 - Die Chat-Brücke ist ein Modul (`modules/chat-bridge/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens:
   - **Im Modul:** `/api/chat/stream`, `POST /api/chat/send`, `/api/chat/active`, `/api/twitch/channel`, Weiterleitung, aktive Chatter, Meldungen zu `!privat`, Raid und Abstimmung, Chat-Funktionen `rimworld` und `coinflip`.
   - **Weiterleitung und Raid-Meldung** laufen als eigene EventSub-Empfänger vor denen von `server.js`. Ein Fehler darin hält die Chat-Befehle nicht mehr auf.
