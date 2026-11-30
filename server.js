@@ -32,6 +32,7 @@ const { createWhitelistModule } = require('./modules/whitelist');
 const { createPrivacyModule, PRIVACY_ANON_NAME } = require('./modules/privacy');
 const { createKarteiModule } = require('./modules/kartei');
 const { createPredictionsModule } = require('./modules/predictions');
+const { createEffectsModule } = require('./modules/effects');
 
 const app = express();
 const {
@@ -53,7 +54,7 @@ const {
 const RAID_FILE = './raids.json';
 // events.json, effect_mode.json, stream_stats.json und stream_reports/: Dateinamen in core/config.js (core/effects.js, core/stats.js)
 // Konsolenbefehle, die der rl.on('line')-Handler unten selbst behandelt; Module dürfen sie nicht noch einmal anmelden (core/modules.js)
-const CONSOLE_COMMANDS_IN_SERVER = ['bot', 'effects', 'events', 'help', 'http'];
+const CONSOLE_COMMANDS_IN_SERVER = ['bot', 'help', 'http'];
 // modules.json und privacy_optouts.json: Dateinamen in core/config.js, Stand in core/state.js
 // Per Konsole und Webkonsole schaltbare Bereiche, die noch hier stehen, Standard: an. Umgezogene Module melden ihren Schalter
 // selbst an (Haken switchable). MODULE_ORDER legt nur die Reihenfolge der Anzeige fest (Konsole, Webkonsole, modules.json).
@@ -64,7 +65,6 @@ const MODULE_OFF_TEXT = {};   // Hinweis beim Ausschalten, sonst: Befehle im Cha
 // Stream-Kartei (ADR 0026, docs/specs/stream-kartei.md): Modul modules/kartei (ADR 0027), Konstanten dort
 
 // Stream-Deck-Anbindung (ADR 0020, docs/specs/stream-deck.md); Intro-Topics ist ein Modul (modules/topics, ADR 0027)
-const SILENT_EFFECT_TYPES = new Set(['topic_active', 'topic_done', 'topics_complete']);   // in keinem Log, keine Statistik (Nutzer, 12.11.2026)
 const DECK_PATH = '/api/deck';
 
 // !privat (ADR 0022): Modul modules/privacy (ADR 0027), Konstanten dort; PRIVACY_ANON_NAME kommt von dort auch für die Statistik
@@ -105,13 +105,7 @@ const RAID_YEARLY_FROM_YEAR = 2027;               // Raid-Statistik ab diesem Ja
 
 // Bündeln, Mindestabstand und Effekt-Modus der Effekte: core/config.js und core/effects.js
 
-// Entdoppelung der Effekte (siehe Abschnitt "ENTDOPPELUNG" weiter unten); die der EventSub-Nachrichten liegt in core/eventsub.js
-const SUB_DEDUPE_WINDOW_MS = 60 * 1000;           // Sicherheitsnetz: derselbe Nutzer nicht mehrfach als Sub-Effekt
-const FOLLOW_DEDUPE_WINDOW_MS = 60 * 1000;        // Follow/Unfollow/Follow desselben Nutzers
-
-// Protokoll der Sub-Ereignisse: Stufen lesbar, Ankündigungen, die anderswo ausgewertet werden, nicht als „nicht ausgewertet“ melden
-const SUB_TIER_LABELS = { 1000: 'Stufe 1', 2000: 'Stufe 2', 3000: 'Stufe 3' };
-const CHAT_NOTICES_HANDLED_ELSEWHERE = ['raid'];   // eingehende Raids kommen über channel.raid
+// Follow-, Sub- und Gift-Effekte samt Entdoppelung je Nutzer: Modul modules/effects (ADR 0027), Konstanten dort
 
 // EventSub-WebSocket: Adresse, Keepalive und Wiederverbindung in core/config.js und core/eventsub.js
 
@@ -144,7 +138,6 @@ const HTTP_QUIET_WIDGET_PATHS = ['/api/twitch/stream', '/api/stream/lucky',
 const STATS_EXCLUDED_CHATTERS = ['nightbot', 'streamelements', 'derbdu'];   // zählen nicht als Chatnachricht; wird später im Reiter „Whitelist“ bearbeitbar
 const ADMIN_MODULES_PATH = '/api/admin/modules';
 const ADMIN_CHAT_SENDER_PATH = '/api/admin/chat/sender';   // Absender je Chat-Funktion (Spec bot-account.md)
-const ADMIN_EFFECT_MODE_PATH = '/api/admin/effects/mode';
 const ADMIN_JSON_LIMIT = '1kb';                   // Webkonsole-Aktionen senden nur kurze JSON-Objekte
 
 // BdU-Chat (!BdU, ADR 0014, docs/specs/bdu-chat.md): Modul modules/bdu (ADR 0027), Konstanten dort
@@ -369,9 +362,10 @@ const effects = createEffects({
   writeJson: writeJsonAtomic,
   stats,
   logIfChanged,
-  silentTypes: SILENT_EFFECT_TYPES,
+  // Still und Text der Logzeile je Effekttyp melden die Module an (Haken effectTypes); unbekannte Typen: Metadaten als Text
+  silentTypes: { has: type => moduleHost.isSilentEffect(type) },
   silentVisible: moduleHost.silentEffectsVisible,
-  describe: describeEffect,
+  describe: (type, meta, count) => moduleHost.describeEffect(type, meta, count) ?? JSON.stringify(meta),
 });
 
 // EventSub-Verbindung (core/eventsub.js); hier schon erzeugt, damit Module createSubscription direkt bekommen.
@@ -470,17 +464,15 @@ const predictionsModule = moduleHost.add(createPredictionsModule({
   requireAdminWrite,
   adminJsonLimit: ADMIN_JSON_LIMIT,
 }));
-
-// Text der Logzeile "Effekt ausgelöst: …" je Effekttyp; der Effektdienst (core/effects.js) kennt die Typen der Bereiche nicht.
-// Zieht mit den Bereichen um (Follow/Sub/Gift mit effects, Topics mit dem Modul).
-function describeEffect(type, meta, count) {
-  if (type === 'follow') return count > 1 ? `${count} neue Follower, zuletzt @${meta.userName}` : `@${meta.userName}`;
-  if (type === 'sub')    return count > 1 ? `${count} neue Subs, zuletzt @${meta.userName}` : `@${meta.userName}`;
-  if (type === 'gift')   return `@${meta.userName} verschenkt ${meta.giftCount || 1} Sub(s)`;
-  if (type === 'topic_active' || type === 'topic_done') return `Thema ${meta.index + 1}/${meta.total} „${meta.title}“`;
-  if (type === 'topics_complete') return `alle ${meta.total} Themen erledigt`;
-  return JSON.stringify(meta);
-}
+// Follow-, Sub- und Gift-Effekte und die Bedienteile des Effektdienstes (ADR 0027 Schritt 4); der Dienst selbst ist core/effects.js
+moduleHost.add(createEffectsModule({
+  effects,
+  stats,
+  twitch: { getValidAccessToken, loadTokens },
+  createSubscription: eventsub.createSubscription,
+  requireAdminWrite,
+  adminJsonLimit: ADMIN_JSON_LIMIT,
+}));
 
 // ═══════════════════════════════════════════════════════════════════
 // TEXTBAUSTEINE FÜR RAID-BEGRÜSSUNG (je 3 Zufallsvarianten)
@@ -722,29 +714,8 @@ app.get(STREAM_LUCKY_PATH, (req, res) => {
 
 moduleHost.mountRoutes(app, 'widget', 'subgoal');   // Sub-Goal (modules/subgoal): /api/twitch/subcounter, an seiner bisherigen Stelle
 
-app.get('/api/homeassistant/events', (req, res) => {
-  const log = effects.eventLog();
-  const last = log[log.length - 1] || null;
-
-  res.json({
-    lastEvent: last,
-    recentEvents: log.slice(-20),
-    counts: {
-      follow: log.filter(e => e.type === 'follow').length,
-      sub: log.filter(e => e.type === 'sub').length,
-      gift: log.filter(e => e.type === 'gift').length
-    },
-    totalLogged: log.length
-  });
-});
-
-// Aktuellen Modus + Queue-Status abfragen (z.B. für ein Status-Widget)
-app.get('/api/effects/mode', (req, res) => {
-  res.json({
-    mode: effects.mode(),
-    queueLength: effects.queueLength()
-  });
-});
+// Effekte (modules/effects): /api/homeassistant/events, /api/effects/mode, an der bisherigen Stelle
+moduleHost.mountRoutes(app, 'widget', 'effects');
 
 // ═══════════════════════════════════════════════════════════════════
 // INTRO-TOPICS UND STREAM DECK (ADR 0020, ADR 0021) – nur vom eigenen Rechner
@@ -986,15 +957,14 @@ app.post(ADMIN_CHAT_SENDER_PATH, requireAdminWrite, express.json({ limit: ADMIN_
 // Ergebniszeilen an/aus (modules/predictions): POST /api/admin/chat/results, an der bisherigen Stelle
 moduleHost.mountRoutes(app, 'admin', 'predictions');
 
-// Endpunkte der Module für die Webkonsole, nach dem Schutz app.use('/api/admin', …) (Intro-Topics: /api/admin/topics…)
-moduleHost.mountRoutes(app, 'admin');
+// Intro-Topics (modules/topics): /api/admin/topics…, nach dem Schutz app.use('/api/admin', …), an der bisherigen Stelle
+moduleHost.mountRoutes(app, 'admin', 'topics');
 
-app.post(ADMIN_EFFECT_MODE_PATH, requireAdminWrite, express.json({ limit: ADMIN_JSON_LIMIT }), (req, res) => {
-  const mode = req.body && req.body.mode;
-  if (!effects.modes.includes(mode)) return res.status(400).json({ error: 'Ungültiger Modus. Erlaubt: auto, off' });
-  effects.setMode(mode);
-  res.json({ ok: true, mode });
-});
+// Effekte (modules/effects): POST /api/admin/effects/mode, an der bisherigen Stelle
+moduleHost.mountRoutes(app, 'admin', 'effects');
+
+// Endpunkte der übrigen Module für die Webkonsole (heute keine; jedes umgezogene Modul hängt oben an seiner Stelle)
+moduleHost.mountRoutes(app, 'admin');
 
 let adminExitRequested = false;
 
@@ -1034,14 +1004,7 @@ let isProcessingQueue = false;
 
 // Shoutouts dieser Stream-Session (Raid und Whitelist): core/state.js
 
-// ═══════════════════════════════════════════════════════════════════
-// ENTDOPPELUNG – verhindert doppelte Effekte für dasselbe Ereignis
-// ═══════════════════════════════════════════════════════════════════
-
-const recentSubByUser = new Map();  // user_id/login -> Zeitstempel des letzten Sub-Effekts
-const recentFollowByUser = new Map();
-
-// Entdopplung je Nutzer (wasRecentlyTriggered): lib/recent.js
+// Entdoppelung der Follow-, Sub- und Gift-Effekte je Nutzer: modules/effects (wasRecentlyTriggered aus lib/recent.js)
 
 // ═══════════════════════════════════════════════════════════════════
 // EVENTSUB – ANMELDUNG (core/eventsub.js, ADR 0027 Schritt 3d)
@@ -1060,9 +1023,7 @@ eventsub.afterWelcome('stream', subscribeToStreamOnline);
 eventsub.afterWelcome('stats', subscribeToStreamOffline);
 moduleHost.mountEventSub(eventsub, 'welcome', 'predictions', [0, 1]);   // Abos channel.poll.* und channel.prediction.* (modules/predictions)
 eventsub.afterWelcome('stats', subscribeToShoutoutCreate);
-eventsub.afterWelcome('effects', subscribeToSubscriptions);
-eventsub.afterWelcome('effects', subscribeToChatNotifications);
-eventsub.afterWelcome('effects', subscribeToFollows);
+moduleHost.mountEventSub(eventsub, 'welcome', 'effects');   // Abos channel.subscribe…, channel.chat.notification, channel.follow (modules/effects)
 eventsub.afterWelcome('state', subscribeToChannelUpdate);
 moduleHost.mountEventSub(eventsub, 'welcome', 'subgoal');   // Goal-Abos und Ausgangsstand (modules/subgoal), an der bisherigen Stelle
 moduleHost.mountEventSub(eventsub, 'welcome', 'predictions', [2, 3]);   // ebenso Ausgangsstand von Wette und Abstimmung (modules/predictions)
@@ -1125,26 +1086,8 @@ eventsub.on('stream.online', 'stream', async onlineEvent => {
 moduleHost.mountEventSub(eventsub, 'handlers', 'whitelist');   // channel.chat.message und stream.online (modules/whitelist), an der bisherigen Stelle
 moduleHost.mountEventSub(eventsub, 'handlers', 'bdu');   // stream.online (modules/bdu), an der bisherigen Stelle
 
-eventsub.on('channel.follow', 'effects', evt => {
-  console.log(`Neuer Follow: @${evt.user_login}`);
-  if (wasRecentlyTriggered(recentFollowByUser, evt.user_id, FOLLOW_DEDUPE_WINDOW_MS)) {
-    console.log(`Follow-Effekt für @${evt.user_login} übersprungen – innerhalb von ${FOLLOW_DEDUPE_WINDOW_MS / 1000}s bereits ausgelöst`);
-  } else {
-    stats.count('follows');
-    effects.schedule('follow', { userName: evt.user_login, userId: evt.user_id });
-  }
-});
-
-eventsub.on('channel.chat.notification', 'effects', evt => handleChatNotification(evt));
-
-// Diese Events treffen oft Sekunden VOR der Chat-Ankündigung ein. Sie werden nur protokolliert;
-// die Effekte löst die Chat-Ankündigung aus (channel.chat.notification, handleChatNotification),
-// den Sub-Goal-Stand liefern die Goal-Ereignisse (modules/subgoal).
-for (const subType of ['channel.subscribe', 'channel.subscription.gift', 'channel.subscription.message']) {
-  eventsub.on(subType, 'effects', evt => {
-    console.log(`Sub-Event (${subType}): ${evt.user_name || evt.user_login || 'anonym'}${describeSubEvent(subType, evt)}`);
-  });
-}
+// channel.follow, channel.chat.notification, channel.subscribe… (modules/effects), an der bisherigen Stelle
+moduleHost.mountEventSub(eventsub, 'handlers', 'effects');
 
 // Empfänger der Module (z. B. modules/subgoal: channel.goal.*, stream.online), jeweils nach denen von server.js
 moduleHost.mountEventSub(eventsub, 'handlers');
@@ -1251,126 +1194,11 @@ async function subscribeToStreamOnline(sessionId) {
   }
 }
 
-async function subscribeToSubscriptions(sessionId) {
-  try {
-    await getValidAccessToken();
-    const tokens = loadTokens();
-    const condition = { broadcaster_user_id: tokens.broadcaster_id };
-
-    const subTypes = ['channel.subscribe', 'channel.subscription.gift', 'channel.subscription.message'];
-    for (const type of subTypes) {
-      await createEventSubSubscription(sessionId, type, '1', condition);
-      console.log(`${type}-Subscription aktiv`);
-    }
-  } catch (err) {
-    console.error('Fehler beim Abonnieren der Sub-Events:', err.response?.data || err.message);
-  }
-}
-
-async function subscribeToChatNotifications(sessionId) {
-  try {
-    await getValidAccessToken();
-    const tokens = loadTokens();
-    await createEventSubSubscription(sessionId, 'channel.chat.notification', '1', { broadcaster_user_id: tokens.broadcaster_id, user_id: tokens.broadcaster_id });
-    console.log('Chat-Notification-Subscription aktiv (löst Sub-/Gift-Effekte aus, sobald die Meldung im Chat erscheint)');
-  } catch (err) {
-    console.error('Fehler beim Abonnieren von channel.chat.notification (ohne diese Subscription gibt es KEINE Sub-/Gift-Effekte!):', err.response?.data || err.message);
-  }
-}
-
-// Wertet Chat-Ankündigungen aus und speist die Effekte ein – exakt dann, wenn
-// Twitch die Meldung im Chat anzeigt. Effekt-Typen und Metadaten bleiben
-// identisch zu früher ('sub' mit userName, 'gift' mit userName/giftCount),
-// damit die Home-Assistant-Webhooks unverändert ankommen.
 // Broadcaster, genutzte Chat-Bots und Nachrichten aus fremden Kanälen (Shared Chat) zählen nicht (ADR 0019)
 function isCountedChatter(evt) {
   if (evt.source_broadcaster_user_id && evt.source_broadcaster_user_id !== evt.broadcaster_user_id) return false;
   if (evt.chatter_user_id === evt.broadcaster_user_id) return false;
   return !STATS_EXCLUDED_CHATTERS.includes(String(evt.chatter_user_login).toLowerCase());
-}
-
-function handleChatNotification(evt) {
-  const noticeType = evt.notice_type;
-
-  // Shared Chat: Ankündigungen aus anderen Kanälen nicht als eigene Subs werten
-  if (evt.source_broadcaster_user_id && evt.source_broadcaster_user_id !== evt.broadcaster_user_id) return;
-
-  const userName = evt.chatter_is_anonymous ? 'anonym' : (evt.chatter_user_login || evt.chatter_user_name);
-
-  if (noticeType === 'sub' || noticeType === 'resub') {
-    // Gifted Sub/Resub: der Effekt kommt über die Gift-Ankündigung des Schenkenden
-    if ((evt.sub && evt.sub.is_gift) || (evt.resub && evt.resub.is_gift)) {
-      console.log(`Chat-Ankündigung (${noticeType}) für @${userName} übersprungen – Gift-Empfänger`);
-      return;
-    }
-    if (wasRecentlyTriggered(recentSubByUser, evt.chatter_user_id || userName, SUB_DEDUPE_WINDOW_MS)) {
-      console.log(`Sub-Effekt für @${userName} übersprungen – innerhalb von ${SUB_DEDUPE_WINDOW_MS / 1000}s bereits ausgelöst`);
-      return;
-    }
-    console.log(`Chat-Ankündigung (${noticeType}): @${userName}${describeSubNotice(evt[noticeType])}`);
-    stats.count('subs');
-    effects.schedule('sub', { userName });
-    return;
-  }
-
-  // Gift-Bomb: EINE Kopfzeile pro Verschenk-Vorgang -> genau ein Gift-Effekt
-  if (noticeType === 'community_sub_gift') {
-    const total = (evt.community_sub_gift && evt.community_sub_gift.total) || 1;
-    console.log(`Chat-Ankündigung (Gift-Bomb): @${userName} verschenkt ${total} Sub(s)`);
-    stats.count('gifts', total);
-    effects.schedule('gift', { userName, giftCount: total });
-    return;
-  }
-
-  // Einzelne Gift-Meldungen: gehören sie zu einem Gift-Bomb (community_gift_id gesetzt),
-  // werden sie ignoriert; echte Einzel-Gifts lösen selbst einen Gift-Effekt aus.
-  if (noticeType === 'sub_gift') {
-    if (evt.sub_gift && evt.sub_gift.community_gift_id) return;
-    console.log(`Chat-Ankündigung (Einzel-Gift): @${userName}`);
-    stats.count('gifts');
-    effects.schedule('gift', { userName, giftCount: 1 });
-    return;
-  }
-
-  // Nur protokollieren, damit sichtbar wird, was Twitch sonst noch meldet (z. B. gift_paid_upgrade)
-  if (!CHAT_NOTICES_HANDLED_ELSEWHERE.includes(noticeType)) {
-    console.log(`Chat-Ankündigung (${noticeType}) von @${userName} – nicht ausgewertet`);
-  }
-}
-
-const subTierLabel = tier => SUB_TIER_LABELS[tier] || (tier ? `Stufe ${tier}` : null);
-
-// Zusatzangaben für das Protokoll der EventSub-Sub-Ereignisse, z. B. „ – Stufe 1, nicht geschenkt“
-function describeSubEvent(subType, evt) {
-  const parts = [subTierLabel(evt.tier)];
-  if (subType === 'channel.subscribe') parts.push(evt.is_gift ? 'geschenkt' : 'nicht geschenkt');
-  if (subType === 'channel.subscription.gift') parts.unshift(`verschenkt ${evt.total || 1}`);
-  if (subType === 'channel.subscription.message') {
-    if (evt.cumulative_months) parts.push(`${evt.cumulative_months} Monate insgesamt`);
-    if (evt.duration_months > 1) parts.push(`für ${evt.duration_months} Monate gekauft`);
-  }
-  const text = parts.filter(Boolean).join(', ');
-  return text ? ` – ${text}` : '';
-}
-
-// Zusatzangaben aus der Chat-Ankündigung sub/resub, z. B. „, Prime“ oder „, Stufe 1, 8 Monate insgesamt“
-function describeSubNotice(info) {
-  if (!info) return '';
-  const parts = [info.is_prime ? 'Prime' : subTierLabel(info.sub_tier)];
-  if (info.cumulative_months) parts.push(`${info.cumulative_months} Monate insgesamt`);
-  const text = parts.filter(Boolean).join(', ');
-  return text ? `, ${text}` : '';
-}
-
-async function subscribeToFollows(sessionId) {
-  try {
-    await getValidAccessToken();
-    const tokens = loadTokens();
-    await createEventSubSubscription(sessionId, 'channel.follow', '2', { broadcaster_user_id: tokens.broadcaster_id, moderator_user_id: tokens.broadcaster_id });
-    console.log('Follow-Subscription aktiv');
-  } catch (err) {
-    console.error('Fehler beim Abonnieren von channel.follow:', err.response?.data || err.message);
-  }
 }
 
 function isModOrBroadcaster(evt) {
@@ -1604,9 +1432,7 @@ function printConsoleHelp() {
   console.log('Verfügbare Konsolenbefehle:');
   moduleHost.helpLines('whitelist').forEach(line => console.log(line)); // modules/whitelist, an der bisherigen Stelle
   moduleHost.helpLines('subgoal').forEach(line => console.log(line));   // modules/subgoal, an der bisherigen Stelle
-  console.log(' events show                - Letzte 10 Follow/Sub/Gift-Ereignisse anzeigen');
-  console.log(' effects mode <auto|off>   - Effekte ein- bzw. ausschalten');
-  console.log(' effects show               - Aktuellen Effekt-Modus & Queue-Status anzeigen');
+  moduleHost.helpLines('effects').forEach(line => console.log(line));   // modules/effects, an der bisherigen Stelle
   moduleHost.helpLines('bdu').forEach(line => console.log(line));       // modules/bdu, an der bisherigen Stelle
   moduleHost.helpLines('uboat').forEach(line => console.log(line));     // modules/uboat, an der bisherigen Stelle
   moduleHost.helpLines('kartei').forEach(line => console.log(line));    // modules/kartei, an der bisherigen Stelle
@@ -1632,40 +1458,6 @@ rl.on('line', async (input) => {
 
   if (cmd === 'help') {
     printConsoleHelp();
-    return;
-  }
-
-  if (cmd === 'events') {
-    const sub = parts[1] ? parts[1].toLowerCase() : '';
-    if (sub === 'show') {
-      const log = effects.eventLog();
-      console.log(`Letzte ${Math.min(10, log.length)} Ereignisse:`);
-      log.slice(-10).forEach(e => console.log(` - [${e.timestamp}] ${e.type}: ${JSON.stringify(e)}`));
-      return;
-    }
-    console.log('Nutzung: events show');
-    return;
-  }
-
-  if (cmd === 'effects') {
-    const sub = parts[1] ? parts[1].toLowerCase() : '';
-
-    if (sub === 'mode') {
-      const newMode = parts[2] ? parts[2].toLowerCase() : '';
-      if (!effects.modes.includes(newMode)) {
-        console.log('Nutzung: effects mode <auto|off>');
-        return;
-      }
-      effects.setMode(newMode);
-      return;
-    }
-
-    if (sub === 'show') {
-      console.log(`Effekt-Modus: ${effects.mode().toUpperCase()} | Queue-Länge: ${effects.queueLength()}`);
-      return;
-    }
-
-    console.log('Nutzung: effects mode <auto|off> | effects show');
     return;
   }
 

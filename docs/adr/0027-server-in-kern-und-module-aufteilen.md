@@ -428,4 +428,14 @@ Ergänzt „Während des Umbaus“:
 - **Hilfezeilen:** Hilfezeilen werden erst beim Aufruf zugeordnet. Der Aufruf ohne Namen muss deshalb nach allen benannten stehen. `server.js` nennt dafür auch Topics beim Namen und ruft den unbenannten Teil zuletzt auf. Sonst stand `results` doppelt in der Hilfe; der Vertragstest hatte das gefunden.
 - **Statistik bleibt:** `recordPollEnd`, `recordPredictionEnd` und `/api/stream/lucky` gehören zur Statistik und ziehen mit `stats` um.
 
+**Präzisiert beim Umzug von `effects` (30.11.2026), von Claude festgelegt:**
+- **Neuer Haken `effectTypes`:** `{ '<typ>': { silent, describe(meta, count) } }`. Nach dem Nachtrag zu Z7 ziehen der Text je Effekttyp (`describeEffect`) und die stillen Typen (`SILENT_EFFECT_TYPES`) mit ihren Bereichen um. Zwei Module nutzen den Haken: `effects` (Follow, Sub, Gift) und `topics` (stille Topic-Effekte). Der Effektdienst fragt über `moduleHost.isSilentEffect` und `moduleHost.describeEffect`; unbekannte Typen laufen wie bisher mit den Metadaten als Text. Doppelte Typen lehnt `add()` ab.
+- **Was im Modul steht:** Follow-, Sub- und Gift-Effekte samt Abos, Empfängern und Entdoppelung je Nutzer, dazu die Bedienteile `GET /api/homeassistant/events`, `GET /api/effects/mode`, `POST /api/admin/effects/mode` und die Konsole `events`/`effects`.
+- **Was in `server.js` bleibt:** die Felder `effect_mode`, `effect_queue_length` und `recent_effects` in Übersicht und `/status` sowie die Startzeile. Sie lesen direkt aus dem Kerndienst. Als Teil `effects` der Übersicht würden sie ihren Ort im Vertrag ändern.
+- **Routen der Webkonsole:** `POST /api/admin/effects/mode` stand hinter den Admin-Routen von Topics. `server.js` hängt Topics deshalb mit Namen ein und den Aufruf ohne Namen danach, wie zuvor bei den Widget-Routen.
+- **Noch offen aus der Zwischenprüfung:**
+  - Z9: `isQuiet` und `pollPaths` zusammenlegen, laut Regel „wenn `effects` umzieht“.
+  - Z11: feste Wartezeiten in den Tests beim Umzug des jeweiligen Bereichs ersetzen. Das ist bei keinem der Umzüge seit `bdu` geschehen. Claude hatte die Regel übersehen.
+  - Beides kommt als eigener PR, nach Rücksprache mit dem Nutzer.
+
 **Übernommen als Regel oder später:** Jede neue Aufnahme in den Kern wird im PR mit zwei lesenden Bereichen begründet (Z13). Feste Wartezeiten in Tests werden beim Umzug des jeweiligen Bereichs ersetzt (Z11). `isQuiet` und `pollPaths` werden zusammengelegt, wenn `effects` umzieht (Z9).

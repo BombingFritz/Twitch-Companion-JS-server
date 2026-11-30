@@ -184,6 +184,12 @@ function createTopicsModule(ctx) {
   return {
     name: 'topics',
     switchable: { name: 'Intro-Topics', offText: 'Stream-Deck-Tasten werden ignoriert, das Widget blendet aus' },
+    // Topic-Effekte sind still: in keinem Log, keine Statistik, kein Event-Log (Nutzer, 12.11.2026); sichtbar nur mit "topics debug on"
+    effectTypes: {
+      topic_active: { silent: true, describe: meta => `Thema ${meta.index + 1}/${meta.total} „${meta.title}“` },
+      topic_done: { silent: true, describe: meta => `Thema ${meta.index + 1}/${meta.total} „${meta.title}“` },
+      topics_complete: { silent: true, describe: meta => `alle ${meta.total} Themen erledigt` },
+    },
     routes: { widget: widgetRoutes, admin: adminRoutes },
     consoleCommands: [{
       name: 'topics',
