@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Changed
+- `!privat` ist ein Modul (`modules/privacy/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens:
+  - **Im Modul:** Befehl `!privat` mit Abklingzeit, Anonymisieren von laufendem Stream und Berichten, Antwort im Chat, `GET /api/privacy/optouts` und die Konstanten.
+  - **Neues internes Ereignis `privacy.changed`:** Chat-Brücke und Stream-Kartei reagieren darauf in der bisherigen Reihenfolge, statt direkt aufgerufen zu werden.
+  - **Liste unverändert:** `privacy_optouts.json` gehört weiter `core/state.js`.
+  - **Vergleich mit `5e44516`:** Vertragstest und Golden Master ohne neue Abweichung.
 - Whitelist ist ein Modul (`modules/whitelist/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens:
   - **Im Modul:** Shoutout für gelistete Streamer samt Aktivitätsprüfung und Prüfprotokoll, `whitelist.json`, `whitelist_checks.json`, Konsole `whitelist …`, `/api/admin/whitelist…` und die Konstanten.
   - **Kern:** Die Shoutouts der Session liegen in `core/state.js`, `sendShoutout` in `core/chat.js`, weil Raid-Begrüßung und Whitelist beide sie nutzen.
