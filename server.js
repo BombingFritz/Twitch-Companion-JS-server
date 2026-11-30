@@ -5,10 +5,7 @@ const path = require('path');
 const http = require('http');
 const readline = require('readline');
 const WebSocket = require('ws');
-const { normalizeName: normalizeCrewName } = require('./lib/uboat-crew');   // Stream-Kartei: Namen wie beim Soldbuch vergleichen
 const { wasRecentlyTriggered } = require('./lib/recent');
-const { createGithubPublisher } = require('./lib/github-publisher');
-const kartei = require('./lib/stream-kartei');
 const { reportWarnings, isReportId } = require('./lib/stream-reports');
 const { createPredictionTracker, PREDICTION_EVENT_TYPES } = require('./lib/prediction-state');
 const { createPollTracker, POLL_EVENT_TYPES } = require('./lib/poll-state');
@@ -29,6 +26,7 @@ const { createRejectionGuard } = require('./core/guard');
 const { createEventSub } = require('./core/eventsub');
 const { createStatsService } = require('./core/stats');
 const { createEffects } = require('./core/effects');
+const { createPrivacyNames } = require('./core/privacy-names');
 // Module (ADR 0027): melden Endpunkte, Konsolenbefehle und ihren Teil der Webkonsole über core/modules.js an
 const { createTopicsModule } = require('./modules/topics');
 const { createSubgoalModule } = require('./modules/subgoal');
@@ -36,6 +34,7 @@ const { createBduModule } = require('./modules/bdu');
 const { createUboatModule } = require('./modules/uboat');
 const { createWhitelistModule } = require('./modules/whitelist');
 const { createPrivacyModule, PRIVACY_ANON_NAME } = require('./modules/privacy');
+const { createKarteiModule } = require('./modules/kartei');
 
 const app = express();
 const {
@@ -57,21 +56,15 @@ const {
 const RAID_FILE = './raids.json';
 // events.json, effect_mode.json, stream_stats.json und stream_reports/: Dateinamen in core/config.js (core/effects.js, core/stats.js)
 // Konsolenbefehle, die der rl.on('line')-Handler unten selbst behandelt; Module dürfen sie nicht noch einmal anmelden (core/modules.js)
-const CONSOLE_COMMANDS_IN_SERVER = ['bot', 'effects', 'events', 'help', 'http', 'kartei', 'results'];
+const CONSOLE_COMMANDS_IN_SERVER = ['bot', 'effects', 'events', 'help', 'http', 'results'];
 // modules.json und privacy_optouts.json: Dateinamen in core/config.js, Stand in core/state.js
 // Per Konsole und Webkonsole schaltbare Bereiche, die noch hier stehen, Standard: an. Umgezogene Module melden ihren Schalter
 // selbst an (Haken switchable). MODULE_ORDER legt nur die Reihenfolge der Anzeige fest (Konsole, Webkonsole, modules.json).
 const MODULE_ORDER = ['bdu', 'uboat', 'topics', 'kartei'];
-const MODULE_NAMES = { kartei: 'Stream-Kartei' };
-const MODULE_OFF_TEXT = { kartei: 'es wird nichts mehr hochgeladen, der letzte Stand bleibt online' };   // sonst: Befehle im Chat werden ignoriert
+const MODULE_NAMES = {};      // seit dem Umzug der Stream-Kartei melden alle schaltbaren Bereiche ihren Schalter selbst an
+const MODULE_OFF_TEXT = {};   // Hinweis beim Ausschalten, sonst: Befehle im Chat werden ignoriert
 
-// Stream-Kartei (ADR 0026, docs/specs/stream-kartei.md): letzter Stand der Spielfiguren auf einer öffentlichen Website
-const STREAM_KARTEI_BRANCH = 'data';                         // Zweig mit genau einem Commit, verwaltet nur der Server
-const STREAM_KARTEI_MIN_GAP_MS = 10 * 60 * 1000;            // höchstens eine Veröffentlichung je 10 min (Ausnahme: Ausblenden nach !privat)
-const STREAM_KARTEI_PRIVACY_CACHE_MS = 60 * 60 * 1000;      // Namen der !privat-Zuschauer so lange merken
-const STREAM_KARTEI_EXPIRY_WARN_MS = 14 * 24 * 60 * 60 * 1000;   // so lange vor Ablauf des Tokens warnen
-const STREAM_KARTEI_REPO_PATTERN = /^[\w.-]+\/[\w.-]+$/;
-const ADMIN_KARTEI_PUBLISH_PATH = '/api/admin/kartei/publish';
+// Stream-Kartei (ADR 0026, docs/specs/stream-kartei.md): Modul modules/kartei (ADR 0027), Konstanten dort
 
 // Stream-Deck-Anbindung (ADR 0020, docs/specs/stream-deck.md); Intro-Topics ist ein Modul (modules/topics, ADR 0027)
 const SILENT_EFFECT_TYPES = new Set(['topic_active', 'topic_done', 'topics_complete']);   // in keinem Log, keine Statistik (Nutzer, 12.11.2026)
@@ -453,17 +446,23 @@ const bduModule = moduleHost.add(createBduModule({
   stats,
   isLocalWidgetRequest,
 }));
-// UBOAT-Soldbuch (ADR 0027, Schritt 4). Übergang, solange Stream-Kartei, /status, Kategorie-Logzeile und Startzeile hier stehen:
-// server.js liest über uboatModule (statusFields, categoryNote, startLine, hasData, crewState, crewMap), das Modul meldet
-// neue Spielstände und Zuordnungen über onCrewChanged an die Stream-Kartei und prüft !privat über isPrivateLogin.
+// Login und Anzeigename der !privat-Zuschauer (core/privacy-names.js): Stream-Kartei blendet aus, UBOAT verknüpft nicht
+const privacyNames = createPrivacyNames({
+  state,
+  twitch: { twitchApi, getValidAccessToken, loadTokens },
+  cacheMs: config.PRIVACY_NAMES_CACHE_MS,
+  logIfChanged,
+});
+// UBOAT-Soldbuch (ADR 0027, Schritt 4). Übergang, solange /status, Kategorie-Logzeile und Startzeile hier stehen: server.js liest
+// über uboatModule (statusFields, categoryNote, startLine). Neue Spielstände und Zuordnungen meldet das Modul als 'uboat.crew'.
 const uboatModule = moduleHost.add(createUboatModule({
   state,
   sendChat: sendChatMessage,
   writeJson: writeJsonAtomic,
   savesDir: UBOAT_SAVES_DIR,
   formatDate: formatDateDe,
-  onCrewChanged: () => requestKartei(),
-  isPrivateLogin,
+  events,
+  isPrivateLogin: privacyNames.isPrivateLogin,
 }));
 // Whitelist (ADR 0015, ADR 0027 Schritt 4); den Merker der Shoutouts dieser Session teilt es mit der Raid-Begrüßung (core/state.js)
 const whitelistModule = moduleHost.add(createWhitelistModule({
@@ -477,7 +476,7 @@ const whitelistModule = moduleHost.add(createWhitelistModule({
   adminJsonLimit: ADMIN_JSON_LIMIT,
 }));
 // !privat (ADR 0022, ADR 0027 Schritt 4). Die Liste liegt in core/state.js; wer auf das Umschalten reagiert, hört auf
-// 'privacy.changed' (Katalog in docs/ARCHITEKTUR.md): hier noch Chat-Brücke und Stream-Kartei, in dieser Reihenfolge wie bisher.
+// 'privacy.changed' (Katalog in docs/ARCHITEKTUR.md): Chat-Brücke, Namen der !privat-Zuschauer, Stream-Kartei, in dieser Reihenfolge wie bisher.
 moduleHost.add(createPrivacyModule({
   state,
   events,
@@ -487,18 +486,19 @@ moduleHost.add(createPrivacyModule({
   privacyFile: config.PRIVACY_FILE,
 }));
 events.on('privacy.changed', 'chat-bridge', ({ userId, login, on }) => notifyPrivacyChange(userId, login, on));   // Verbraucher löschen ggf. gespeicherte Daten
-events.on('privacy.changed', 'kartei', ({ userId, login, name, on }) => {
-  rememberPrivacyName(userId, login, name);
-  requestKartei({ urgent: on });   // Stream-Kartei: Ausblenden sofort, Wiedereinblenden im normalen Takt
-});
-
-// Folgen eines Modul-Schalters für Bereiche, die noch in server.js stehen (ziehen mit ihrem Modul um)
-events.on('module.switched', 'kartei', ({ key, on, changed }) => {
-  if (key === 'kartei' && on) {
-    if (!karteiConfigured) console.log('[Kartei] Hinweis: STREAM_KARTEI_REPO und STREAM_KARTEI_TOKEN sind nicht gesetzt – es wird nichts veröffentlicht (.env, Neustart nötig)');
-    else if (changed) requestKartei();
-  }
-});
+events.on('privacy.changed', 'privacy-names', ({ userId, login, name }) => privacyNames.remember(userId, login, name));
+// Stream-Kartei (ADR 0026, ADR 0027 Schritt 4): nach den Empfängern oben, damit 'privacy.changed' in der bisherigen Reihenfolge ankommt
+const karteiModule = moduleHost.add(createKarteiModule({
+  state,
+  http: axios,
+  repo: STREAM_KARTEI_REPO,
+  token: STREAM_KARTEI_TOKEN,
+  privacyNames,
+  logIfChanged,
+  formatDate: formatDateDe,
+  requireAdminWrite,
+  adminJsonLimit: ADMIN_JSON_LIMIT,
+}));
 
 // Text der Logzeile "Effekt ausgelöst: …" je Effekttyp; der Effektdienst (core/effects.js) kennt die Typen der Bereiche nicht.
 // Zieht mit den Bereichen um (Follow/Sub/Gift mit effects, Topics mit dem Modul).
@@ -1003,7 +1003,6 @@ app.get(ADMIN_OVERVIEW_PATH, (req, res) => {
     chat_results: chatResultList(),
     // Chat-Brücke (ADR 0025): wer gerade verbunden ist, für das Licht in der Webkonsole (Name und Version folgen mit #70)
     chat_bridge: { clients: chatBridgeClients.map(c => ({ client: c.client, connectedAt: new Date(c.connectedAt).toISOString() })) },
-    kartei: karteiOverview(),   // Stream-Kartei (ADR 0026), ohne Token
     recent_effects: effects.eventLog().slice(-ADMIN_RECENT_EFFECTS).reverse().map(e => ({
       type: e.type,
       count: e.count,
@@ -1111,13 +1110,8 @@ app.post(ADMIN_MODULES_PATH, requireAdminWrite, express.json({ limit: ADMIN_JSON
   res.json({ ok: true, changed, modules: state.moduleSwitches() });
 });
 
-// Stream-Kartei: „Jetzt veröffentlichen“ (hält Abstand und Änderungsprüfung ein, ADR 0026)
-app.post(ADMIN_KARTEI_PUBLISH_PATH, requireAdminWrite, express.json({ limit: ADMIN_JSON_LIMIT }), (req, res) => {
-  if (!karteiScheduler) return res.status(409).json({ error: 'Stream-Kartei ist nicht eingerichtet (STREAM_KARTEI_REPO und STREAM_KARTEI_TOKEN in .env)' });
-  if (!state.isEnabled('kartei')) return res.status(409).json({ error: 'Stream-Kartei ist ausgeschaltet' });
-  requestKartei();
-  res.json({ ok: true, kartei: karteiOverview() });
-});
+// Stream-Kartei (modules/kartei): POST /api/admin/kartei/publish, an der bisherigen Stelle
+moduleHost.mountRoutes(app, 'admin', 'kartei');
 
 app.post(ADMIN_CHAT_SENDER_PATH, requireAdminWrite, express.json({ limit: ADMIN_JSON_LIMIT }), (req, res) => {
   const { feature, sender } = req.body || {};
@@ -1737,127 +1731,6 @@ async function handleRaidEvent(evt) {
   console.log('');
 }
 
-// ═══════════════════════════════════════════════════════════════════
-// STREAM-KARTEI (ADR 0026, docs/specs/stream-kartei.md) – letzter Stand der UBOAT-Crew öffentlich im Zweig
-// „data“ von STREAM_KARTEI_REPO. Format und Takt in lib/stream-kartei.js, GitHub in lib/github-publisher.js.
-// ═══════════════════════════════════════════════════════════════════
-
-const karteiRepo = (STREAM_KARTEI_REPO || '').trim();
-const karteiConfigured = Boolean((STREAM_KARTEI_TOKEN || '').trim()) && STREAM_KARTEI_REPO_PATTERN.test(karteiRepo);
-const karteiPublisher = karteiConfigured
-  ? createGithubPublisher({ http: axios, repo: karteiRepo, token: STREAM_KARTEI_TOKEN.trim(), branch: STREAM_KARTEI_BRANCH })
-  : null;
-const karteiPrivacyNames = new Map();   // Twitch-ID -> {login, name, at}; nur im Arbeitsspeicher
-
-function rememberPrivacyName(userId, login, name) {
-  karteiPrivacyNames.set(String(userId), { login: login ? String(login).toLowerCase() : null, name: name || null, at: Date.now() });
-}
-
-// Login und Anzeigename aller !privat-Zuschauer; null, wenn das gerade nicht geht (dann nicht veröffentlichen)
-async function karteiPrivateNames() {
-  const ids = state.privateUserIds();
-  const stale = ids.filter(id => { const e = karteiPrivacyNames.get(id); return !e || Date.now() - e.at > STREAM_KARTEI_PRIVACY_CACHE_MS; });
-  if (stale.length) {
-    if (!loadTokens()) return null;
-    try {
-      await getValidAccessToken();
-      for (let i = 0; i < stale.length; i += 100) {
-        const chunk = stale.slice(i, i + 100);
-        const res = await twitchApi.get(`/users?${chunk.map(id => `id=${encodeURIComponent(id)}`).join('&')}`);
-        const found = new Map((res.data?.data || []).map(u => [String(u.id), u]));
-        for (const id of chunk) { const u = found.get(id); rememberPrivacyName(id, u ? u.login : null, u ? u.display_name : null); }   // gelöschte Konten: ohne Namen
-      }
-    } catch (err) {
-      logIfChanged('kartei-privacy', `[Kartei] Namen der !privat-Zuschauer nicht abrufbar: ${err.response?.data?.message || err.message}`, 'warn');
-      return null;
-    }
-  }
-  return ids.map(id => karteiPrivacyNames.get(id)).filter(Boolean);
-}
-
-// Figuren der !privat-Zuschauer: nach denselben Regeln wie !soldbuch (Zuordnungsdatei, Login, Anzeigename)
-function karteiHiddenNames(privateNames) {
-  const map = uboatModule.crewMap();
-  const hidden = new Set();
-  for (const { login, name } of privateNames) {
-    for (const n of [login && map[login], login, name]) { const key = normalizeCrewName(n); if (key) hidden.add(key); }
-  }
-  return hidden;
-}
-
-async function buildKarteiData() {
-  if (!uboatModule.hasData()) return { skip: 'noch kein UBOAT-Spielstand gelesen' };
-  const privateNames = await karteiPrivateNames();
-  if (!privateNames) return { skip: 'Namen der !privat-Zuschauer nicht ermittelbar' };
-  const hidden = karteiHiddenNames(privateNames);
-  return { data: kartei.buildUboatCrew(uboatModule.crewState(), { isHidden: m => hidden.has(normalizeCrewName(m.name)) }) };
-}
-
-const karteiScheduler = karteiPublisher
-  ? kartei.createKarteiScheduler({
-    minGapMs: STREAM_KARTEI_MIN_GAP_MS,
-    isEnabled: () => state.isEnabled('kartei'),
-    build: buildKarteiData,
-    readRemoteHash: async () => {
-      const text = await karteiPublisher.readFile(kartei.UBOAT_PATH);
-      return text ? kartei.contentHash(JSON.parse(text)) : null;
-    },
-    publish: async data => {
-      const res = await karteiPublisher.publish(kartei.uboatFiles(data, new Date().toISOString()), `Stream-Kartei: UBOAT-Crew, Spielstand ${data.savedAt}`);
-      console.log(`[Kartei] UBOAT-Crew veröffentlicht (${data.crew.length} an Bord oder in Reserve, ${data.fallen.length} gefallen)${res.created ? ` – Zweig ${STREAM_KARTEI_BRANCH} angelegt` : ''}`);
-      karteiWarnExpiry();
-    },
-    log: (level, msg) => logIfChanged('kartei-state', msg, level),
-  })
-  : null;
-
-function requestKartei(options) {
-  if (karteiScheduler) karteiScheduler.request(options);
-}
-
-function karteiTokenExpiring() {
-  const at = karteiPublisher && Date.parse(karteiPublisher.tokenExpiresAt());
-  return Number.isFinite(at) && at - Date.now() <= STREAM_KARTEI_EXPIRY_WARN_MS;
-}
-
-function karteiWarnExpiry() {
-  if (!karteiTokenExpiring()) return;
-  logIfChanged('kartei-expiry', `[Kartei] Das GitHub-Token läuft am ${formatDateDe(karteiPublisher.tokenExpiresAt())} ab – bei GitHub erneuern und STREAM_KARTEI_TOKEN in der .env ersetzen`, 'warn');
-}
-
-function karteiOverview() {
-  const s = karteiScheduler ? karteiScheduler.snapshot() : null;
-  return {
-    configured: karteiConfigured,
-    repo: karteiConfigured ? karteiRepo : null,
-    site_url: karteiConfigured ? `https://${karteiRepo.split('/')[0].toLowerCase()}.github.io/${karteiRepo.split('/')[1]}/` : null,
-    last_published_at: s ? s.lastPublishedAt : null,
-    pending: s ? s.pending : false,
-    last_error: s ? s.lastError : null,
-    last_skip: s ? s.lastSkip : null,
-    auth_failed: s ? s.authFailed : false,
-    token_expires_at: karteiPublisher ? karteiPublisher.tokenExpiresAt() : null,
-    token_expiring: karteiTokenExpiring(),
-  };
-}
-
-// !privat-Zuschauer sind nicht verknüpfbar (Nutzer, 21.11.2026). true/false, null = unbekannt
-async function isPrivateLogin(login) {
-  const ids = state.privateUserIds();
-  if (!ids.length) return false;
-  if (ids.some(id => (karteiPrivacyNames.get(id) || {}).login === login)) return true;
-  if (!loadTokens()) return null;
-  try {
-    await getValidAccessToken();
-    const res = await twitchApi.get(`/users?login=${encodeURIComponent(login)}`);
-    const user = res.data?.data?.[0];
-    if (!user) return false;
-    if (isPrivateUser(String(user.id))) { rememberPrivacyName(user.id, user.login, user.display_name); return true; }
-    return false;
-  } catch {
-    return null;
-  }
-}
 // Twitch-Kategorie des eigenen Kanals: core/state.js (state.category(), Zeitpunkte für /api/twitch/channel)
 
 function setCurrentCategory(name, source) {
@@ -1895,16 +1768,6 @@ async function subscribeToChannelUpdate(sessionId) {
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 
-function printKarteiStatus() {
-  const o = karteiOverview();
-  if (!o.configured) { console.log('Stream-Kartei: nicht eingerichtet (STREAM_KARTEI_REPO und STREAM_KARTEI_TOKEN in .env)'); return; }
-  console.log(`Stream-Kartei: ${moduleStateLabel('kartei')}, Repository ${o.repo}, Website ${o.site_url}`);
-  console.log(`Zuletzt veröffentlicht: ${o.last_published_at ? new Date(o.last_published_at).toLocaleString('de-DE') : 'in diesem Serverlauf noch nicht'}${o.pending ? ' – Änderung wartet' : ''}`);
-  if (o.last_skip) console.log(`Zuletzt ausgelassen: ${o.last_skip}`);
-  if (o.last_error) console.log(`Letzter Fehler: ${o.last_error}${o.auth_failed ? ' (Token abgelehnt, kein neuer Versuch bis zum Neustart)' : ''}`);
-  if (o.token_expires_at) console.log(`Token läuft ab: ${formatDateDe(o.token_expires_at)}${o.token_expiring ? ' – bald erneuern!' : ''}`);
-}
-
 function printConsoleHelp() {
   console.log('');
   console.log('Verfügbare Konsolenbefehle:');
@@ -1915,8 +1778,7 @@ function printConsoleHelp() {
   console.log(' effects show               - Aktuellen Effekt-Modus & Queue-Status anzeigen');
   moduleHost.helpLines('bdu').forEach(line => console.log(line));       // modules/bdu, an der bisherigen Stelle
   moduleHost.helpLines('uboat').forEach(line => console.log(line));     // modules/uboat, an der bisherigen Stelle
-  console.log(' kartei show|publish        - Stream-Kartei: Stand der Website bzw. jetzt veröffentlichen (nur bei Änderung, Abstand 10 min)');
-  console.log(' kartei activate|deactivate - Stream-Kartei ein- bzw. ausschalten (bleibt nach Neustart)');
+  moduleHost.helpLines('kartei').forEach(line => console.log(line));    // modules/kartei, an der bisherigen Stelle
   moduleHost.helpLines().forEach(line => console.log(line));   // Befehle der Module, z. B. topics
   console.log(' http debug on|off          - Testmodus: auch erfolgreiche Widget-Abrufe im HTTP-Protokoll zeigen (bis Neustart)');
   console.log(' bot show                   - Bot-Account DerBdu: eingerichtet?, was er sendet, letzter Fehler');
@@ -1987,22 +1849,6 @@ rl.on('line', async (input) => {
 
   // Befehle der Module (ADR 0027), z. B. "topics …"
   if (moduleHost.handleConsole(cmd, parts)) return;
-
-  if (cmd === 'kartei') {
-    const sub = (parts[1] || '').toLowerCase();
-    if (sub === 'show') { printKarteiStatus(); return; }
-    if (sub === 'publish') {
-      if (!karteiScheduler) { console.log('Stream-Kartei: nicht eingerichtet (STREAM_KARTEI_REPO und STREAM_KARTEI_TOKEN in .env)'); return; }
-      if (!state.isEnabled('kartei')) { console.log(`Stream-Kartei: ${moduleStateLabel('kartei')}`); return; }
-      console.log('[Kartei] Veröffentlichung angestoßen (nur bei geändertem Inhalt, frühestens 10 min nach der letzten)');
-      requestKartei();
-      return;
-    }
-    if (sub === 'activate') { switchModule('kartei', true); return; }
-    if (sub === 'deactivate') { switchModule('kartei', false); return; }
-    console.log('Nutzung: kartei show | kartei publish | kartei activate | kartei deactivate');
-    return;
-  }
 
   if (cmd === 'results') {
     const line = (parts[1] || '').toLowerCase();
@@ -2098,8 +1944,7 @@ app.listen(PORT_NUM, SERVER_HOST, (err) => {
   console.log(`Bot-Account: ${bot ? `${bot.bot_name || bot.bot_login} (${botFeatureLabels()})` : `nicht eingerichtet – http://localhost:${PORT_NUM}/login-bot (vorher /mod DerBdu im Chat)`}`);
   console.log(`BdU-Chat: ${moduleStateLabel('bdu')}`);
   console.log(uboatModule.startLine());
-  if (karteiConfigured) console.log(`Stream-Kartei: an (Repository ${karteiRepo}, Zweig ${STREAM_KARTEI_BRANCH})${state.isEnabled('kartei') ? '' : ' – deaktiviert ("kartei activate" schaltet ein)'}`);
-  else if ((STREAM_KARTEI_TOKEN || '').trim() || karteiRepo) console.warn('Stream-Kartei: aus – STREAM_KARTEI_REPO (Form Besitzer/Name) und STREAM_KARTEI_TOKEN müssen beide gesetzt sein');
+  karteiModule.printStart();
   console.log('═════════════════════════════════════════════');
   auth.start();                // Prüftimer der Tokens: rechtzeitig vor Ablauf erneuern (core/auth.js, ADR 0027, Abschnitt 7)
   moduleHost.start('uboat');   // Spielstand lesen und beobachten (modules/uboat), an der bisherigen Stelle nach der Startanzeige

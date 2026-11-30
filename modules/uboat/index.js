@@ -22,10 +22,10 @@ const UBOAT_FRESH_MS = 60 * 60 * 1000;           // Spielstand höchstens so alt
 const UBOAT_TEXT_UNAVAILABLE = 'Die Soldbücher sind gerade nicht verfügbar.';
 const OFF = 'UBOAT-Soldbuch: aus (UBOAT_SAVES_DIR in .env setzen)';
 
-// ctx: state (core/state.js: Schalter 'uboat', Kategorie), sendChat (core/chat.js: sendChatMessage), writeJson (writeJsonAtomic),
-//      savesDir (UBOAT_SAVES_DIR aus der .env), formatDate (Datum deutsch, aus server.js),
-//      Übergang, solange die Stream-Kartei in server.js steht: onCrewChanged() (neuer Spielstand, neue Zuordnung)
-//      und isPrivateLogin(login) (true/false/null, !privat-Zuschauer sind nicht verknüpfbar)
+// ctx: state (core/state.js: Schalter 'uboat', Kategorie), events (core/events.js: sendet 'uboat.crew'),
+//      sendChat (core/chat.js: sendChatMessage), writeJson (writeJsonAtomic), savesDir (UBOAT_SAVES_DIR aus der .env),
+//      formatDate (Datum deutsch, aus server.js), isPrivateLogin(login) (core/privacy-names.js: true/false/null,
+//      !privat-Zuschauer sind nicht verknüpfbar)
 function createUboatModule(ctx) {
   const KEY = 'uboat';
   // %USERPROFILE% o. Ä. im Pfad aus der .env auflösen (dotenv tut das nicht)
@@ -56,7 +56,7 @@ function createUboatModule(ctx) {
       settleMs: UBOAT_SAVE_SETTLE_MS,
       pollMs: UBOAT_POLL_MS,
       freshMs: UBOAT_FRESH_MS,
-      onLoad: () => ctx.onCrewChanged(),   // Stream-Kartei: neuer Spielstand
+      onLoad: () => announceCrew(),   // neuer Spielstand, z. B. für die Stream-Kartei
       history: historyAdapter,
     })
     : null;
@@ -74,6 +74,12 @@ function createUboatModule(ctx) {
 
   function saveCrewMap(map) {
     ctx.writeJson(UBOAT_CREW_MAP_FILE, map);
+  }
+
+  // Stand der Crew für andere Bereiche (Katalog „Interne Ereignisse“ in docs/ARCHITEKTUR.md): nach jedem eingelesenen
+  // Spielstand und jeder geänderten Zuordnung. Die Empfänger bekommen einen Stand und rufen das Modul nicht auf.
+  function announceCrew() {
+    ctx.events.emit('uboat.crew', { hasData: Boolean(crew && crew.hasData()), crew: crew ? crew.getState() : null, map: loadCrewMap() });
   }
 
   function isCategoryActive() {
@@ -232,7 +238,7 @@ function createUboatModule(ctx) {
       const known = crew && crew.getState().crew.some(m => m.name.toLowerCase() === name.toLowerCase());
       console.log(`[UBOAT] @${login} → ${name} gespeichert${crew && !known ? ' (Hinweis: im gelesenen Spielstand gibt es kein Crewmitglied mit diesem Namen)' : ''}`
         + `${isPrivate === null ? ' (Hinweis: !privat ließ sich gerade nicht prüfen; die Website blendet !privat-Zuschauer trotzdem aus)' : ''}`);
-      ctx.onCrewChanged();
+      announceCrew();
       return;
     }
     if (sub === 'unmap' && parts[2]) {
@@ -242,6 +248,7 @@ function createUboatModule(ctx) {
       delete map[login];
       saveCrewMap(map);
       console.log(`[UBOAT] Zuordnung für @${login} entfernt`);
+      announceCrew();   // seit dem Umzug der Kartei (Nutzer, 30.11.2026): auch nach unmap eine Anfrage, veröffentlicht nur bei Änderung
       return;
     }
     if (sub === 'activate') {
@@ -314,7 +321,7 @@ function createUboatModule(ctx) {
     start: () => { if (crew) crew.start(); },
     stop: () => { if (crew) crew.stop(); },
 
-    // Übergang für server.js, solange /status, die Kategorie-Logzeile, die Startzeile und die Stream-Kartei dort stehen
+    // Übergang für server.js, solange /status, die Kategorie-Logzeile und die Startzeile dort stehen
     statusFields: () => ({
       uboat_enabled: Boolean(crew),
       uboat_active: isCategoryActive(),
@@ -323,9 +330,6 @@ function createUboatModule(ctx) {
     }),
     categoryNote: () => (crew ? ` – UBOAT-Soldbuch ${!ctx.state.isEnabled(KEY) ? 'deaktiviert' : isCategoryActive() ? 'aktiv' : 'inaktiv'}` : ''),
     startLine: () => `UBOAT-Soldbuch: ${crew ? `an (Spielstände: ${savesDir})` : 'aus (UBOAT_SAVES_DIR in .env)'}${ctx.state.isEnabled(KEY) ? '' : ' – deaktiviert ("uboat activate" schaltet ein)'}`,
-    hasData: () => Boolean(crew && crew.hasData()),
-    crewState: () => crew.getState(),
-    crewMap: () => loadCrewMap(),
   };
 }
 

@@ -343,7 +343,8 @@ Nur als Anforderung an den Verbraucher; die Gestaltung liegt dort.
   - Tests: neu `test/uboat-history-test.js`, `uboat-test` K4/K5, Fixture mit Fahrtstart und letztem Anlegen
   - Kontrolle einer Person: `lib/uboat-history.js` `findPersons`, `birthDate`; `lib/uboat-crew.js` `personDetails`; `server.js` `uboatHistoryShow`, Konsole `uboat verlauf <Name>`; Tests `uboat-history-test` S1–S6, `uboat-test` Szenario `verlauf` (H1–H12) und K6
 - Aktive Mods: `lib/uboat-save.js` `modList`; `lib/uboat-crew.js` `toMods`, `state.mods`; `lib/stream-kartei.js` Feld `mods`; `server.js` `uboat show`; Fixture `mods`/`modsRaw`, `DEFAULT_MODS`; Tests `uboat-akte-test` M1–M8, `stream-kartei-test` F6/F6b
-- `server.js`:
+- Seit Schritt 4 von ADR 0027 (30.11.2026) in `modules/kartei/index.js`: Konstanten, Aufbau und Veröffentlichung, Takt, Webkonsole, Konsole, Startzeile, Schalter. Die Crew kommt über das Ereignis `uboat.crew` vom UBOAT-Modul, die Namen der `!privat`-Zuschauer aus `core/privacy-names.js`. Einzige Änderung im Verhalten: Auch `uboat unmap` stößt eine Veröffentlichung an; veröffentlicht wird weiter nur bei geändertem Inhalt und mit Abstand (Nutzer, 30.11.2026).
+- Bis dahin `server.js`:
   - Konstanten `STREAM_KARTEI_*`, `ADMIN_KARTEI_PUBLISH_PATH`, Modul `kartei` in `MODULE_NAMES`
   - `buildKarteiData`, `karteiPrivateNames`, `karteiHiddenNames`, `requestKartei`, `isPrivateLogin`, `karteiOverview`, `printKarteiStatus`
   - Auslöser in `onLoad`, `handlePrivacyCommand`, `uboat map`, `switchModule`

@@ -413,4 +413,12 @@ Ergänzt „Während des Umbaus“:
 - **Liste bleibt im Kern:** Die `!privat`-Liste liegt weiter in `core/state.js`, weil Statistik, UBOAT, Kartei, Chat-Brücke und Widgets sie lesen. Das Modul ändert sie nur über `state.setPrivate` und `savePrivacyOptouts`.
 - **`PRIVACY_ANON_NAME`:** Die Statistik braucht den Namen schon beim Start, vor den Modulen. `server.js` übernimmt ihn deshalb aus dem Export des Moduls und gibt ihn `createStatsService` mit; der Kern importiert weiter kein Modul.
 
+**Entschieden beim Umzug von `kartei` (30.11.2026):**
+- **Ereignis mit Daten (Nutzer):** Die Kartei bekommt Crew und Zuordnung über das Ereignis `uboat.crew` `{ hasData, crew, map }` und merkt sich den letzten Stand. Das Modul `uboat` sendet es nach jedem eingelesenen Spielstand und jeder geänderten Zuordnung.
+  - Verworfen: gemeinsamer Stand in `core/state.js` mit eigenem UBOAT-Platz. Er bildet das heutige Verhalten genau nach, aber für RimWorld (Stufe 2, #98) käme ein zweiter Platz im Kern dazu.
+  - Folge: Auch `uboat unmap` stößt jetzt eine Veröffentlichung an. Veröffentlicht wird weiter nur bei geändertem Inhalt und mit 10 min Abstand.
+- **Namen der `!privat`-Zuschauer im Kern (von Claude festgelegt):** Der Zwischenspeicher mit Login und Anzeigename stand in der Kartei. `uboat map` braucht ihn ebenfalls, um `!privat`-Zuschauer nicht zu verknüpfen. Er liegt deshalb jetzt in `core/privacy-names.js` (zwei Bereiche, Z13). Gefüllt wird er wie bisher beim Umschalten (`privacy.changed`) und bei jeder Abfrage über Twitch. Die Merkzeit heißt jetzt `PRIVACY_NAMES_CACHE_MS` (`core/config.js`).
+- **Reihenfolge bei `privacy.changed`:** wie bisher erst Chat-Brücke, dann Namen merken, dann Anfrage der Kartei. `server.js` meldet das Kartei-Modul dafür nach seinen beiden Empfängern an.
+- **Übersicht:** Den Teil `kartei` liefert jetzt das Modul über `overview()`. In `/api/admin/overview` steht er dadurch am Ende; Felder und Werte bleiben gleich.
+
 **Übernommen als Regel oder später:** Jede neue Aufnahme in den Kern wird im PR mit zwei lesenden Bereichen begründet (Z13). Feste Wartezeiten in Tests werden beim Umzug des jeweiligen Bereichs ersetzt (Z11). `isQuiet` und `pollPaths` werden zusammengelegt, wenn `effects` umzieht (Z9).
