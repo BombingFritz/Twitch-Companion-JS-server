@@ -63,6 +63,7 @@ module.exports = {
   // Gemeinsamer Stand (ADR 0027, core/state.js)
   MODULES_FILE: './modules.json',             // Modul-Schalter (… activate|deactivate), überdauert Neustarts
   PRIVACY_FILE: './privacy_optouts.json',     // !privat: User-IDs mit Zeitpunkt (docs/DATENKATALOG.md)
+  PRIVACY_NAMES_CACHE_MS: 60 * 60 * 1000,     // Login und Anzeigename der !privat-Zuschauer so lange merken (core/privacy-names.js)
 
   // Twitch-API (ADR 0024, Issue #50): Vorgabe des Nutzers für alle Helix-Anfragen des Servers zusammen
   TWITCH_API_PER_SECOND: 3,                   // im Schnitt

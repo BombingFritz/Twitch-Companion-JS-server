@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Changed
+- Die Stream-Kartei ist ein Modul (`modules/kartei/`, ADR 0027, Schritt 4):
+  - **Im Modul:** Veröffentlichung samt Takt, `POST /api/admin/kartei/publish`, Konsole `kartei …`, Teil `kartei` der Übersicht, Startzeile, Schalter und Konstanten.
+  - **Neues internes Ereignis `uboat.crew`:** Das UBOAT-Modul meldet damit Crew und Zuordnung nach jedem Spielstand und jeder geänderten Zuordnung. Die Kartei merkt sich den Stand (Entscheidung des Nutzers, 30.11.2026).
+  - **Kleine Änderung:** Auch `uboat unmap` stößt jetzt eine Veröffentlichung an. Veröffentlicht wird weiter nur bei geändertem Inhalt und mit 10 min Abstand.
+  - **Neuer Kerndienst `core/privacy-names.js`:** Login und Anzeigename der `!privat`-Zuschauer. Kartei und `uboat map` nutzen ihn beide.
+  - **Vergleich mit `5e44516`:** Vertragstest und Golden Master ohne neue Abweichung.
 - `!privat` ist ein Modul (`modules/privacy/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens:
   - **Im Modul:** Befehl `!privat` mit Abklingzeit, Anonymisieren von laufendem Stream und Berichten, Antwort im Chat, `GET /api/privacy/optouts` und die Konstanten.
   - **Neues internes Ereignis `privacy.changed`:** Chat-Brücke und Stream-Kartei reagieren darauf in der bisherigen Reihenfolge, statt direkt aufgerufen zu werden.
