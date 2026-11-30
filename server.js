@@ -35,6 +35,7 @@ const { createSubgoalModule } = require('./modules/subgoal');
 const { createBduModule } = require('./modules/bdu');
 const { createUboatModule } = require('./modules/uboat');
 const { createWhitelistModule } = require('./modules/whitelist');
+const { createPrivacyModule, PRIVACY_ANON_NAME } = require('./modules/privacy');
 
 const app = express();
 const {
@@ -76,13 +77,7 @@ const ADMIN_KARTEI_PUBLISH_PATH = '/api/admin/kartei/publish';
 const SILENT_EFFECT_TYPES = new Set(['topic_active', 'topic_done', 'topics_complete']);   // in keinem Log, keine Statistik (Nutzer, 12.11.2026)
 const DECK_PATH = '/api/deck';
 
-// !privat: Zuschauer schalten selbst um, ob sie in der Statistik mit Namen erscheinen (ADR 0022)
-const PRIVACY_COMMAND = '!privat';
-const PRIVACY_ANON_NAME = 'anonymer Schlaumeier';
-const PRIVACY_COMMAND_COOLDOWN_MS = 10 * 1000;     // je Zuschauer, gegen versehentliches Doppelt-Umschalten
-const PRIVACY_OPTOUTS_PATH = '/api/privacy/optouts';
-const PRIVACY_TEXT_ON = `Privatmodus an: In der Stream-Statistik erscheinst du ab jetzt und rückwirkend nur noch als „${PRIVACY_ANON_NAME}“. Mit ${PRIVACY_COMMAND} schaltest du ihn wieder aus.`;
-const PRIVACY_TEXT_OFF = `Privatmodus aus: In der Stream-Statistik erscheinst du ab jetzt wieder mit Namen. Frühere Einträge bleiben anonym. Mit ${PRIVACY_COMMAND} schaltest du ihn wieder ein.`;
+// !privat (ADR 0022): Modul modules/privacy (ADR 0027), Konstanten dort; PRIVACY_ANON_NAME kommt von dort auch für die Statistik
 
 // Bot-Account „DerBdu“ (ADR 0017, docs/specs/bot-account.md): Datei, Scopes und Freigabe in core/auth.js
 // Absender je Chat-Funktion (Spec bot-account.md, „Absender je Funktion“): Bot oder Broadcaster, einstellbar per Konsole und Webkonsole.
@@ -90,7 +85,7 @@ const PRIVACY_TEXT_OFF = `Privatmodus aus: In der Stream-Statistik erscheinst du
 // die noch in server.js sind; umgezogene Module melden ihre selbst an (Haken chatFeatures). CHAT_FEATURE_ORDER legt nur die
 // Reihenfolge fest (bot sender, Webkonsole, chat_senders.json, Startzeile „Bot-Account: …“).
 const CHAT_FEATURE_ORDER = ['bdu', 'uboat', 'raid', 'whitelist', 'raidstats', 'privacy', 'prediction', 'poll', 'rimworld', 'coinflip'];
-const CHAT_FEATURES = { raid: 'Raid-Begrüßung', raidstats: '!raidstats', privacy: '!privat-Antwort',
+const CHAT_FEATURES = { raid: 'Raid-Begrüßung', raidstats: '!raidstats',
   prediction: 'Wett-Ergebnis', poll: 'Abstimmungs-Ergebnis', rimworld: 'RimWorld', coinflip: 'CoinFlip' };
 // Chat-Brücke für lokale Verbraucher (Spec chat-bruecke.md, ADR 0025): diese Chat-Funktionen dürfen über POST /api/chat/send senden
 const CHAT_BRIDGE_FEATURES = ['rimworld', 'coinflip'];
@@ -163,7 +158,7 @@ const PREDICTION_PATH = '/api/twitch/prediction/current';  // letzter Stand der 
 const STREAM_LUCKY_PATH = '/api/stream/lucky';    // Glückspilz des Abends aus der Stream-Statistik (Spec wetten-abstimmungen.md, Schritt 4)
 // Leseendpunkte, die Widgets im Takt abfragen: erfolgreiche Abrufe erscheinen nicht im HTTP-Protokoll (außer mit "http debug on").
 // /token bleibt sichtbar (Token-Ausgabe), ebenso jede Antwort ab 400.
-const HTTP_QUIET_WIDGET_PATHS = ['/api/twitch/prediction/current', '/api/twitch/poll/current', '/api/twitch/stream', '/api/privacy/optouts', '/api/stream/lucky',
+const HTTP_QUIET_WIDGET_PATHS = ['/api/twitch/prediction/current', '/api/twitch/poll/current', '/api/twitch/stream', '/api/stream/lucky',
   '/api/chat/active', '/api/twitch/channel'];
 const PREDICTION_RECHECK_MS = 5 * 60 * 1000;      // offene Wette ohne Ereignis so lange, dann einmal bei Twitch nachsehen
 const POLL_PATH = '/api/twitch/poll/current';     // letzter Stand der Abstimmung aus EventSub (Spec wetten-abstimmungen.md)
@@ -180,8 +175,8 @@ const ADMIN_JSON_LIMIT = '1kb';                   // Webkonsole-Aktionen senden 
 // UBOAT-Soldbuch (!soldbuch, ADR 0016, docs/specs/uboat-personalakte.md): Modul modules/uboat (ADR 0027), Konstanten dort
 
 // Befehle, die server.js selbst beantwortet: gehen nicht über die Chat-Brücke an Verbraucher (Nutzer, 20.11.2026);
-// die Befehle der Module (z. B. !bdu, !soldbuch) kommen über moduleHost.chatCommandNames() dazu
-const SERVER_CHAT_COMMANDS = [PRIVACY_COMMAND, '!raidstats'];
+// die Befehle der Module (z. B. !bdu, !soldbuch, !privat) kommen über moduleHost.chatCommandNames() dazu
+const SERVER_CHAT_COMMANDS = ['!raidstats'];
 
 // ═══════════════════════════════════════════════════════════════════
 // STATISTIK UND LIVE-LOG (ADR 0019, ADR 0018); Log-Kern in core/log.js
@@ -481,6 +476,21 @@ const whitelistModule = moduleHost.add(createWhitelistModule({
   requireAdminWrite,
   adminJsonLimit: ADMIN_JSON_LIMIT,
 }));
+// !privat (ADR 0022, ADR 0027 Schritt 4). Die Liste liegt in core/state.js; wer auf das Umschalten reagiert, hört auf
+// 'privacy.changed' (Katalog in docs/ARCHITEKTUR.md): hier noch Chat-Brücke und Stream-Kartei, in dieser Reihenfolge wie bisher.
+moduleHost.add(createPrivacyModule({
+  state,
+  events,
+  stats,
+  sendChat: sendChatMessage,
+  isLocalWidgetRequest,
+  privacyFile: config.PRIVACY_FILE,
+}));
+events.on('privacy.changed', 'chat-bridge', ({ userId, login, on }) => notifyPrivacyChange(userId, login, on));   // Verbraucher löschen ggf. gespeicherte Daten
+events.on('privacy.changed', 'kartei', ({ userId, login, name, on }) => {
+  rememberPrivacyName(userId, login, name);
+  requestKartei({ urgent: on });   // Stream-Kartei: Ausblenden sofort, Wiedereinblenden im normalen Takt
+});
 
 // Folgen eines Modul-Schalters für Bereiche, die noch in server.js stehen (ziehen mit ihrem Modul um)
 events.on('module.switched', 'kartei', ({ key, on, changed }) => {
@@ -682,13 +692,8 @@ app.post(CHAT_BRIDGE_SEND_PATH, express.json({ limit: CHAT_BRIDGE_JSON_LIMIT }),
 // BdU-Chat (modules/bdu): /api/bdu/stream und /api/bdu/answer
 moduleHost.mountRoutes(app, 'widget', 'bdu');
 
-// ── !privat: Liste für Widgets, damit sie ausgenommene Zuschauer weglassen (Issue #44). Nur lokal, wie /token ──
-app.get(PRIVACY_OPTOUTS_PATH, (req, res) => {
-  if (!isLocalWidgetRequest(req, PRIVACY_OPTOUTS_PATH)) {
-    return res.status(403).json({ error: 'Nur für lokale Aufrufe über localhost oder 127.0.0.1' });
-  }
-  res.json({ userIds: state.privateUserIds() });
-});
+// !privat (modules/privacy): /api/privacy/optouts, an der bisherigen Stelle
+moduleHost.mountRoutes(app, 'widget', 'privacy');
 
 // ── Ergebniszeilen (Spec wetten-abstimmungen.md, Schritt 3b): einmal je Wette/Abstimmung, die dieser Prozess offen
 // gesehen hat, auch verspätet über die Kontrolle; gesendet nur mit eingeschaltetem Schalter, sonst nur ins Log ──
@@ -1236,7 +1241,7 @@ eventsub.on('channel.chat.message', 'chat', async evt => {
     streamSession.noteChatter(evt.chatter_user_id, evt.chatter_user_name || evt.chatter_user_login);
   }
   await handleChatCommand(evt);
-  await handlePrivacyCommand(evt);
+  await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }, 'privacy');   // !privat (modules/privacy), an der bisherigen Stelle
   await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }, 'bdu');   // !bdu (modules/bdu), an der bisherigen Stelle
   await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }, 'uboat');   // !soldbuch (modules/uboat), an der bisherigen Stelle
   await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster });   // Chat-Befehle der Module (chatCommands), zuletzt
@@ -1575,55 +1580,6 @@ async function handleChatCommand(evt) {
 
   // Als Broadcaster (kein feature); Fehler meldet sendChatMessage selbst
   if (await sendChatMessage(getLeaderboardText(), null, 'raidstats')) console.log('Leaderboard auf !raidstats-Befehl gesendet');
-}
-
-// ═══════════════════════════════════════════════════════════════════
-// !PRIVAT – Zuschauer schalten um, ob sie in der Statistik mit Namen erscheinen (ADR 0022)
-// An: bisherige Einträge im laufenden Stream und in allen Berichten werden anonymisiert,
-// neue Nachrichten zählen als „anonymer Schlaumeier“. Aus: ab jetzt wieder mit Namen.
-// ═══════════════════════════════════════════════════════════════════
-
-const lastPrivacyCommandByUser = new Map();   // user_id -> Zeitpunkt
-
-async function handlePrivacyCommand(evt) {
-  const text = (evt.message?.text || '').trim().toLowerCase();
-  if (text !== PRIVACY_COMMAND) return;
-  // Shared Chat: Zuschauer anderer Kanäle erfasst der Server ohnehin nicht
-  if (evt.source_broadcaster_user_id && evt.source_broadcaster_user_id !== evt.broadcaster_user_id) return;
-  const userId = String(evt.chatter_user_id || '');
-  if (!userId) return;
-
-  const now = Date.now();
-  if (now - (lastPrivacyCommandByUser.get(userId) || 0) < PRIVACY_COMMAND_COOLDOWN_MS) {
-    console.log(`[Privat] ${PRIVACY_COMMAND} von @${evt.chatter_user_login} ignoriert – kurz zuvor schon umgeschaltet`);
-    return;
-  }
-  lastPrivacyCommandByUser.set(userId, now);
-
-  const turnOn = !isPrivateUser(userId);
-  state.setPrivate(userId, turnOn, now);
-  notifyPrivacyChange(userId, evt.chatter_user_login, turnOn);   // Chat-Brücke: Verbraucher löschen ggf. gespeicherte Daten
-  rememberPrivacyName(userId, evt.chatter_user_login, evt.chatter_user_name);
-  requestKartei({ urgent: turnOn });   // Stream-Kartei: Ausblenden sofort, Wiedereinblenden im normalen Takt
-  try {
-    state.savePrivacyOptouts();
-  } catch (err) {
-    console.error(`[Privat] ${config.PRIVACY_FILE} konnte nicht gespeichert werden: ${err.message}`);
-  }
-
-  if (turnOn) {
-    const inStream = streamSession.anonymize(userId) ? 1 : 0;
-    let reports = 0;
-    try {
-      reports = streamReports.anonymize(userId, PRIVACY_ANON_NAME);
-    } catch (err) {
-      console.error(`[Privat] Berichte konnten nicht anonymisiert werden: ${err.message}`);
-    }
-    console.log(`[Privat] @${evt.chatter_user_login} hat den Privatmodus eingeschaltet (anonymisiert: laufender Stream ${inStream ? 'ja' : 'nein'}, Berichte ${reports})`);
-  } else {
-    console.log(`[Privat] @${evt.chatter_user_login} hat den Privatmodus ausgeschaltet`);
-  }
-  await sendChatMessage(turnOn ? PRIVACY_TEXT_ON : PRIVACY_TEXT_OFF, evt.message_id, 'privacy');
 }
 
 function formatDateDe(iso) {

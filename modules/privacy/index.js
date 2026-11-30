@@ -1,0 +1,81 @@
+// Modul !privat (ADR 0022): Zuschauer schalten selbst um, ob sie in der Statistik mit Namen erscheinen.
+// An: bisherige Einträge im laufenden Stream und in allen Berichten werden anonymisiert,
+// neue Nachrichten zählen als „anonymer Schlaumeier“. Aus: ab jetzt wieder mit Namen.
+// Die Liste selbst liegt in core/state.js (privacy_optouts.json), weil viele Bereiche sie lesen. Umgezogen nach ADR 0027, Schritt 4.
+'use strict';
+
+const PRIVACY_COMMAND = '!privat';
+const PRIVACY_ANON_NAME = 'anonymer Schlaumeier';   // auch für die Statistik (core/stats.js), server.js gibt ihn dort mit
+const PRIVACY_COMMAND_COOLDOWN_MS = 10 * 1000;     // je Zuschauer, gegen versehentliches Doppelt-Umschalten
+const PRIVACY_OPTOUTS_PATH = '/api/privacy/optouts';
+const PRIVACY_TEXT_ON = `Privatmodus an: In der Stream-Statistik erscheinst du ab jetzt und rückwirkend nur noch als „${PRIVACY_ANON_NAME}“. Mit ${PRIVACY_COMMAND} schaltest du ihn wieder aus.`;
+const PRIVACY_TEXT_OFF = `Privatmodus aus: In der Stream-Statistik erscheinst du ab jetzt wieder mit Namen. Frühere Einträge bleiben anonym. Mit ${PRIVACY_COMMAND} schaltest du ihn wieder ein.`;
+const LOCAL_ONLY = 'Nur für lokale Aufrufe über localhost oder 127.0.0.1';
+
+// ctx: state (core/state.js: !privat-Liste), events (core/events.js: 'privacy.changed'), stats (core/stats.js: session, reports),
+//      sendChat (core/chat.js: sendChatMessage), isLocalWidgetRequest, privacyFile (Dateiname für die Fehlermeldung)
+function createPrivacyModule(ctx) {
+  const KEY = 'privacy';   // Chat-Funktion für den Absender
+  const lastCommandByUser = new Map();   // user_id -> Zeitpunkt
+
+  // Der Modul-Host erkennt den Befehl am ersten Wort; hier gilt zusätzlich die alte Regel (die ganze Nachricht ist "!privat").
+  async function handleCommand(evt) {
+    const text = (evt.message?.text || '').trim().toLowerCase();
+    if (text !== PRIVACY_COMMAND) return;
+    // Shared Chat: Zuschauer anderer Kanäle erfasst der Server ohnehin nicht
+    if (evt.source_broadcaster_user_id && evt.source_broadcaster_user_id !== evt.broadcaster_user_id) return;
+    const userId = String(evt.chatter_user_id || '');
+    if (!userId) return;
+
+    const now = Date.now();
+    if (now - (lastCommandByUser.get(userId) || 0) < PRIVACY_COMMAND_COOLDOWN_MS) {
+      console.log(`[Privat] ${PRIVACY_COMMAND} von @${evt.chatter_user_login} ignoriert – kurz zuvor schon umgeschaltet`);
+      return;
+    }
+    lastCommandByUser.set(userId, now);
+
+    const turnOn = !ctx.state.isPrivateUser(userId);
+    ctx.state.setPrivate(userId, turnOn, now);
+    // Andere Bereiche reagieren selbst (Katalog in docs/ARCHITEKTUR.md): Chat-Brücke, Stream-Kartei
+    ctx.events.emit('privacy.changed', { userId, login: evt.chatter_user_login, name: evt.chatter_user_name, on: turnOn });
+    try {
+      ctx.state.savePrivacyOptouts();
+    } catch (err) {
+      console.error(`[Privat] ${ctx.privacyFile} konnte nicht gespeichert werden: ${err.message}`);
+    }
+
+    if (turnOn) {
+      const inStream = ctx.stats.session.anonymize(userId) ? 1 : 0;
+      let reports = 0;
+      try {
+        reports = ctx.stats.reports.anonymize(userId, PRIVACY_ANON_NAME);
+      } catch (err) {
+        console.error(`[Privat] Berichte konnten nicht anonymisiert werden: ${err.message}`);
+      }
+      console.log(`[Privat] @${evt.chatter_user_login} hat den Privatmodus eingeschaltet (anonymisiert: laufender Stream ${inStream ? 'ja' : 'nein'}, Berichte ${reports})`);
+    } else {
+      console.log(`[Privat] @${evt.chatter_user_login} hat den Privatmodus ausgeschaltet`);
+    }
+    await ctx.sendChat(turnOn ? PRIVACY_TEXT_ON : PRIVACY_TEXT_OFF, evt.message_id, KEY);
+  }
+
+  // Liste für Widgets, damit sie ausgenommene Zuschauer weglassen (Issue #44). Nur lokal, wie /token
+  function widgetRoutes(app) {
+    app.get(PRIVACY_OPTOUTS_PATH, (req, res) => {
+      if (!ctx.isLocalWidgetRequest(req, PRIVACY_OPTOUTS_PATH)) {
+        return res.status(403).json({ error: LOCAL_ONLY });
+      }
+      res.json({ userIds: ctx.state.privateUserIds() });
+    });
+  }
+
+  return {
+    name: KEY,
+    chatFeatures: { [KEY]: { name: '!privat-Antwort' } },   // Vorgabe Broadcaster
+    routes: { widget: widgetRoutes },
+    pollPaths: [PRIVACY_OPTOUTS_PATH],   // Widgets fragen im Takt ab: erfolgreiche Abrufe nur mit "http debug on" im Protokoll
+    chatCommands: [{ name: PRIVACY_COMMAND, handle: evt => handleCommand(evt) }],
+  };
+}
+
+module.exports = { createPrivacyModule, PRIVACY_ANON_NAME, PRIVACY_COMMAND };
