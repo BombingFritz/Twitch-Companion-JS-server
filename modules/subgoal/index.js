@@ -142,7 +142,7 @@ function createSubgoalModule(ctx) {
   return {
     name: 'subgoal',
     routes: { widget: widgetRoutes },
-    pollPaths: [SUBCOUNTER_PATH],
+    quiet: { paths: [SUBCOUNTER_PATH] },   // Widgets fragen im Takt ab: erfolgreiche Abrufe nur mit "http debug on" im Protokoll
     consoleCommands: [{
       name: 'subgoal',
       help: [

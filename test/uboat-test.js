@@ -65,14 +65,23 @@ const getJson = p => new Promise((res, rej) => http.get({ host: '127.0.0.1', por
 const results = []; const check = (name, cond, info = '') => results.push({ name, ok: !!cond, info });
 const has = re => logs.some(l => re.test(l));
 const last = () => chatPosts[chatPosts.length - 1];
-async function ask(login, display, text) { const before = chatPosts.length; chat(login, display, text); await sleep(200); return chatPosts.length > before ? last() : null; }
+// Auf das Ergebnis warten statt fester Pause (ADR 0027, Z11): eine Chat-Antwort oder die Logzeile, dass es keine gibt
+async function ask(login, display, text) {
+  const before = chatPosts.length, mark = logs.length;
+  chat(login, display, text);
+  const noAnswer = l => l.includes(`@${login} `) && /ignoriert|Kein Soldbuch/.test(l);
+  await waitFor(() => chatPosts.length > before || logs.slice(mark).some(noAnswer), 3000, 20);
+  return chatPosts.length > before ? last() : null;
+}
+// Befehl, der gar nichts auslösen darf (keine Antwort, keine Logzeile): Abwesenheit lässt sich nur mit fester Pause prüfen
+async function askIgnored(login, display, text) { const before = chatPosts.length; chat(login, display, text); await sleep(200); return chatPosts.length > before ? last() : null; }
 
 (async () => {
-  await sleep(500);
+  await waitFor(() => sockets.length > 0 && has(/Server läuft auf/), 5000, 20);   // statt fester Pause (ADR 0027, Z11)
   send('session_welcome', null, { session: { id: 's1', keepalive_timeout_seconds: 600 } });
   // Verbindungsaufbau abwarten (echte Drosselung, ADR 0024): Chat-Antworten stünden sonst hinter den Abos
   await waitFor(() => streamChecks > 0, 15000, 50);
-  await sleep(100);
+  await sleep(100);   // Ende des Verbindungsaufbaus nach dem letzten Schritt (Muster welcome() in admin-test, AGENTS.md)
 
   if (scenario === 'aus') {
     check('A1 Startanzeige: UBOAT-Soldbuch aus', has(/UBOAT-Soldbuch: aus/));
@@ -135,7 +144,7 @@ async function ask(login, display, text) { const before = chatPosts.length; chat
     check('Z2 Zuordnung mit Umlauten (Jürgen Müller)', r && r.message.startsWith('Soldbuch Jürgen Müller'), r && r.message);
     r = await ask('zw3rg', 'Zwergwildsau');
     check('Z3 Zuordnung über den Anzeigenamen; Reserve', r && r.message.startsWith('Soldbuch Zwergwildsau, Jahrgang 1910 – Matrose, in Reserve. Charakter: Seewolf.'), r && r.message);
-    rl.emit('line', 'uboat map @Fritz_TV Fritz Unsinkbar'); await sleep(50);
+    rl.emit('line', 'uboat map @Fritz_TV Fritz Unsinkbar'); await waitFor(() => has(/@fritz_tv → Fritz Unsinkbar gespeichert/), 2000, 20);
     check('Z4 Konsole uboat map schreibt Zuordnungsdatei', JSON.parse(fs.readFileSync('uboat_crew_map.json', 'utf8')).fritz_tv === 'Fritz Unsinkbar');
     r = await ask('fritz_tv', 'Fritz_TV');
     check('Z5 Zuordnung über Datei (Kommandant, Fähigkeit Kommandant ausgeblendet)', r && r.message.startsWith('Soldbuch Fritz Unsinkbar, Jahrgang 1910 – Kommandant (Befehlshaber), an Bord: Stufe 4, 281 EP (+200 letzte Feindfahrt), 4 Auszeichnungen. Charakter: Gesundheitsprobleme. Fähigkeiten: Spanischsprachig.'), r && r.message);
@@ -143,23 +152,23 @@ async function ask(login, display, text) { const before = chatPosts.length; chat
     check('Z6 mehrdeutiger Name: nichts im Chat, Hinweis in der Konsole', r === null && has(/passt auf mehrere Crewmitglieder \(Hans Peter, Hanspeter\)/) && has(/Kein Soldbuch für @hanspeter/), r && r.message);
     r = await ask('fremder');
     check('Z7 unbekannter Zuschauer: nichts im Chat, nur Konsole', r === null && has(/Kein Soldbuch für @fremder .*keine Antwort im Chat/), r && r.message);
-    rl.emit('line', 'uboat unmap fritz_tv'); await sleep(50);
+    rl.emit('line', 'uboat unmap fritz_tv'); await waitFor(() => has(/Zuordnung für @fritz_tv entfernt/), 2000, 20);
     check('Z8 Konsole uboat unmap entfernt Zuordnung', !('fritz_tv' in JSON.parse(fs.readFileSync('uboat_crew_map.json', 'utf8'))));
 
     r = await ask('kobold', 'Kobold');
     check('C1 Cooldown: zweiter Befehl binnen 60 s ohne Antwort', r === null && has(/von @kobold ignoriert – Cooldown/));
     r = await ask('neuling', 'Zwergwildsau', '!Soldbuch bitte');
     check('C2 „!Soldbuch“ mit Großbuchstaben und Text dahinter', r && r.message.startsWith('Soldbuch Zwergwildsau'), r && r.message);
-    r = await ask('neuling2', 'Kobold', '!soldbuchs');
+    r = await askIgnored('neuling2', 'Kobold', '!soldbuchs');
     check('C3 ähnlicher Befehl löst nicht aus', r === null && !has(/@neuling2/));
-    r = await ask('neuling3', 'Kobold', '!personalakte');
+    r = await askIgnored('neuling3', 'Kobold', '!personalakte');
     check('C4 alter Befehl !personalakte löst nicht mehr aus', r === null && !has(/@neuling3/));
 
     category = 'Just Chatting';
-    send('notification', 'channel.update', { event: { broadcaster_user_id: '1', category_name: 'Just Chatting' } }); await sleep(100);
+    send('notification', 'channel.update', { event: { broadcaster_user_id: '1', category_name: 'Just Chatting' } }); await waitFor(() => has(/Twitch-Kategorie: Just Chatting \(channel\.update\)/), 2000, 20);
     r = await ask('kategorie1', 'Kobold');
     check('K1 andere Kategorie: keine Antwort', r === null && has(/Twitch-Kategorie: Just Chatting \(channel\.update\).*inaktiv/));
-    send('notification', 'channel.update', { event: { broadcaster_user_id: '1', category_name: 'UBOAT' } }); await sleep(100);
+    send('notification', 'channel.update', { event: { broadcaster_user_id: '1', category_name: 'UBOAT' } }); await waitFor(() => has(/Twitch-Kategorie: UBOAT \(channel\.update\)/), 2000, 20);
     r = await ask('kategorie2', 'Kobold');
     check('K2 zurück zu UBOAT: Antwort', r && r.message.startsWith('Soldbuch Kobold'));
 
@@ -173,7 +182,7 @@ async function ask(login, display, text) { const before = chatPosts.length; chat
     // neuer Spielstand: wird nach der Ruhezeit eingelesen
     const changed = fx.DEFAULT_CREW.map(c => c.name === 'Kobold' ? { ...c, level: 1, xp: 30, xpLP: 30 } : c);
     fs.writeFileSync(path.join(savesDir, 'Autosave_1.save'), fx.buildSave({ crew: changed }));
-    await sleep(1000);
+    await sleep(1000);   // bewusst fest: geprüft wird, dass vor Ablauf der Ruhezeit noch NICHT gelesen wurde
     api = await getJson('/api/uboat/crew');
     check('N1 neuer Spielstand nicht vor Ablauf der Ruhezeit gelesen', api.source === 'Versenkung.save');
     await waitFor(async () => (api = await getJson('/api/uboat/crew')).source === 'Autosave_1.save', 20000);
@@ -184,21 +193,21 @@ async function ask(login, display, text) { const before = chatPosts.length; chat
     api = await getJson('/api/uboat/crew');
     check('N3 defekter Spielstand: letzter gültiger Stand bleibt, Hinweis', api.source === 'Autosave_1.save' && api.crew.length === 9 && has(/„Kaputt.save“ nicht lesbar/), api.source);
     check('N4 Saves-Ordner unverändert (nur gelesen)', fs.readdirSync(savesDir).sort().join(',') === 'Alt.save,Autosave_1.save,Kaputt.save,Versenkung.save');
-    rl.emit('line', 'uboat show'); await sleep(50);
+    rl.emit('line', 'uboat show'); await waitFor(() => has(/Crew \(9\):/), 2000, 20);
     check('K3 Konsole uboat show zeigt Spielstand und Crew', has(/Spielstand: Autosave_1.save \(Stand/) && has(/Crew \(9\):/));
     // Nachlesen (Stream-Kartei 1c): Spielstände ohne Karriere haben keine Kampagne; der volle Ablauf steht in uboat-history-test
-    rl.emit('line', 'uboat nachlesen'); await sleep(50);
-    rl.emit('line', 'uboat nachlesen übernehmen'); await sleep(50);
+    rl.emit('line', 'uboat nachlesen'); await waitFor(() => has(/Kein Spielstand mit Kampagne gelesen/), 2000, 20);
+    rl.emit('line', 'uboat nachlesen übernehmen'); await waitFor(() => has(/Keine Vorschau – erst "uboat nachlesen"/), 2000, 20);
     check('K4 uboat nachlesen ohne Kampagne: Hinweis; übernehmen ohne Vorschau: Hinweis', has(/Kein Spielstand mit Kampagne gelesen/) && has(/Keine Vorschau – erst "uboat nachlesen"/));
     check('K5 Ohne Kampagne kein Verlauf geschrieben', !fs.existsSync(path.join(workDir, 'uboat_crew_history.json')));
-    rl.emit('line', 'uboat verlauf Kobold'); await sleep(50);
+    rl.emit('line', 'uboat verlauf Kobold'); await waitFor(() => logs.filter(l => /Kein Spielstand mit Kampagne gelesen/.test(l)).length === 2, 2000, 20);
     check('K6 uboat verlauf ohne Kampagne: Hinweis', logs.filter(l => /Kein Spielstand mit Kampagne gelesen/.test(l)).length === 2);
   }
 
   // Konsole "uboat verlauf <Name>": frühere Namen, Feindfahrten, Lebenslauf; aus der Vorschau, sonst dem Verlauf
   if (scenario === 'verlauf') {
     const after = mark => logs.slice(mark);
-    const run = async line => { const mark = logs.length; rl.emit('line', line); await waitFor(() => logs.length > mark, 5000, 20); await sleep(50); return after(mark); };
+    const run = async line => { const mark = logs.length; rl.emit('line', line); await waitFor(() => logs.length > mark, 5000, 20); await sleep(50); return after(mark); };   // kurze Pause: mehrzeilige Ausgabe vollständig einsammeln
     let out = await run('uboat verlauf alpaka');
     check('H1 Treffer unabhängig von Groß-/Kleinschreibung, aus dem gespeicherten Verlauf',
       out[0] === '[UBOAT] Verlauf „alpaka“ (gespeicherter Verlauf, Kampagne U-68|1941-08-01): 1 Person', out.join(' | '));

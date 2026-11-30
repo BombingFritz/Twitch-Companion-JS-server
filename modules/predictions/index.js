@@ -225,7 +225,7 @@ function createPredictionsModule(ctx) {
       poll: { name: 'Abstimmungs-Ergebnis', logPrefix: '[Abstimmung] ' },
     },
     routes: { widget: widgetRoutes, admin: adminRoutes },
-    pollPaths: [PREDICTION_PATH, POLL_PATH],   // Widgets fragen im Takt ab: erfolgreiche Abrufe nur mit "http debug on" im Protokoll
+    quiet: { paths: [PREDICTION_PATH, POLL_PATH] },   // Widgets fragen im Takt ab: erfolgreiche Abrufe nur mit "http debug on" im Protokoll
     consoleCommands: [{
       name: 'results',
       help: [' results show | results <prediction|poll> on|off - Ergebniszeilen für Wette/Abstimmung über den Server'],

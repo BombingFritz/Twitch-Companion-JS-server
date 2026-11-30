@@ -96,10 +96,10 @@ const crewFile = () => { const f = ghFiles()['uboat/crew.json']; return f ? JSON
 const commitCount = () => github.calls.filter(c => c.method === 'post' && c.url.endsWith('/git/commits')).length;
 
 (async () => {
-  await sleep(300);
+  await waitFor(() => sockets.length > 0 && logs.some(l => l.includes('Server läuft auf')), 5000, 20);   // statt fester Pause (ADR 0027, Z11)
   send('session_welcome', null, { session: { id: 's1', keepalive_timeout_seconds: 600 } });
   await waitFor(() => streamChecks > 0, 15000);
-  await sleep(100);
+  await sleep(100);   // Ende des Verbindungsaufbaus nach dem letzten Schritt (Muster welcome() in admin-test, AGENTS.md)
 
   if (scenario === 'ohne') {
     const o = await overview();
@@ -107,7 +107,7 @@ const commitCount = () => github.calls.filter(c => c.method === 'post' && c.url.
     const r = await request('/api/admin/kartei/publish', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' } });
     check('O2 „Jetzt veröffentlichen“ ohne Einrichtung: 409', r.status === 409, `${r.status} ${r.body}`);
     rl.emit('line', 'kartei show');
-    await sleep(50);
+    await waitFor(() => logs.some(l => l.startsWith('Stream-Kartei: nicht eingerichtet')), 2000, 20);
     check('O3 kartei show nennt die fehlende Einrichtung', logs.some(l => l.startsWith('Stream-Kartei: nicht eingerichtet')));
   }
 
@@ -156,13 +156,13 @@ const commitCount = () => github.calls.filter(c => c.method === 'post' && c.url.
     const foreign = await request('/api/admin/kartei/publish', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json', Origin: 'https://fremd.example' } });
     check('K12 Fremde Herkunft: abgelehnt', foreign.status === 403, String(foreign.status));
     rl.emit('line', 'kartei show');
-    await sleep(50);
+    await waitFor(() => logs.some(l => l.startsWith('Token läuft ab:')), 2000, 20);
     check('K13 kartei show: Repository, Website, wartende Änderung, Ablaufdatum des Tokens', logs.some(l => l.includes('Repository BombingFritz/StreamKartei, Website https://bombingfritz.github.io/StreamKartei/'))
       && logs.some(l => l.includes('Änderung wartet')) && logs.some(l => l.startsWith(`Token läuft ab: ${EXPIRES_DE}`)));
     check('K14 Warnung vor Ablauf des Tokens (binnen 14 Tagen)', logs.some(l => l.includes(`[Kartei] Das GitHub-Token läuft am ${EXPIRES_DE} ab`)));
     check('K15 Token nie im Log', !logs.some(l => l.includes(TOKEN)));
     rl.emit('line', 'kartei deactivate');
-    await sleep(50);
+    await waitFor(() => logs.some(l => l.startsWith('Stream-Kartei deaktiviert')), 2000, 20);
     o = await overview();
     check('K16 Ausschalten: gespeichert, Übersicht kennt es', o.modules.kartei === false && JSON.parse(fs.readFileSync(path.join(workDir, 'modules.json'), 'utf8')).kartei === false);
   }

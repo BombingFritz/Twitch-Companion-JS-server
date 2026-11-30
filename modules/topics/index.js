@@ -21,11 +21,6 @@ function createTopicsModule(ctx) {
   let debug = false;                       // Testschalter "topics debug on": Topic-Effekte und Tastendrücke erscheinen im Log
   const clients = [];                      // offene Events-Verbindungen (Widgets, Stream-Deck-Plugin)
 
-  function isTopicsPath(p) {
-    const lower = p.toLowerCase();
-    return lower === '/api/topics' || lower.startsWith('/api/topics/') || lower === ADMIN_TOPICS_PATH || lower.startsWith(`${ADMIN_TOPICS_PATH}/`) || lower === ctx.deckPath;
-  }
-
   function debugLog(message) {
     if (debug) console.log(`[Topics] ${message}`);
   }
@@ -201,8 +196,14 @@ function createTopicsModule(ctx) {
       ],
       handle: handleConsole,
     }],
-    // Tastendrücke und Widget-Verbindungen nur im Testmodus im HTTP-Protokoll (topics debug on)
-    isQuiet: (req, res) => isTopicsPath(req.path) && res.statusCode < 400 && !debug,
+    // Tastendrücke und Widget-Verbindungen (alle Methoden) nur im Testmodus im HTTP-Protokoll (topics debug on)
+    quiet: {
+      paths: ['/api/topics', ADMIN_TOPICS_PATH, ctx.deckPath],
+      prefixes: ['/api/topics/', `${ADMIN_TOPICS_PATH}/`],
+      getOnly: false,
+      ignoreCase: true,
+      debug: () => debug,
+    },
     showsSilentEffects: () => debug,
     overview: () => {
       const { visible, step, total, complete, current } = topics.getState();

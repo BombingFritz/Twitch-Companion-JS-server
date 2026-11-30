@@ -207,9 +207,9 @@ function isQuietRequest(req, res) {
   // Die Webkonsole fragt alle paar Sekunden ab; erfolgreiche Abfragen würden die Konsole fluten.
   if (req.method === 'GET' && [ADMIN_OVERVIEW_PATH, ADMIN_STATS_PATH, ADMIN_REPORTS_PATH].includes(req.path) && res.statusCode === 200) return true;
   // Widgets fragen ihre Leseendpunkte alle 2–5 s ab: erfolgreiche Abrufe nur im Testmodus (http debug on). Fehler bleiben sichtbar.
-  if (req.method === 'GET' && (HTTP_QUIET_WIDGET_PATHS.includes(req.path) || moduleHost.pollPaths().includes(req.path)) && res.statusCode < 400 && !httpDebug) return true;
-  // Module legen eigene stille Abrufe fest, z. B. Intro-Topics (Tastendrücke und Widgets nur mit "topics debug on")
-  if (moduleHost.isQuiet(req, res)) return true;
+  if (req.method === 'GET' && HTTP_QUIET_WIDGET_PATHS.includes(req.path) && res.statusCode < 400 && !httpDebug) return true;
+  // Stille Abrufe der Module (Haken quiet): Leseendpunkte wie oben, Intro-Topics mit eigenem Testmodus ("topics debug on")
+  if (moduleHost.isQuiet(req, res, httpDebug)) return true;
   return false;
 }
 
