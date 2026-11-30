@@ -421,4 +421,11 @@ Ergänzt „Während des Umbaus“:
 - **Reihenfolge bei `privacy.changed`:** wie bisher erst Chat-Brücke, dann Namen merken, dann Anfrage der Kartei. `server.js` meldet das Kartei-Modul dafür nach seinen beiden Empfängern an.
 - **Übersicht:** Den Teil `kartei` liefert jetzt das Modul über `overview()`. In `/api/admin/overview` steht er dadurch am Ende; Felder und Werte bleiben gleich.
 
+**Präzisiert beim Umzug von `predictions` (30.11.2026), von Claude festgelegt:**
+- **Teil C gehört zu `predictions`:** Wie in „Besitz des Zustands“ vorgesehen, zieht die Abstimmung im Auftrag eines Verbrauchers (`POST /api/twitch/poll/start`) mit Wette und Abstimmung um, weil sie den Stand der Abstimmung braucht. Zustellen kann den Endstand nur die Chat-Brücke. Das Modul meldet ihn deshalb als Ereignis `poll.result`, die Chat-Brücke in `server.js` stellt zu und loggt wie bisher.
+- **Ereignis `broadcaster.login`:** Bisher setzte der Rückruf `onBroadcasterLogin` in `server.js` den Merker „Scope fehlt“ direkt zurück. Jetzt sendet er das Ereignis, und das Modul setzt seinen Merker selbst zurück. Andere Bereiche können später ebenso zuhören.
+- **Schritte nach dem Welcome einzeln einhängen:** Die Abos für Wette und Abstimmung stehen früh in der Reihenfolge, ihr Ausgangsstand erst nach dem Sub-Goal. `mountEventSub(eventsub, 'welcome', name, steps)` hängt deshalb einzelne Schritte an ihrer Stelle ein. Das ist ein Übergang wie die übrigen Namen und entfällt, wenn alle Abos und Ausgangsstände aus Modulen kommen.
+- **Hilfezeilen:** Hilfezeilen werden erst beim Aufruf zugeordnet. Der Aufruf ohne Namen muss deshalb nach allen benannten stehen. `server.js` nennt dafür auch Topics beim Namen und ruft den unbenannten Teil zuletzt auf. Sonst stand `results` doppelt in der Hilfe; der Vertragstest hatte das gefunden.
+- **Statistik bleibt:** `recordPollEnd`, `recordPredictionEnd` und `/api/stream/lucky` gehören zur Statistik und ziehen mit `stats` um.
+
 **Übernommen als Regel oder später:** Jede neue Aufnahme in den Kern wird im PR mit zwei lesenden Bereichen begründet (Z13). Feste Wartezeiten in Tests werden beim Umzug des jeweiligen Bereichs ersetzt (Z11). `isQuiet` und `pollPaths` werden zusammengelegt, wenn `effects` umzieht (Z9).

@@ -52,6 +52,7 @@ function createModuleHost(options = {}) {
   const events = options.events || createEvents();
   const placed = new Set();   // '<teil>:<modul>' schon an eigener Stelle eingehängt
   const closed = new Set();   // Teile, die schon ohne Namen eingehängt sind (Zwischenprüfung Z5)
+  const placedSteps = new Set();   // '<modul>#<index>': einzelne Schritte nach dem Welcome, schon an eigener Stelle eingehängt
 
   // Module für einen Teil: mit Namen genau dieses (und merken), ohne Namen alle noch nicht eingehängten.
   // once: Einhängen ist einmalig (Routen, EventSub). Danach ist der Teil geschlossen: ein zweites Einhängen ohne Namen,
@@ -162,11 +163,26 @@ function createModuleHost(options = {}) {
     mountRoutes(app, phase, name) {
       for (const m of pick(`routes-${phase}`, name, true)) if (m.routes && typeof m.routes[phase] === 'function') m.routes[phase](guardedApp(app, m.name));
     },
-    // phase 'welcome': Schritte nach dem Welcome; 'handlers': Empfänger je Ereignistyp
-    mountEventSub(eventsub, phase, name) {
+    // phase 'welcome': Schritte nach dem Welcome; 'handlers': Empfänger je Ereignistyp.
+    // steps (nur 'welcome', mit Namen): nur diese Schritte des Moduls (Index in afterWelcome), an ihrer bisherigen Stelle
+    // (Übergang, z. B. erst die Abos, später der Ausgangsstand); die übrigen hängt ein späterer Aufruf ein.
+    mountEventSub(eventsub, phase, name, steps) {
+      if (phase === 'welcome' && name && steps) {
+        if (closed.has('eventsub-welcome')) throw new Error(`eventsub-welcome ist schon eingehängt – Modul ${name} kommt zu spät`);
+        const m = modules.find(x => x.name === name);
+        if (!m) throw new Error(`Modul ${name} ist nicht angemeldet`);
+        const all = (m.eventsub || {}).afterWelcome || [];
+        for (const i of steps) {
+          if (typeof all[i] !== 'function') throw new Error(`Modul ${name} hat keinen Schritt ${i} nach dem Welcome`);
+          if (placedSteps.has(`${name}#${i}`)) throw new Error(`eventsub-welcome: Schritt ${i} von Modul ${name} ist schon eingehängt`);
+          placedSteps.add(`${name}#${i}`);
+          eventsub.afterWelcome(m.name, all[i]);
+        }
+        return;
+      }
       for (const m of pick(`eventsub-${phase}`, name, true)) {
         const es = m.eventsub || {};
-        if (phase === 'welcome') for (const fn of es.afterWelcome || []) eventsub.afterWelcome(m.name, fn);
+        if (phase === 'welcome') (es.afterWelcome || []).forEach((fn, i) => { if (!placedSteps.has(`${m.name}#${i}`)) eventsub.afterWelcome(m.name, fn); });
         else for (const [type, fn] of Object.entries(es.on || {})) eventsub.on(type, m.name, fn);
       }
     },

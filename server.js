@@ -7,11 +7,7 @@ const readline = require('readline');
 const WebSocket = require('ws');
 const { wasRecentlyTriggered } = require('./lib/recent');
 const { reportWarnings, isReportId } = require('./lib/stream-reports');
-const { createPredictionTracker, PREDICTION_EVENT_TYPES } = require('./lib/prediction-state');
-const { createPollTracker, POLL_EVENT_TYPES } = require('./lib/poll-state');
-const { predictionResultMessage, pollResultMessage, createResultAnnouncer } = require('./lib/result-messages');
 const chatBridge = require('./lib/chat-bridge');
-const consumerPolls = require('./lib/consumer-polls');
 // Kern (ADR 0027): Konfiguration, Speichern, Log, HTTP-Zugriffsschutz
 const config = require('./core/config');
 const { writeJsonAtomic, writeTextAtomic } = require('./core/store');
@@ -35,6 +31,7 @@ const { createUboatModule } = require('./modules/uboat');
 const { createWhitelistModule } = require('./modules/whitelist');
 const { createPrivacyModule, PRIVACY_ANON_NAME } = require('./modules/privacy');
 const { createKarteiModule } = require('./modules/kartei');
+const { createPredictionsModule } = require('./modules/predictions');
 
 const app = express();
 const {
@@ -56,7 +53,7 @@ const {
 const RAID_FILE = './raids.json';
 // events.json, effect_mode.json, stream_stats.json und stream_reports/: Dateinamen in core/config.js (core/effects.js, core/stats.js)
 // Konsolenbefehle, die der rl.on('line')-Handler unten selbst behandelt; Module dürfen sie nicht noch einmal anmelden (core/modules.js)
-const CONSOLE_COMMANDS_IN_SERVER = ['bot', 'effects', 'events', 'help', 'http', 'results'];
+const CONSOLE_COMMANDS_IN_SERVER = ['bot', 'effects', 'events', 'help', 'http'];
 // modules.json und privacy_optouts.json: Dateinamen in core/config.js, Stand in core/state.js
 // Per Konsole und Webkonsole schaltbare Bereiche, die noch hier stehen, Standard: an. Umgezogene Module melden ihren Schalter
 // selbst an (Haken switchable). MODULE_ORDER legt nur die Reihenfolge der Anzeige fest (Konsole, Webkonsole, modules.json).
@@ -78,8 +75,7 @@ const DECK_PATH = '/api/deck';
 // die noch in server.js sind; umgezogene Module melden ihre selbst an (Haken chatFeatures). CHAT_FEATURE_ORDER legt nur die
 // Reihenfolge fest (bot sender, Webkonsole, chat_senders.json, Startzeile „Bot-Account: …“).
 const CHAT_FEATURE_ORDER = ['bdu', 'uboat', 'raid', 'whitelist', 'raidstats', 'privacy', 'prediction', 'poll', 'rimworld', 'coinflip'];
-const CHAT_FEATURES = { raid: 'Raid-Begrüßung', raidstats: '!raidstats',
-  prediction: 'Wett-Ergebnis', poll: 'Abstimmungs-Ergebnis', rimworld: 'RimWorld', coinflip: 'CoinFlip' };
+const CHAT_FEATURES = { raid: 'Raid-Begrüßung', raidstats: '!raidstats', rimworld: 'RimWorld', coinflip: 'CoinFlip' };
 // Chat-Brücke für lokale Verbraucher (Spec chat-bruecke.md, ADR 0025): diese Chat-Funktionen dürfen über POST /api/chat/send senden
 const CHAT_BRIDGE_FEATURES = ['rimworld', 'coinflip'];
 const CHAT_BRIDGE_STREAM_PATH = '/api/chat/stream';
@@ -92,14 +88,7 @@ const CHAT_ACTIVE_PATH = '/api/chat/active';
 const CHAT_ACTIVE_WINDOW_MS = 60 * 60 * 1000;     // wer in dieser Zeit geschrieben hat, zählt als aktiv
 const CHAT_ACTIVE_MAX = 2000;                     // Obergrenze der Liste im Arbeitsspeicher
 const CHANNEL_INFO_PATH = '/api/twitch/channel';
-// Abstimmung im Auftrag eines Verbrauchers (Spec chat-bruecke.md, Teil C, Issue #81); braucht channel:manage:polls in SCOPES
-const POLL_START_PATH = '/api/twitch/poll/start';
-const POLL_START_MIN_GAP_MS = 5000;               // höchstens ein Startversuch je 5 s, damit Wiederholungen Twitch nicht fluten
-const POLL_REQUEST_MAX_AGE_MS = 2 * 60 * 60 * 1000;   // offene Aufträge ohne Endstand so lange merken (Abstimmung höchstens 30 min)
-// Ergebniszeilen über den Server (Spec wetten-abstimmungen.md, Schritt 3b): je Zeile ein Schalter, Vorgabe an
-// (Nutzer, 14.11.2026). Aus nur, solange ein älteres Widget seine Zeile noch selbst sendet.
-const CHAT_RESULTS_FILE = './chat_results.json';
-const CHAT_RESULT_LINES = { prediction: 'Wett-Ergebnis', poll: 'Abstimmungs-Ergebnis' };
+// Wette, Abstimmung, Ergebniszeilen und Abstimmung für Verbraucher (Teil C): Modul modules/predictions (ADR 0027), Konstanten dort
 const CHAT_SENDER_DEFAULTS = { rimworld: 'bot' };   // alle übrigen: Broadcaster (rimworld: Nutzer, 20.11.2026); bdu und uboat in ihren Modulen
 const { CHAT_SENDER_VALUES } = config;
 // Login-, Token-, Bot- und Twitch-API-Konstanten (ADR 0013, 0017, 0024) stehen in core/config.js
@@ -147,19 +136,14 @@ const ADMIN_REPORTS_PATH = '/api/admin/reports';
 const ADMIN_STREAM_CLOSE_PATH = '/api/admin/stream/close';
 const STREAM_VIEWERS_POLL_MS = 30 * 1000;         // Zuschauerzahl so oft bei Twitch abfragen, nur während der Stream läuft (ADR 0023)
 const STREAM_VIEWERS_PATH = '/api/twitch/stream'; // letzter bekannter Stand für Widgets, ohne eigene Twitch-Abfrage (ADR 0023)
-const PREDICTION_PATH = '/api/twitch/prediction/current';  // letzter Stand der Wette aus EventSub (Spec wetten-abstimmungen.md)
 const STREAM_LUCKY_PATH = '/api/stream/lucky';    // Glückspilz des Abends aus der Stream-Statistik (Spec wetten-abstimmungen.md, Schritt 4)
 // Leseendpunkte, die Widgets im Takt abfragen: erfolgreiche Abrufe erscheinen nicht im HTTP-Protokoll (außer mit "http debug on").
 // /token bleibt sichtbar (Token-Ausgabe), ebenso jede Antwort ab 400.
-const HTTP_QUIET_WIDGET_PATHS = ['/api/twitch/prediction/current', '/api/twitch/poll/current', '/api/twitch/stream', '/api/stream/lucky',
+const HTTP_QUIET_WIDGET_PATHS = ['/api/twitch/stream', '/api/stream/lucky',
   '/api/chat/active', '/api/twitch/channel'];
-const PREDICTION_RECHECK_MS = 5 * 60 * 1000;      // offene Wette ohne Ereignis so lange, dann einmal bei Twitch nachsehen
-const POLL_PATH = '/api/twitch/poll/current';     // letzter Stand der Abstimmung aus EventSub (Spec wetten-abstimmungen.md)
-const POLL_RECHECK_MS = 5 * 60 * 1000;            // laufende Abstimmung ohne Ereignis so lange, dann einmal bei Twitch nachsehen
 const STATS_EXCLUDED_CHATTERS = ['nightbot', 'streamelements', 'derbdu'];   // zählen nicht als Chatnachricht; wird später im Reiter „Whitelist“ bearbeitbar
 const ADMIN_MODULES_PATH = '/api/admin/modules';
 const ADMIN_CHAT_SENDER_PATH = '/api/admin/chat/sender';   // Absender je Chat-Funktion (Spec bot-account.md)
-const ADMIN_CHAT_RESULTS_PATH = '/api/admin/chat/results'; // Ergebniszeilen an/aus (Spec wetten-abstimmungen.md, Schritt 3b)
 const ADMIN_EFFECT_MODE_PATH = '/api/admin/effects/mode';
 const ADMIN_JSON_LIMIT = '1kb';                   // Webkonsole-Aktionen senden nur kurze JSON-Objekte
 
@@ -258,9 +242,9 @@ const auth = createAuth({
   writeJson: writeJsonAtomic,
   logIfChanged,
   access,
-  // Nach dem Broadcaster-Login: Abstimmungen dürfen wieder bei Twitch starten (Teil C); EventSub verbinden, falls nötig
+  // Nach dem Broadcaster-Login: 'broadcaster.login' (z. B. dürfen Abstimmungen wieder bei Twitch starten, Teil C); EventSub verbinden, falls nötig
   onBroadcasterLogin: () => {
-    consumerPollScopeMissing = false;
+    events.emit('broadcaster.login');
     if (!eventsub.hasConnection()) eventsub.connect();
   },
   onBotAuthorized: () => chat.clearBotLastError(),
@@ -274,41 +258,13 @@ const chat = createChat({
   features: CHAT_FEATURES,
   order: CHAT_FEATURE_ORDER,
   defaults: CHAT_SENDER_DEFAULTS,
-  logPrefixes: { prediction: '[Wette] ', poll: '[Abstimmung] ', rimworld: '[RimWorld] ', coinflip: '[CoinFlip] ' },
+  logPrefixes: { rimworld: '[RimWorld] ', coinflip: '[CoinFlip] ' },
   auth,
   onBotMessageSent: () => stats.count('bot_messages'),
 });
 const { sendChatMessage, sendShoutout, setChatSender, chatSenderList, botFeatures, botFeatureLabels, printChatSenders, printBotStatus } = chat;
 
-// ── Ergebniszeilen für Wette und Abstimmung (Spec wetten-abstimmungen.md, Schritt 3b) ──
-// Fehlende oder defekte Datei, fehlender Eintrag: an
-function loadChatResults() {
-  const switches = Object.fromEntries(Object.keys(CHAT_RESULT_LINES).map(k => [k, true]));
-  if (!fs.existsSync(CHAT_RESULTS_FILE)) return switches;
-  try {
-    const data = JSON.parse(fs.readFileSync(CHAT_RESULTS_FILE, 'utf8'));
-    for (const k of Object.keys(switches)) if (typeof data[k] === 'boolean') switches[k] = data[k];
-  } catch { /* defekte Datei: Vorgabe (an) */ }
-  return switches;
-}
-
-function saveChatResults(switches) {
-  writeJsonAtomic(CHAT_RESULTS_FILE, switches);
-}
-
-let chatResults = loadChatResults();
-
-function setChatResult(line, on, source) {
-  if (chatResults[line] === on) return false;
-  chatResults = { ...chatResults, [line]: on };
-  saveChatResults(chatResults);
-  console.log(`[Chat] ${source}: Ergebniszeile ${CHAT_RESULT_LINES[line]} ${on ? 'an – der Server schreibt das Ergebnis in den Chat' : 'aus – der Server schreibt kein Ergebnis mehr in den Chat'}`);
-  return true;
-}
-
-function chatResultList() {
-  return Object.keys(CHAT_RESULT_LINES).map(line => ({ line, name: CHAT_RESULT_LINES[line], enabled: chatResults[line] }));
-}
+// Ergebniszeilen für Wette und Abstimmung (Schalter, chat_results.json): modules/predictions
 
 // ═══════════════════════════════════════════════════════════════════
 // HILFSFUNKTIONEN – RAID-TRACKING
@@ -496,6 +452,21 @@ const karteiModule = moduleHost.add(createKarteiModule({
   privacyNames,
   logIfChanged,
   formatDate: formatDateDe,
+  requireAdminWrite,
+  adminJsonLimit: ADMIN_JSON_LIMIT,
+}));
+// Wette und Abstimmung (Spec wetten-abstimmungen.md; Teil C der Chat-Brücke), ADR 0027 Schritt 4. Den Endstand einer Abstimmung
+// für einen Verbraucher meldet es als 'poll.result'; zustellen kann nur die Chat-Brücke (Empfänger unten bei ihren Endpunkten).
+const predictionsModule = moduleHost.add(createPredictionsModule({
+  state,
+  events,
+  twitch: { twitchApi, getValidAccessToken, loadTokens },
+  createSubscription: eventsub.createSubscription,
+  sendChat: sendChatMessage,
+  senderOf: chat.senderOf,
+  writeJson: writeJsonAtomic,
+  logIfChanged,
+  isLocalWidgetRequest,
   requireAdminWrite,
   adminJsonLimit: ADMIN_JSON_LIMIT,
 }));
@@ -695,126 +666,17 @@ moduleHost.mountRoutes(app, 'widget', 'bdu');
 // !privat (modules/privacy): /api/privacy/optouts, an der bisherigen Stelle
 moduleHost.mountRoutes(app, 'widget', 'privacy');
 
-// ── Ergebniszeilen (Spec wetten-abstimmungen.md, Schritt 3b): einmal je Wette/Abstimmung, die dieser Prozess offen
-// gesehen hat, auch verspätet über die Kontrolle; gesendet nur mit eingeschaltetem Schalter, sonst nur ins Log ──
-const RESULT_LOG_PREFIX = { prediction: '[Wette]', poll: '[Abstimmung]' };
+// Wette und Abstimmung (modules/predictions): /api/twitch/prediction/current, /api/twitch/poll/current, POST /api/twitch/poll/start,
+// an der bisherigen Stelle
+moduleHost.mountRoutes(app, 'widget', 'predictions');
 
-async function announceResult(line, text) {
-  if (!text) return;
-  if (!chatResults[line]) {
-    console.log(`${RESULT_LOG_PREFIX[line]} Ergebniszeile nicht gesendet, Schalter aus (results ${line} on): ${text}`);
-    return;
-  }
-  if (await sendChatMessage(text, null, line)) console.log(`${RESULT_LOG_PREFIX[line]} Ergebniszeile gesendet: ${text}`);
-}
-
-const predictionAnnouncer = createResultAnnouncer({
-  idKey: 'predictionId', openStatuses: ['ACTIVE', 'LOCKED'], finalStatuses: ['RESOLVED', 'CANCELED'],
-  onFinal: s => announceResult('prediction', predictionResultMessage(s, { isPrivate: isPrivateUser })),   // bei CANCELED keine Zeile
-});
-const pollAnnouncer = createResultAnnouncer({
-  idKey: 'pollId', openStatuses: ['ACTIVE'], finalStatuses: ['COMPLETED', 'TERMINATED', 'ARCHIVED'],
-  onFinal: s => announceResult('poll', pollResultMessage(s)),
-});
-
-// ── Wette (Prediction): Stand aus EventSub, Endpunkt fragt Twitch nicht (ADR 0023, Spec wetten-abstimmungen.md) ──
-// Ausgangsstand einmal je Verbindung, Kontrolle nach PREDICTION_RECHECK_MS ohne Ereignis, solange die Wette offen ist.
-const predictionTracker = createPredictionTracker({
-  fetchLatest: async () => {
-    await getValidAccessToken();
-    const res = await twitchApi.get(`/predictions?broadcaster_id=${loadTokens().broadcaster_id}&first=1`);
-    return res.data?.data?.[0] || null;
-  },
-  recheckMs: PREDICTION_RECHECK_MS,
-  onChange: s => {
-    logIfChanged('prediction', s.status === 'WAITING'
-      ? '[Wette] keine Wette bekannt – Status: WAITING'
-      : `[Wette] „${s.title}“ – Status: ${s.status}`);
-    predictionAnnouncer.observe(s);
-  },
-  onError: err => logIfChanged('prediction', `[Wette] Abruf bei Twitch gescheitert, letzter Stand bleibt: ${err.response?.data?.message || err.message}`, 'warn'),
-});
-
-app.get(PREDICTION_PATH, (req, res) => {
-  res.json(predictionTracker.snapshot());
-});
-
-// ── Abstimmung (Poll): wie die Wette, Stand aus channel.poll.*, Endpunkt fragt Twitch nicht ──
-const pollTracker = createPollTracker({
-  fetchLatest: async () => {
-    await getValidAccessToken();
-    const res = await twitchApi.get(`/polls?broadcaster_id=${loadTokens().broadcaster_id}&first=1`);
-    return res.data?.data?.[0] || null;
-  },
-  recheckMs: POLL_RECHECK_MS,
-  onChange: s => {
-    logIfChanged('poll', s.status === 'WAITING'
-      ? '[Abstimmung] keine Abstimmung bekannt – Status: WAITING'
-      : `[Abstimmung] „${s.title}“ – Status: ${s.status}`);
-    pollAnnouncer.observe(s);
-    deliverConsumerPollResult(s);
-  },
-  onError: err => logIfChanged('poll', `[Abstimmung] Abruf bei Twitch gescheitert, letzter Stand bleibt: ${err.response?.data?.message || err.message}`, 'warn'),
-});
-
-app.get(POLL_PATH, (req, res) => {
-  res.json(pollTracker.snapshot());
-});
-
-// ── Abstimmung im Auftrag eines lokalen Verbrauchers (Spec chat-bruecke.md, Teil C, Issue #81) ──
-// Der Server legt die Twitch-Abstimmung an und meldet den Endstand einmal als poll_result an die Verbindungen
-// des startenden Verbrauchers im Ereignisstrom. Aufträge nur im Arbeitsspeicher; nach einem Neustart verloren.
-const consumerPollRequests = consumerPolls.createPollRequests({ maxAgeMs: POLL_REQUEST_MAX_AGE_MS });
-let consumerPollLastStart = 0;
-let consumerPollScopeMissing = false;   // Twitch meldete fehlenden Scope; bis zur nächsten Anmeldung nicht erneut fragen
-
-function deliverConsumerPollResult(snapshot) {
-  const client = consumerPollRequests.takeFinal(snapshot);
-  if (!client) return;
+// Endstand einer Abstimmung im Auftrag eines Verbrauchers (Teil C): an dessen Verbindungen im Ereignisstrom der Chat-Brücke
+events.on('poll.result', 'chat-bridge', ({ client, status, data }) => {
   const targets = chatBridgeClients.filter(c => c.client === client);
-  const data = consumerPolls.resultEvent(snapshot);
   for (const target of targets) writeChatBridgeEvent(target, 'poll_result', data);
   console.log(targets.length
-    ? `[Abstimmung] Ergebnis an ${client} gemeldet (${snapshot.status})`
-    : `[Abstimmung] Ergebnis für ${client} verworfen: nicht verbunden (${snapshot.status})`);
-}
-
-function rejectPollStart(res, status, reason, error, extra = {}) {
-  return res.status(status).json({ ok: false, reason, error, ...extra });
-}
-
-app.post(POLL_START_PATH, express.json({ limit: CHAT_BRIDGE_JSON_LIMIT }), async (req, res) => {
-  if (!isLocalWidgetRequest(req, POLL_START_PATH)) return rejectPollStart(res, 403, 'forbidden', 'Nur für lokale Aufrufe über localhost oder 127.0.0.1');
-  if (!req.is('application/json')) return rejectPollStart(res, 415, 'invalid', 'Content-Type application/json erwartet');
-  const start = consumerPolls.validateStart(req.body);
-  if (start.error) return rejectPollStart(res, 400, 'invalid', start.error);
-  const tokens = loadTokens();
-  if (!tokens) return rejectPollStart(res, 503, 'not_logged_in', 'Broadcaster nicht angemeldet');
-  if (consumerPollScopeMissing) return rejectPollStart(res, 403, 'missing_scope', 'Dem Broadcaster-Token fehlt channel:manage:polls (SCOPES ergänzen, /login neu)');
-  const current = pollTracker.snapshot();
-  const endsMs = Date.parse(current.endsAt);
-  if (pollTracker.isOpen() && !(endsMs < Date.now())) {
-    return rejectPollStart(res, 409, 'poll_active', 'Es läuft schon eine Abstimmung', { activePollId: current.pollId, endsAt: current.endsAt || null });
-  }
-  const since = Date.now() - consumerPollLastStart;
-  if (since < POLL_START_MIN_GAP_MS) return rejectPollStart(res, 429, 'too_fast', 'höchstens ein Startversuch je 5 Sekunden', { retryAfterMs: POLL_START_MIN_GAP_MS - since });
-  consumerPollLastStart = Date.now();
-  try {
-    await getValidAccessToken();
-    const response = await twitchApi.post('/polls', consumerPolls.helixBody(tokens.broadcaster_id, start));
-    const created = response.data?.data?.[0];
-    if (!created || !created.id) return rejectPollStart(res, 502, 'twitch_error', 'Twitch hat keine Abstimmung zurückgegeben');
-    consumerPollRequests.add(created.id, start.client);
-    pollTracker.applyHelix(created);   // offen gesehen, auch wenn channel.poll.begin ausbleibt; Kontrolle läuft
-    const s = pollTracker.snapshot();
-    console.log(`[Abstimmung] ${start.client} startet „${start.title}“ (${start.choices.length} Optionen, ${start.durationS} s${start.channelPointsPerVote ? `, Zusatzstimme ${start.channelPointsPerVote} Kanalpunkte` : ''})`);
-    res.json({ ok: true, pollId: created.id, startedAt: created.started_at || null, endsAt: s.pollId === created.id ? s.endsAt : null });
-  } catch (err) {
-    const c = consumerPolls.classifyCreateError(err);
-    if (c.reason === 'missing_scope') consumerPollScopeMissing = true;
-    console.warn(`[Abstimmung] Start für ${start.client} abgelehnt (${c.reason}): ${c.error}`);   // höchstens alle 5 s
-    rejectPollStart(res, c.status, c.reason, c.error);
-  }
+    ? `[Abstimmung] Ergebnis an ${client} gemeldet (${status})`
+    : `[Abstimmung] Ergebnis für ${client} verworfen: nicht verbunden (${status})`);
 });
 
 // ── Zuschauerzahl (ADR 0023): Der Server fragt Twitch im festen Takt, Widgets bekommen nur den letzten Stand ──
@@ -1000,7 +862,7 @@ app.get(ADMIN_OVERVIEW_PATH, (req, res) => {
     stream: overviewStream(),
     twitch_api: twitchApi.stats(),
     chat_senders: chatSenderList(),
-    chat_results: chatResultList(),
+    chat_results: predictionsModule.chatResultList(),   // Ergebniszeilen (modules/predictions)
     // Chat-Brücke (ADR 0025): wer gerade verbunden ist, für das Licht in der Webkonsole (Name und Version folgen mit #70)
     chat_bridge: { clients: chatBridgeClients.map(c => ({ client: c.client, connectedAt: new Date(c.connectedAt).toISOString() })) },
     recent_effects: effects.eventLog().slice(-ADMIN_RECENT_EFFECTS).reverse().map(e => ({
@@ -1121,13 +983,8 @@ app.post(ADMIN_CHAT_SENDER_PATH, requireAdminWrite, express.json({ limit: ADMIN_
   res.json({ ok: true, changed, chat_senders: chatSenderList() });
 });
 
-app.post(ADMIN_CHAT_RESULTS_PATH, requireAdminWrite, express.json({ limit: ADMIN_JSON_LIMIT }), (req, res) => {
-  const { line, enabled } = req.body || {};
-  if (typeof line !== 'string' || !Object.hasOwn(CHAT_RESULT_LINES, line)) return res.status(400).json({ error: 'Unbekannte Ergebniszeile' });
-  if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'enabled muss true oder false sein' });
-  const changed = setChatResult(line, enabled, 'Webkonsole');
-  res.json({ ok: true, changed, chat_results: chatResultList() });
-});
+// Ergebniszeilen an/aus (modules/predictions): POST /api/admin/chat/results, an der bisherigen Stelle
+moduleHost.mountRoutes(app, 'admin', 'predictions');
 
 // Endpunkte der Module für die Webkonsole, nach dem Schutz app.use('/api/admin', …) (Intro-Topics: /api/admin/topics…)
 moduleHost.mountRoutes(app, 'admin');
@@ -1201,16 +1058,14 @@ eventsub.afterWelcome('stats', subscribeToOutgoingRaid);
 eventsub.afterWelcome('chat', subscribeToChat);
 eventsub.afterWelcome('stream', subscribeToStreamOnline);
 eventsub.afterWelcome('stats', subscribeToStreamOffline);
-eventsub.afterWelcome('predictions', subscribeToPolls);
-eventsub.afterWelcome('predictions', subscribeToPredictions);
+moduleHost.mountEventSub(eventsub, 'welcome', 'predictions', [0, 1]);   // Abos channel.poll.* und channel.prediction.* (modules/predictions)
 eventsub.afterWelcome('stats', subscribeToShoutoutCreate);
 eventsub.afterWelcome('effects', subscribeToSubscriptions);
 eventsub.afterWelcome('effects', subscribeToChatNotifications);
 eventsub.afterWelcome('effects', subscribeToFollows);
 eventsub.afterWelcome('state', subscribeToChannelUpdate);
 moduleHost.mountEventSub(eventsub, 'welcome', 'subgoal');   // Goal-Abos und Ausgangsstand (modules/subgoal), an der bisherigen Stelle
-eventsub.afterWelcome('predictions', () => predictionTracker.refresh());   // ebenso für die Wette
-eventsub.afterWelcome('predictions', () => pollTracker.refresh());         // und die Abstimmung
+moduleHost.mountEventSub(eventsub, 'welcome', 'predictions', [2, 3]);   // ebenso Ausgangsstand von Wette und Abstimmung (modules/predictions)
 eventsub.afterWelcome('state', () => refreshChannelCategory());
 eventsub.afterWelcome('stats', () => syncStreamWithTwitch());
 moduleHost.mountEventSub(eventsub, 'welcome');   // Schritte der übrigen Module
@@ -1246,9 +1101,8 @@ eventsub.on('channel.update', 'state', evt => {
   setCurrentCategory(evt.category_name || null, 'channel.update');
 });
 
-for (const type of POLL_EVENT_TYPES) eventsub.on(type, 'predictions', evt => pollTracker.handleEvent(type, evt));
+moduleHost.mountEventSub(eventsub, 'handlers', 'predictions');   // channel.poll.* und channel.prediction.* (modules/predictions), vor der Statistik
 eventsub.on('channel.poll.end', 'stats', evt => recordPollEnd(evt));
-for (const type of PREDICTION_EVENT_TYPES) eventsub.on(type, 'predictions', evt => predictionTracker.handleEvent(type, evt));
 eventsub.on('channel.prediction.end', 'stats', evt => recordPredictionEnd(evt));
 eventsub.on('channel.shoutout.create', 'stats', () => stats.count('shoutouts'));
 
@@ -1337,29 +1191,6 @@ async function subscribeForStats(sessionId, type, condition) {
   } catch (err) {
     console.error(`Fehler beim Abonnieren von ${type}:`, err.response?.data || err.message);
   }
-}
-
-// Mehrere Abos derselben Bedingung; ein fehlendes bricht die übrigen nicht ab
-async function subscribeToTypes(sessionId, types) {
-  const condition = { broadcaster_user_id: loadTokens().broadcaster_id };
-  for (const type of types) {
-    try {
-      await createEventSubSubscription(sessionId, type, '1', condition);
-      console.log(`${type}-Subscription aktiv`);
-    } catch (err) {
-      console.error(`Fehler beim Abonnieren von ${type}:`, err.response?.data || err.message);
-    }
-  }
-}
-
-// Abstimmung: begin/progress/end für den Stand am Endpunkt, end zusätzlich für die Statistik
-async function subscribeToPolls(sessionId) {
-  await subscribeToTypes(sessionId, POLL_EVENT_TYPES);
-}
-
-// Wette: begin/progress/lock/end für den Stand am Endpunkt, end zusätzlich für die Statistik
-async function subscribeToPredictions(sessionId) {
-  await subscribeToTypes(sessionId, PREDICTION_EVENT_TYPES);
 }
 
 async function subscribeToShoutoutCreate(sessionId) {
@@ -1779,12 +1610,15 @@ function printConsoleHelp() {
   moduleHost.helpLines('bdu').forEach(line => console.log(line));       // modules/bdu, an der bisherigen Stelle
   moduleHost.helpLines('uboat').forEach(line => console.log(line));     // modules/uboat, an der bisherigen Stelle
   moduleHost.helpLines('kartei').forEach(line => console.log(line));    // modules/kartei, an der bisherigen Stelle
-  moduleHost.helpLines().forEach(line => console.log(line));   // Befehle der Module, z. B. topics
+  moduleHost.helpLines('topics').forEach(line => console.log(line));    // modules/topics, an der bisherigen Stelle
   console.log(' http debug on|off          - Testmodus: auch erfolgreiche Widget-Abrufe im HTTP-Protokoll zeigen (bis Neustart)');
   console.log(' bot show                   - Bot-Account DerBdu: eingerichtet?, was er sendet, letzter Fehler');
   console.log(' bot remove                 - Bot-Account vergessen (danach sendet wieder der Broadcaster)');
   console.log(' bot sender [<f> bot|broadcaster] - Absender je Chat-Funktion zeigen bzw. umstellen');
-  console.log(' results show | results <prediction|poll> on|off - Ergebniszeilen für Wette/Abstimmung über den Server');
+  moduleHost.helpLines('predictions').forEach(line => console.log(line));   // modules/predictions, an der bisherigen Stelle
+  // Befehle der übrigen Module (heute keine; jedes umgezogene Modul steht oben an seiner Stelle). Mit Namen eingehängte fehlen hier,
+  // deshalb erst nach allen benannten Aufrufen
+  moduleHost.helpLines().forEach(line => console.log(line));
   console.log(' help                      - Diese Hilfe anzeigen');
   console.log('');
 }
@@ -1849,23 +1683,6 @@ rl.on('line', async (input) => {
 
   // Befehle der Module (ADR 0027), z. B. "topics …"
   if (moduleHost.handleConsole(cmd, parts)) return;
-
-  if (cmd === 'results') {
-    const line = (parts[1] || '').toLowerCase();
-    const value = (parts[2] || '').toLowerCase();
-    if (!line || line === 'show') {
-      for (const { line: key, name, enabled } of chatResultList()) {
-        console.log(`[Chat]   ${key.padEnd(10)} ${name}: ${enabled ? 'an (sendet der Server)' : 'aus'}, Absender ${chat.senderOf(key) === 'bot' ? 'Bot' : 'Broadcaster'}`);
-      }
-      return;
-    }
-    if (!Object.hasOwn(CHAT_RESULT_LINES, line) || !['on', 'off'].includes(value)) {
-      console.log(`Nutzung: results show | results <zeile> on|off – Zeilen: ${Object.keys(CHAT_RESULT_LINES).join(', ')}`);
-      return;
-    }
-    if (!setChatResult(line, value === 'on', 'Konsole')) console.log(`[Chat] Ergebniszeile ${CHAT_RESULT_LINES[line]} ist schon ${value === 'on' ? 'an' : 'aus'}`);
-    return;
-  }
 
   if (cmd === 'bot') {
     const sub = (parts[1] || '').toLowerCase();

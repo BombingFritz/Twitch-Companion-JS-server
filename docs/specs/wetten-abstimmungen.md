@@ -174,3 +174,5 @@ Vereinbart (Nutzer, 14.11.2026); im Branch `feature/glueckspilz`.
 
 ## Berührte Funktionen/Dateien (Schritt 1)
 Neu `lib/prediction-state.js` (`createPredictionTracker`: `handleEvent`, `refresh`, `snapshot`, Kontrolle mit einstellbarem Timer); seit Schritt 2 auf dem gemeinsamen Kern `lib/live-state.js`, dazu `lib/poll-state.js`, `test/poll-test.js` und das Szenario `abstimmung`. In `server.js`: `subscribeToPredictionEnd` → `subscribeToPredictions`, `predictionTracker`, `/api/twitch/prediction/current`, `session_welcome`-Block, `recordPredictionEnd` unverändert. Tests: `test/prediction-test.js` (Modultest mit künstlichen Timern), `test/admin-test.js` (Szenario `wette`), `test/keepalive-test.js` (Zahl der Abos).
+
+Seit Schritt 4 von ADR 0027 (30.11.2026) stehen Wette, Abstimmung, Ergebniszeilen samt Schaltern und Konsole `results …` in `modules/predictions/index.js` statt in `server.js`. Endpunkte, Felder, Texte und Logzeilen sind unverändert. In `server.js` bleiben die Statistik (`recordPollEnd`, `recordPredictionEnd`) und `/api/stream/lucky`.
