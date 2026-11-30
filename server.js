@@ -34,6 +34,7 @@ const { createTopicsModule } = require('./modules/topics');
 const { createSubgoalModule } = require('./modules/subgoal');
 const { createBduModule } = require('./modules/bdu');
 const { createUboatModule } = require('./modules/uboat');
+const { createWhitelistModule } = require('./modules/whitelist');
 
 const app = express();
 const {
@@ -53,11 +54,9 @@ const {
 } = config;
 
 const RAID_FILE = './raids.json';
-const WHITELIST_FILE = './whitelist.json';
 // events.json, effect_mode.json, stream_stats.json und stream_reports/: Dateinamen in core/config.js (core/effects.js, core/stats.js)
-const WHITELIST_CHECKS_FILE = './whitelist_checks.json';   // Auffälligkeiten der Aktivitätsprüfung (ADR 0015), Quelle für den Stream-Bericht
 // Konsolenbefehle, die der rl.on('line')-Handler unten selbst behandelt; Module dürfen sie nicht noch einmal anmelden (core/modules.js)
-const CONSOLE_COMMANDS_IN_SERVER = ['bot', 'effects', 'events', 'help', 'http', 'kartei', 'results', 'whitelist'];
+const CONSOLE_COMMANDS_IN_SERVER = ['bot', 'effects', 'events', 'help', 'http', 'kartei', 'results'];
 // modules.json und privacy_optouts.json: Dateinamen in core/config.js, Stand in core/state.js
 // Per Konsole und Webkonsole schaltbare Bereiche, die noch hier stehen, Standard: an. Umgezogene Module melden ihren Schalter
 // selbst an (Haken switchable). MODULE_ORDER legt nur die Reihenfolge der Anzeige fest (Konsole, Webkonsole, modules.json).
@@ -91,7 +90,7 @@ const PRIVACY_TEXT_OFF = `Privatmodus aus: In der Stream-Statistik erscheinst du
 // die noch in server.js sind; umgezogene Module melden ihre selbst an (Haken chatFeatures). CHAT_FEATURE_ORDER legt nur die
 // Reihenfolge fest (bot sender, Webkonsole, chat_senders.json, Startzeile „Bot-Account: …“).
 const CHAT_FEATURE_ORDER = ['bdu', 'uboat', 'raid', 'whitelist', 'raidstats', 'privacy', 'prediction', 'poll', 'rimworld', 'coinflip'];
-const CHAT_FEATURES = { raid: 'Raid-Begrüßung', whitelist: 'Whitelist-Begrüßung', raidstats: '!raidstats', privacy: '!privat-Antwort',
+const CHAT_FEATURES = { raid: 'Raid-Begrüßung', raidstats: '!raidstats', privacy: '!privat-Antwort',
   prediction: 'Wett-Ergebnis', poll: 'Abstimmungs-Ergebnis', rimworld: 'RimWorld', coinflip: 'CoinFlip' };
 // Chat-Brücke für lokale Verbraucher (Spec chat-bruecke.md, ADR 0025): diese Chat-Funktionen dürfen über POST /api/chat/send senden
 const CHAT_BRIDGE_FEATURES = ['rimworld', 'coinflip'];
@@ -126,10 +125,6 @@ const RAIDSTATS_COOLDOWN_MS = 30 * 1000;
 const RAID_GREETING_MIN_GAP_MS = 90 * 1000;
 const RAID_SHOUTOUT_MIN_VIEWERS = 3;              // Shoutout nach einem Raid erst ab so vielen Zuschauern; später in den Einstellungen (OFFEN.md, Abschnitt 4)
 const RAID_YEARLY_FROM_YEAR = 2027;               // Raid-Statistik ab diesem Jahr je Kalenderjahr statt je Quartal (ADR 0012)
-const SHOUTOUT_ACTIVITY_WINDOW_DAYS = 40;         // Whitelist-Shoutout nur, wenn der Kanal in diesem Zeitraum aktiv war (ADR 0015)
-const SHOUTOUT_ACTIVITY_STRICT = false;           // Testphase: Aktivität unklar (API-Fehler, kein Video) -> trotzdem Shoutout; später true
-const WHITELIST_SHOUTOUT_DELAY_MS = 2000;         // Abstand zwischen Chat-Hinweis und Whitelist-Shoutout (wie beim Raid)
-const WHITELIST_CHECKS_MAX = 500;                 // so viele Einträge behält whitelist_checks.json
 
 // Bündeln, Mindestabstand und Effekt-Modus der Effekte: core/config.js und core/effects.js
 
@@ -174,14 +169,11 @@ const PREDICTION_RECHECK_MS = 5 * 60 * 1000;      // offene Wette ohne Ereignis 
 const POLL_PATH = '/api/twitch/poll/current';     // letzter Stand der Abstimmung aus EventSub (Spec wetten-abstimmungen.md)
 const POLL_RECHECK_MS = 5 * 60 * 1000;            // laufende Abstimmung ohne Ereignis so lange, dann einmal bei Twitch nachsehen
 const STATS_EXCLUDED_CHATTERS = ['nightbot', 'streamelements', 'derbdu'];   // zählen nicht als Chatnachricht; wird später im Reiter „Whitelist“ bearbeitbar
-const ADMIN_WHITELIST_PATH = '/api/admin/whitelist';
 const ADMIN_MODULES_PATH = '/api/admin/modules';
 const ADMIN_CHAT_SENDER_PATH = '/api/admin/chat/sender';   // Absender je Chat-Funktion (Spec bot-account.md)
 const ADMIN_CHAT_RESULTS_PATH = '/api/admin/chat/results'; // Ergebniszeilen an/aus (Spec wetten-abstimmungen.md, Schritt 3b)
 const ADMIN_EFFECT_MODE_PATH = '/api/admin/effects/mode';
 const ADMIN_JSON_LIMIT = '1kb';                   // Webkonsole-Aktionen senden nur kurze JSON-Objekte
-const TWITCH_LOGIN_PATTERN = /^[a-z0-9_]{1,25}$/;
-const TWITCH_ID_PATTERN = /^\d{1,20}$/;
 
 // BdU-Chat (!BdU, ADR 0014, docs/specs/bdu-chat.md): Modul modules/bdu (ADR 0027), Konstanten dort
 
@@ -298,7 +290,7 @@ const chat = createChat({
   auth,
   onBotMessageSent: () => stats.count('bot_messages'),
 });
-const { sendChatMessage, setChatSender, chatSenderList, botFeatures, botFeatureLabels, printChatSenders, printBotStatus } = chat;
+const { sendChatMessage, sendShoutout, setChatSender, chatSenderList, botFeatures, botFeatureLabels, printChatSenders, printBotStatus } = chat;
 
 // ── Ergebniszeilen für Wette und Abstimmung (Spec wetten-abstimmungen.md, Schritt 3b) ──
 // Fehlende oder defekte Datei, fehlender Eintrag: an
@@ -407,99 +399,7 @@ function getLeaderboardText() {
   return `Top Raider ${pKey} — Häufigkeit: ${countList} | Zuschauer: ${viewerList}`;
 }
 
-// ═══════════════════════════════════════════════════════════════════
-// HILFSFUNKTIONEN – WHITELIST
-// ═══════════════════════════════════════════════════════════════════
-
-function loadWhitelist() {
-  if (!fs.existsSync(WHITELIST_FILE)) return {};
-  try { return JSON.parse(fs.readFileSync(WHITELIST_FILE, 'utf8')); } catch { return {}; }
-}
-
-function saveWhitelist(list) {
-  writeJsonAtomic(WHITELIST_FILE, list);
-}
-
-function addToWhitelist(userId, userName) {
-  const list = loadWhitelist();
-  list[userId] = userName;
-  saveWhitelist(list);
-  console.log(`@${userName} (ID: ${userId}) zur Whitelist hinzugefügt`);
-}
-
-function removeFromWhitelist(userId) {
-  const list = loadWhitelist();
-  const name = list[userId];
-  if (!list[userId]) {
-    console.log(`ID ${userId} war nicht in der Whitelist`);
-    return;
-  }
-  delete list[userId];
-  saveWhitelist(list);
-  console.log(`@${name} (ID: ${userId}) aus der Whitelist entfernt`);
-}
-
-function printWhitelist() {
-  const list = loadWhitelist();
-  const entries = Object.entries(list);
-  if (entries.length === 0) {
-    console.log('Whitelist ist aktuell leer.');
-    return;
-  }
-  console.log('Aktuelle Whitelist:');
-  entries.forEach(([id, name]) => console.log(` - @${name} (ID: ${id})`));
-}
-
-// Prüfprotokoll der Whitelist-Shoutouts (ADR 0015): nur Auffälligkeiten (live beim Chatten,
-// nicht aktiv, nicht feststellbar). Grundlage, um die Whitelist zu überarbeiten, später Teil des Stream-Berichts.
-function loadWhitelistChecks() {
-  if (!fs.existsSync(WHITELIST_CHECKS_FILE)) return [];
-  try { return JSON.parse(fs.readFileSync(WHITELIST_CHECKS_FILE, 'utf8')); } catch { return []; }
-}
-
-function saveWhitelistChecks(list) {
-  writeJsonAtomic(WHITELIST_CHECKS_FILE, list);
-}
-
-function recordWhitelistCheck(entry) {
-  const list = loadWhitelistChecks();
-  list.push({ timestamp: new Date().toISOString(), ...entry });
-  saveWhitelistChecks(list.slice(-WHITELIST_CHECKS_MAX));
-}
-
-const WHITELIST_CHECK_LABELS = {
-  live: 'war selbst live und hat hier gechattet – kein Shoutout',
-  inaktiv: `in den letzten ${SHOUTOUT_ACTIVITY_WINDOW_DAYS} Tagen nicht aktiv – kein Shoutout`,
-  unklar: 'Aktivität nicht feststellbar'
-};
-
-function printWhitelistChecks(limit = 20) {
-  const list = loadWhitelistChecks().slice(-limit);
-  if (list.length === 0) {
-    console.log('Keine Auffälligkeiten bei Whitelist-Shoutouts erfasst.');
-    return;
-  }
-  console.log(`Letzte ${list.length} Auffälligkeiten bei Whitelist-Shoutouts:`);
-  list.forEach(e => {
-    const details = [
-      e.game ? `Spiel: ${e.game}` : null,
-      e.lastActiveAt ? `zuletzt aktiv: ${formatDateDe(e.lastActiveAt)}` : null,
-      e.result === 'unklar' ? (e.shoutout ? 'Shoutout trotzdem (Testphase)' : 'kein Shoutout') : null,
-      e.error ? `Fehler: ${e.error}` : null
-    ].filter(Boolean).join(', ');
-    console.log(` - [${new Date(e.timestamp).toLocaleString('de-DE')}] @${e.userName} (ID: ${e.userId}): ${WHITELIST_CHECK_LABELS[e.result] || e.result}${details ? ' (' + details + ')' : ''}`);
-  });
-}
-
-async function resolveUserByLogin(login) {
-  const res = await twitchApi.get(`/users?login=${encodeURIComponent(login)}`);
-  return res.data.data[0] || null;
-}
-
-async function resolveUserById(id) {
-  const res = await twitchApi.get(`/users?id=${encodeURIComponent(id)}`);
-  return res.data.data[0] || null;
-}
+// Whitelist (ADR 0015): Modul modules/whitelist (ADR 0027)
 
 // ═══════════════════════════════════════════════════════════════════
 // MODULE (ADR 0027) – Anmeldung über core/modules.js; Topics ist das erste umgezogene Modul.
@@ -569,6 +469,17 @@ const uboatModule = moduleHost.add(createUboatModule({
   formatDate: formatDateDe,
   onCrewChanged: () => requestKartei(),
   isPrivateLogin,
+}));
+// Whitelist (ADR 0015, ADR 0027 Schritt 4); den Merker der Shoutouts dieser Session teilt es mit der Raid-Begrüßung (core/state.js)
+const whitelistModule = moduleHost.add(createWhitelistModule({
+  state,
+  sendChat: sendChatMessage,
+  sendShoutout,
+  twitch: { twitchApi, getValidAccessToken },
+  writeJson: writeJsonAtomic,
+  formatDate: formatDateDe,
+  requireAdminWrite,
+  adminJsonLimit: ADMIN_JSON_LIMIT,
 }));
 
 // Folgen eines Modul-Schalters für Bereiche, die noch in server.js stehen (ziehen mit ihrem Modul um)
@@ -647,13 +558,6 @@ function buildViewerRankMessage(viewerRank, fromName) {
     `Zusätzlich Rang ${viewerRank} in der Gesamt-Zuschauer-Wertung!`
   ];
   return pick(variants);
-}
-
-// Chat-Hinweis vor dem Whitelist-Shoutout (ADR 0015). Text vom Nutzer vorgegeben (05.11.2026);
-// nennt nur das Spiel, kein Datum. Ohne bekanntes Spiel entfällt der mittlere Satz.
-function buildWhitelistShoutoutMessage(name, activity) {
-  const gameSentence = activity.game ? ` Dort gab es zuletzt ${activity.game}.` : '';
-  return `Welch netter Besuch! Wir begrüßen @${name}!${gameSentence} Lasst gern mal nen Follow da!`;
 }
 
 function buildClosingMessage() {
@@ -1021,7 +925,7 @@ function buildRuntimeStatus() {
   return {
     eventsub_connected: eventsub.isConnected(),
     raid_queue_length: raidQueue.length,
-    whitelist_count: Object.keys(loadWhitelist()).length,
+    whitelist_count: whitelistModule.count(),
     effect_mode: effects.mode(),
     effect_queue_length: effects.queueLength(),
     allowed_origins: corsAllowAll ? '*' : [...allowedOrigins],
@@ -1191,45 +1095,8 @@ function requireAdminWrite(req, res, next) {
   next();
 }
 
-// Wie an der Konsole: "@name" ist immer ein Name, reine Ziffern ohne @ sind eine ID.
-function parseWhitelistInput(value) {
-  if (typeof value !== 'string') return null;
-  const text = value.trim().toLowerCase();
-  const login = text.startsWith('@') ? text.slice(1) : text;
-  if (text === login && TWITCH_ID_PATTERN.test(text)) return { id: text };
-  return TWITCH_LOGIN_PATTERN.test(login) ? { login } : null;
-}
-
-app.get(ADMIN_WHITELIST_PATH, (req, res) => {
-  const entries = Object.entries(loadWhitelist())
-    .map(([id, name]) => ({ id, name }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'de', { sensitivity: 'base' }));
-  res.json({ entries, count: entries.length });
-});
-
-app.post(`${ADMIN_WHITELIST_PATH}/add`, requireAdminWrite, express.json({ limit: ADMIN_JSON_LIMIT }), async (req, res) => {
-  const target = parseWhitelistInput(req.body && req.body.user);
-  if (!target) return res.status(400).json({ error: 'Bitte einen Twitch-Namen oder eine ID eingeben' });
-  let user;
-  try {
-    user = target.login ? await resolveUserByLogin(target.login) : await resolveUserById(target.id);
-  } catch (err) {
-    console.error('[Webkonsole] Whitelist: Twitch-Abfrage fehlgeschlagen:', err.response?.data || err.message);
-    return res.status(502).json({ error: 'Twitch konnte nicht gefragt werden' });
-  }
-  if (!user) return res.status(404).json({ error: `Kein Twitch-Konto „${target.login || target.id}“ gefunden` });
-  if (Object.hasOwn(loadWhitelist(), user.id)) return res.status(409).json({ error: `@${user.login} steht schon auf der Whitelist` });
-  addToWhitelist(user.id, user.login);
-  res.json({ ok: true, entry: { id: user.id, name: user.login } });
-});
-
-app.post(`${ADMIN_WHITELIST_PATH}/remove`, requireAdminWrite, express.json({ limit: ADMIN_JSON_LIMIT }), (req, res) => {
-  const id = req.body && req.body.id;
-  if (typeof id !== 'string' || !TWITCH_ID_PATTERN.test(id)) return res.status(400).json({ error: 'Ungültige ID' });
-  if (!Object.hasOwn(loadWhitelist(), id)) return res.status(404).json({ error: 'Dieser Eintrag steht nicht auf der Whitelist' });
-  removeFromWhitelist(id);
-  res.json({ ok: true, id });
-});
+// Whitelist (modules/whitelist): /api/admin/whitelist, …/add, …/remove, an der bisherigen Stelle
+moduleHost.mountRoutes(app, 'admin', 'whitelist');
 
 app.post(ADMIN_MODULES_PATH, requireAdminWrite, express.json({ limit: ADMIN_JSON_LIMIT }), (req, res) => {
   const { module: key, enabled } = req.body || {};
@@ -1309,7 +1176,7 @@ let lastRaidGreetingSentAt = 0;
 const raidQueue = [];
 let isProcessingQueue = false;
 
-const shoutedOutThisSession = new Set();
+// Shoutouts dieser Stream-Session (Raid und Whitelist): core/state.js
 
 // ═══════════════════════════════════════════════════════════════════
 // ENTDOPPELUNG – verhindert doppelte Effekte für dasselbe Ereignis
@@ -1372,8 +1239,8 @@ eventsub.on('channel.chat.message', 'chat', async evt => {
   await handlePrivacyCommand(evt);
   await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }, 'bdu');   // !bdu (modules/bdu), an der bisherigen Stelle
   await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }, 'uboat');   // !soldbuch (modules/uboat), an der bisherigen Stelle
-  await handleWhitelistShoutout(evt);
   await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster });   // Chat-Befehle der Module (chatCommands), zuletzt
+  // danach modules/whitelist: Shoutout für gelistete Streamer (eigener Empfänger, unten eingehängt)
 });
 
 eventsub.on('channel.update', 'state', evt => {
@@ -1399,10 +1266,10 @@ eventsub.on('stream.online', 'stream', async onlineEvent => {
     // Neue Stream-Session (nicht Wiederaufnahme nach Unterbrechung): Module beginnen von vorn, z. B. Intro-Topics
     if (streamSession.snapshot().started_at !== startedBefore) events.emit('stream.new');
   }
-  shoutedOutThisSession.clear();
-  console.log('Stream gestartet – Whitelist-Shoutout-Tracking für diese Session zurückgesetzt');
-  // danach hebt modules/bdu die Funkstille wegen Tageskontingent auf, den Sub-Goal-Stand holt modules/subgoal (eigene Empfänger)
+  // danach setzt modules/whitelist die Shoutouts der Session zurück, modules/bdu hebt die Funkstille wegen Tageskontingent auf,
+  // den Sub-Goal-Stand holt modules/subgoal (eigene Empfänger)
 });
+moduleHost.mountEventSub(eventsub, 'handlers', 'whitelist');   // channel.chat.message und stream.online (modules/whitelist), an der bisherigen Stelle
 moduleHost.mountEventSub(eventsub, 'handlers', 'bdu');   // stream.online (modules/bdu), an der bisherigen Stelle
 
 eventsub.on('channel.follow', 'effects', evt => {
@@ -1683,31 +1550,7 @@ function isModOrBroadcaster(evt) {
 
 // sendChatMessage (Chat-Versand mit Bot-Absender und Rückfall auf den Broadcaster) liegt in core/chat.js
 
-async function sendShoutout(toBroadcasterId, toBroadcasterName) {
-  try {
-    await getValidAccessToken();
-    const tokens = loadTokens();
-
-    // 429 heißt hier „Shoutout-Wartezeit läuft“, nicht „zu viele Anfragen“: nicht warten und neu versuchen
-    await twitchApi.post('/chat/shoutouts', null, {
-      params: { from_broadcaster_id: tokens.broadcaster_id, to_broadcaster_id: toBroadcasterId, moderator_id: tokens.broadcaster_id },
-      retryOn429: false,
-    });
-    console.log(`Shoutout erfolgreich gesendet für @${toBroadcasterName}`);
-    return true;
-  } catch (e) {
-    // Erwartbare Ablehnungen durch Twitch als kurze Hinweise statt als Fehler ausgeben
-    const status = e.response?.status;
-    if (status === 400 && /not streaming live/i.test(e.response?.data?.message || '')) {
-      console.warn(`Shoutout für @${toBroadcasterName} nicht möglich – Kanal ist noch nicht live`);
-    } else if (status === 429) {
-      console.warn(`Shoutout für @${toBroadcasterName} nicht möglich – Twitch-Wartezeit läuft (2 min zwischen Shoutouts, 60 min je Streamer)`);
-    } else {
-      console.error(`Fehler beim Senden des Shoutouts für @${toBroadcasterName}:`, e.response?.data || e.message);
-    }
-    return false;
-  }
-}
+// sendShoutout (Helix, von Raid-Begrüßung und Whitelist genutzt) liegt ebenfalls in core/chat.js
 
 async function handleChatCommand(evt) {
   const text = (evt.message?.text || '').trim().toLowerCase();
@@ -1783,95 +1626,8 @@ async function handlePrivacyCommand(evt) {
   await sendChatMessage(turnOn ? PRIVACY_TEXT_ON : PRIVACY_TEXT_OFF, evt.message_id, 'privacy');
 }
 
-async function handleWhitelistShoutout(evt) {
-  const chatterId = evt.chatter_user_id;
-  const chatterName = evt.chatter_user_login;
-
-  const whitelist = loadWhitelist();
-  if (!whitelist[chatterId]) return;
-  if (shoutedOutThisSession.has(chatterId)) return;
-
-  // Je Session nur einmal prüfen bzw. shouten, auch wenn die Prüfung negativ ausfällt
-  shoutedOutThisSession.add(chatterId);
-
-  let activity;
-  let checkError = null;
-  try {
-    activity = await getChannelActivity(chatterId);
-  } catch (err) {
-    checkError = err.response?.data?.message || err.message;
-    console.error(`Aktivitätsprüfung für @${chatterName} fehlgeschlagen:`, err.response?.data || err.message);
-    activity = { active: null, lastActiveAt: null, lastLiveAt: null, source: null, game: null };
-  }
-  const record = (result, shoutout) => recordWhitelistCheck({
-    userId: chatterId, userName: chatterName, result, shoutout,
-    lastActiveAt: activity.lastActiveAt, lastLiveAt: activity.lastLiveAt, game: activity.game,
-    ...(checkError ? { error: checkError } : {})
-  });
-
-  // Selbst live und gleichzeitig hier im Chat: kein Hinweis, kein Shoutout, aber festhalten (Nutzer, 05.11.2026)
-  if (activity.source === 'live') {
-    console.log(`Kein Shoutout für gelisteten Streamer @${chatterName} – ist gerade selbst live${activity.game ? ` (${activity.game})` : ''} und chattet hier; im Prüfprotokoll vermerkt`);
-    record('live', false);
-    return;
-  }
-  if (activity.active === false) {
-    console.log(`Kein Shoutout für gelisteten Streamer @${chatterName} – in den letzten ${SHOUTOUT_ACTIVITY_WINDOW_DAYS} Tagen nicht aktiv (zuletzt aktiv am ${formatDateDe(activity.lastActiveAt)}); im Prüfprotokoll vermerkt`);
-    record('inaktiv', false);
-    return;
-  }
-  if (activity.active === null) {
-    // Unklar: API-Fehler oder kein Video gefunden (VODs deaktiviert/abgelaufen, keine Highlights)
-    if (SHOUTOUT_ACTIVITY_STRICT) {
-      console.log(`Kein Shoutout für gelisteten Streamer @${chatterName} – Aktivität nicht feststellbar; im Prüfprotokoll vermerkt`);
-      record('unklar', false);
-      return;
-    }
-    console.log(`Aktivität von @${chatterName} nicht feststellbar – Shoutout trotzdem (Testphase, SHOUTOUT_ACTIVITY_STRICT = false); im Prüfprotokoll vermerkt`);
-    record('unklar', true);
-  } else {
-    console.log(`Erstnachricht von gelistetem Streamer @${chatterName} (ID: ${chatterId}) erkannt (zuletzt aktiv am ${formatDateDe(activity.lastActiveAt)}) – sende Hinweis und Shoutout`);
-  }
-
-  // Wie beim Raid: erst die Chat-Nachricht (mit Spiel, soweit bekannt), dann der Shoutout
-  await sendChatMessage(buildWhitelistShoutoutMessage(chatterName, activity), null, 'whitelist');
-  setTimeout(() => sendShoutout(chatterId, chatterName), WHITELIST_SHOUTOUT_DELAY_MS);
-}
-
 function formatDateDe(iso) {
   return new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-}
-
-// Prüft, ob ein Kanal in den letzten SHOUTOUT_ACTIVITY_WINDOW_DAYS Tagen aktiv war (ADR 0015).
-// Aktiv heißt: gerade live (/helix/streams) oder das neueste Video jeder Art (/helix/videos,
-// type=all: vergangene Übertragung, Highlight, Upload) ist jünger als das Zeitfenster.
-// Liefert { active: true | false | null (unklar, kein Video), lastActiveAt, lastLiveAt, source, game }.
-// lastLiveAt: Beginn der letzten gespeicherten Übertragung (nur aus type=archive, für den Chat-Text).
-// game: aktuelle Kategorie des Kanals (/helix/channels), bei Offline-Kanälen meist das zuletzt gestreamte Spiel.
-// Wirft bei einem API-Fehler.
-async function getChannelActivity(userId) {
-  await getValidAccessToken();
-  const id = encodeURIComponent(userId);
-  const [streamRes, videoRes, channelRes] = await Promise.all([
-    twitchApi.get(`/streams?user_id=${id}`),
-    twitchApi.get(`/videos?user_id=${id}&type=all&sort=time&first=20`),
-    twitchApi.get(`/channels?broadcaster_id=${id}`)
-  ]);
-
-  const channelGame = channelRes.data.data?.[0]?.game_name || null;
-  const stream = streamRes.data.data?.[0];
-  if (stream) {
-    return { active: true, lastActiveAt: stream.started_at, lastLiveAt: stream.started_at, source: 'live', game: stream.game_name || channelGame };
-  }
-
-  const videos = videoRes.data.data || [];
-  const newest = videos[0];
-  const lastArchive = videos.find(v => v.type === 'archive');
-  const lastLiveAt = lastArchive ? lastArchive.created_at : null;
-  if (!newest) return { active: null, lastActiveAt: null, lastLiveAt: null, source: null, game: channelGame };
-
-  const ageDays = (Date.now() - new Date(newest.created_at).getTime()) / (24 * 60 * 60 * 1000);
-  return { active: ageDays <= SHOUTOUT_ACTIVITY_WINDOW_DAYS, lastActiveAt: newest.created_at, lastLiveAt, source: newest.type, game: channelGame };
 }
 
 function enqueueRaidEvent(evt) {
@@ -2010,11 +1766,11 @@ async function handleRaidEvent(evt) {
       // Sofort als geshoutet merken, damit die erste Chat-Nachricht des Raiders (Whitelist)
       // keinen zweiten Shoutout versucht, den Twitch mit 429 ablehnt. Scheitert der
       // Raid-Shoutout, wird der Eintrag wieder entfernt.
-      const alreadyMarked = shoutedOutThisSession.has(fromId);
-      shoutedOutThisSession.add(fromId);
+      const alreadyMarked = state.wasShoutedOut(fromId);
+      state.markShoutedOut(fromId);
       setTimeout(async () => {
         const ok = await sendShoutout(fromId, fromName);
-        if (!ok && !alreadyMarked) shoutedOutThisSession.delete(fromId);
+        if (!ok && !alreadyMarked) state.unmarkShoutedOut(fromId);
       }, 2000);
     } else {
       console.log(`Kein Shoutout – nur ${viewers} Viewer (Schwelle: ${RAID_SHOUTOUT_MIN_VIEWERS})`);
@@ -2196,12 +1952,7 @@ function printKarteiStatus() {
 function printConsoleHelp() {
   console.log('');
   console.log('Verfügbare Konsolenbefehle:');
-  console.log(' whitelist add <id> <name>  - Nutzer per ID zur Whitelist hinzufügen');
-  console.log(' whitelist add <id>         - Nutzer per ID zur Whitelist hinzufügen (löst Namen automatisch auf)');
-  console.log(' whitelist add @<name>      - Nutzer per Namen zur Whitelist hinzufügen (löst ID automatisch auf)');
-  console.log(' whitelist remove <id>      - Nutzer per ID aus der Whitelist entfernen');
-  console.log(' whitelist list             - Aktuelle Whitelist anzeigen');
-  console.log(' whitelist checks           - Auffälligkeiten der Aktivitätsprüfung anzeigen (live beim Chatten, inaktiv, unklar)');
+  moduleHost.helpLines('whitelist').forEach(line => console.log(line)); // modules/whitelist, an der bisherigen Stelle
   moduleHost.helpLines('subgoal').forEach(line => console.log(line));   // modules/subgoal, an der bisherigen Stelle
   console.log(' events show                - Letzte 10 Follow/Sub/Gift-Ereignisse anzeigen');
   console.log(' effects mode <auto|off>   - Effekte ein- bzw. ausschalten');
@@ -2229,81 +1980,6 @@ rl.on('line', async (input) => {
 
   if (cmd === 'help') {
     printConsoleHelp();
-    return;
-  }
-
-  if (cmd === 'whitelist') {
-    const sub = parts[1] ? parts[1].toLowerCase() : '';
-
-    if (sub === 'list') {
-      printWhitelist();
-      return;
-    }
-
-    if (sub === 'checks') {
-      printWhitelistChecks();
-      return;
-    }
-
-    if (sub === 'add') {
-      const arg1 = parts[2];
-      const arg2 = parts[3];
-
-      if (!arg1) {
-        console.log('Nutzung: whitelist add <id> <name> ODER whitelist add @<name>');
-        return;
-      }
-
-      if (arg1.startsWith('@')) {
-        const login = arg1.slice(1);
-        console.log(`Löse Nutzername @${login} zu ID auf...`);
-        try {
-          const user = await resolveUserByLogin(login);
-          if (!user) {
-            console.log(`Kein Twitch-Nutzer mit dem Namen @${login} gefunden`);
-            return;
-          }
-          addToWhitelist(user.id, user.login);
-        } catch (err) {
-          console.error('Fehler beim Auflösen des Nutzernamens:', err.response?.data || err.message);
-        }
-        return;
-      }
-
-      if (arg1 && arg2) {
-        addToWhitelist(arg1, arg2);
-        return;
-      }
-
-      if (arg1 && !arg2) {
-        console.log(`Löse ID ${arg1} zu Nutzername auf...`);
-        try {
-          const user = await resolveUserById(arg1);
-          if (!user) {
-            console.log(`Kein Twitch-Nutzer mit der ID ${arg1} gefunden`);
-            return;
-          }
-          addToWhitelist(user.id, user.login);
-        } catch (err) {
-          console.error('Fehler beim Auflösen der ID:', err.response?.data || err.message);
-        }
-        return;
-      }
-
-      return;
-    }
-
-    if (sub === 'remove') {
-      const arg1 = parts[2];
-      if (!arg1) {
-        console.log('Nutzung: whitelist remove <id>');
-        return;
-      }
-      removeFromWhitelist(arg1);
-      return;
-    }
-
-    console.log('Unbekannter Whitelist-Befehl. Tippe "help" für eine Übersicht.');
     return;
   }
 

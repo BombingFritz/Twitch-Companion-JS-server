@@ -254,9 +254,13 @@ async function record() {
   };
 }
 
+// Reine Tagesdaten („26.11.<periode>“) hängen am Tag des Laufs, weil die Attrappen relativ zu jetzt rechnen
+// (z. B. Video vor 3 Tagen); beim Vergleich auf beiden Seiten ersetzen, die Aufnahme bleibt unverändert.
+const withoutDay = x => String(x).replace(/\b\d{1,2}\.\d{1,2}\.<periode>/g, '<tag>');
+
 // Unterschiede als Multimengen je Abschnitt
 function multisetDiff(name, a = [], b = [], out) {
-  const count = list => list.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map());
+  const count = list => list.map(withoutDay).reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map());
   const ca = count(a), cb = count(b);
   for (const [x, n] of ca) for (let i = 0; i < n - (cb.get(x) || 0); i++) out.push(`${name}: fehlt ${x}`);
   for (const [x, n] of cb) for (let i = 0; i < n - (ca.get(x) || 0); i++) out.push(`${name}: neu ${x}`);

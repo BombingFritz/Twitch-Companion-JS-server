@@ -1,5 +1,5 @@
 // Kern: gemeinsamer Laufzeitstand (ADR 0027, Schritt 3c, zweiter Teil; Nachtrag 27.11.2026, Abschnitt 4).
-// Nur was mindestens zwei Bereiche lesen: Modul-Schalter, Twitch-Kategorie, !privat-Liste, Stream live.
+// Nur was mindestens zwei Bereiche lesen: Modul-Schalter, Twitch-Kategorie, Shoutouts der Session, !privat-Liste, Stream live.
 // Welche Module schaltbar sind, geben server.js (modules, offTexts) und die Module (addModule) an; der Kern kennt keine Funktion selbst.
 'use strict';
 const fs = require('fs');
@@ -92,6 +92,11 @@ function createState(ctx) {
     return true;
   }
 
+  // ── Shoutouts dieser Stream-Session (Twitch-ID) ──
+  // Raid-Shoutout und Whitelist-Shoutout teilen sich den Merker (docs/BUGS.md, 03.11.2026), deshalb im gemeinsamen Stand.
+  // Nur im Arbeitsspeicher; geleert bei stream.online (modules/whitelist).
+  const shoutedOut = new Set();
+
   // ── !privat-Liste: { "<userId>": "<ISO-Zeitpunkt>" } ──
   // Fehlt die Datei oder ist sie ungültig: leer
   function loadPrivacyOptouts() {
@@ -131,6 +136,11 @@ function createState(ctx) {
     categoryChangedAt: () => categoryChangedAt,
     categoryConfirmedAt: () => categoryConfirmedAt,
     setCategory,
+    // Shoutouts dieser Stream-Session
+    wasShoutedOut: id => shoutedOut.has(id),
+    markShoutedOut: id => { shoutedOut.add(id); },
+    unmarkShoutedOut: id => { shoutedOut.delete(id); },
+    clearShoutouts: () => { shoutedOut.clear(); },
     // !privat
     isPrivateUser, setPrivate, savePrivacyOptouts,
     privateUserIds: () => Object.keys(privacyOptouts),

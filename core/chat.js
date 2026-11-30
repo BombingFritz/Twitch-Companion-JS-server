@@ -1,4 +1,4 @@
-// Kern: Chat-Versand und Absender je Chat-Funktion (ADR 0027, Schritt 3b; ADR 0017, Spec bot-account.md).
+// Kern: Chat-Versand, Absender je Chat-Funktion und Shoutouts (ADR 0027, Schritt 3b; ADR 0017, Spec bot-account.md).
 // Welche Chat-Funktionen es gibt (features) und ihre Vorgaben gibt server.js mit; der Kern kennt keine Funktion selbst.
 'use strict';
 const fs = require('fs');
@@ -156,8 +156,35 @@ function createChat(ctx) {
     }
   }
 
+  // Shoutout über die Helix-API (nie als Chat-Befehl, docs/BUGS.md); Raid-Begrüßung und Whitelist nutzen ihn.
+  // Rückgabe true, wenn Twitch ihn angenommen hat. Erwartbare Ablehnungen erscheinen als kurze Hinweise statt als Fehler.
+  async function sendShoutout(toBroadcasterId, toBroadcasterName) {
+    try {
+      await auth.getValidAccessToken();
+      const tokens = auth.loadTokens();
+
+      // 429 heißt hier „Shoutout-Wartezeit läuft“, nicht „zu viele Anfragen“: nicht warten und neu versuchen
+      await auth.twitchApi.post('/chat/shoutouts', null, {
+        params: { from_broadcaster_id: tokens.broadcaster_id, to_broadcaster_id: toBroadcasterId, moderator_id: tokens.broadcaster_id },
+        retryOn429: false,
+      });
+      console.log(`Shoutout erfolgreich gesendet für @${toBroadcasterName}`);
+      return true;
+    } catch (e) {
+      const status = e.response?.status;
+      if (status === 400 && /not streaming live/i.test(e.response?.data?.message || '')) {
+        console.warn(`Shoutout für @${toBroadcasterName} nicht möglich – Kanal ist noch nicht live`);
+      } else if (status === 429) {
+        console.warn(`Shoutout für @${toBroadcasterName} nicht möglich – Twitch-Wartezeit läuft (2 min zwischen Shoutouts, 60 min je Streamer)`);
+      } else {
+        console.error(`Fehler beim Senden des Shoutouts für @${toBroadcasterName}:`, e.response?.data || e.message);
+      }
+      return false;
+    }
+  }
+
   return {
-    sendChatMessage, senderOf, setChatSender, chatSenderList, botFeatures, botFeatureLabels,
+    sendChatMessage, sendShoutout, senderOf, setChatSender, chatSenderList, botFeatures, botFeatureLabels,
     printChatSenders, printBotStatus, clearBotLastError, addFeature,
     hasFeature: key => Object.hasOwn(features, key),
     featureName: key => features[key],
