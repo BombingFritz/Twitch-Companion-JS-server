@@ -5,6 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Changed
+- Wette und Abstimmung sind ein Modul (`modules/predictions/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens:
+  - **Im Modul:**
+    - Stand aus EventSub mit `GET /api/twitch/prediction/current` und `/api/twitch/poll/current`
+    - Ergebniszeilen samt Schaltern (`chat_results.json`, `POST /api/admin/chat/results`, Konsole `results …`)
+    - Abstimmung im Auftrag eines Verbrauchers (`POST /api/twitch/poll/start`), Abos und Ausgangsstände
+  - **Neue interne Ereignisse:** `poll.result` (Endstand für die Chat-Brücke) und `broadcaster.login` (nach neuer Anmeldung dürfen Abstimmungen wieder starten).
+  - **Modul-Host:** Schritte nach dem Welcome lassen sich einzeln an ihrer alten Stelle einhängen. Hilfezeilen ohne Namen kommen zuletzt, damit nichts doppelt erscheint.
+  - **Vergleich mit `5e44516`:** Vertragstest und Golden Master ohne neue Abweichung.
 - Die Stream-Kartei ist ein Modul (`modules/kartei/`, ADR 0027, Schritt 4):
   - **Im Modul:** Veröffentlichung samt Takt, `POST /api/admin/kartei/publish`, Konsole `kartei …`, Teil `kartei` der Übersicht, Startzeile, Schalter und Konstanten.
   - **Neues internes Ereignis `uboat.crew`:** Das UBOAT-Modul meldet damit Crew und Zuordnung nach jedem Spielstand und jeder geänderten Zuordnung. Die Kartei merkt sich den Stand (Entscheidung des Nutzers, 30.11.2026).
@@ -49,6 +57,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
   - **Fehler in Routen:** Ein Fehler in einer Route eines Moduls antwortet mit 500 und `{ "error": "Interner Fehler", "module": "<name>" }` ohne Stack und erscheint mit Modulname im Log.
 
 ### Tests
+- `test/modules-test.js`: Schritte nach dem Welcome einzeln einhängen (M25).
 - Golden Master: Reine Tagesdaten werden beim Vergleich ersetzt. Die Attrappe „Video vor 3 Tagen“ machte die Logzeile „zuletzt aktiv am …“ abhängig vom Tag des Laufs; der Test schlug ab dem 30.11.2026 auch ohne Änderung an.
 - `test/core-test.js`: Shoutouts der Session (Z8).
 - `test/core-test.js`: Prüftimer der Tokens erst nach `start()` (A5).

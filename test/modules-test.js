@@ -164,6 +164,22 @@ const refuseCore = (host, mod) => { try { host.add(mod); return ''; } catch (err
 const noName = refuseCore(coreHost, { name: 'ohne', switchable: {} });
 const noFeatureName = refuseCore(coreHost, { name: 'ohne2', chatFeatures: { x: {} } });
 const noCore = refuseCore(createModuleHost(), { name: 'funk2', switchable: { name: 'Funk 2' } });
+// Einzelne Schritte nach dem Welcome an ihrer alten Stelle (Schritt 4, predictions): Abos früh, Ausgangsstand später
+const welcomeOrder = [];
+const welcomeEventSub = { afterWelcome: (owner, fn) => welcomeOrder.push(`${owner}:${fn.name || fn()}`), on() {} };
+const stepHost = createModuleHost();
+stepHost.add({ name: 'wette', eventsub: { afterWelcome: [() => 'abo', () => 'stand'] } });
+stepHost.add({ name: 'andere', eventsub: { afterWelcome: [() => 'x'] } });
+stepHost.mountEventSub(welcomeEventSub, 'welcome', 'wette', [0]);
+welcomeOrder.push('server:mitte');
+stepHost.mountEventSub(welcomeEventSub, 'welcome', 'wette', [1]);
+let stepAgain = ''; try { stepHost.mountEventSub(welcomeEventSub, 'welcome', 'wette', [1]); } catch (err) { stepAgain = err.message; }
+let stepMissing = ''; try { stepHost.mountEventSub(welcomeEventSub, 'welcome', 'wette', [5]); } catch (err) { stepMissing = err.message; }
+stepHost.mountEventSub(welcomeEventSub, 'welcome');   // ohne Namen: nur noch die übrigen
+check('M25 Schritte nach dem Welcome einzeln an der alten Stelle; ohne Namen danach nicht doppelt; doppelt oder fehlend wirft',
+  JSON.stringify(welcomeOrder) === '["wette:abo","server:mitte","wette:stand","andere:x"]' && stepAgain.includes('schon eingehängt') && stepMissing.includes('keinen Schritt 5'),
+  JSON.stringify({ welcomeOrder, stepAgain, stepMissing }));
+
 // Lebenszyklus start/stop (Schritt 4, erstes Modul mit eigenem Timer): mit Namen an der alten Stelle, ohne Namen die übrigen,
 // danach geschlossen; stop für alle; Fehler mit Modulname, die übrigen laufen weiter
 const lifeChecks = async () => {
