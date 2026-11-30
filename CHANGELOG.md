@@ -67,6 +67,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 
 ### Tests
 - Feste Wartezeiten ersetzt (ADR 0027, Z11, Teil 1): `k9-test`, `bdu-test`, `kartei-test`, `uboat-test`, `topics-test` und `modul-test` warten auf das erwartete Ergebnis statt auf feste Pausen. Das macht sie schneller und robuster auf langsamen Rechnern. Bewusst feste Pausen (Prüfung, dass etwas nicht geschieht) sind kommentiert.
+- Feste Wartezeiten ersetzt (ADR 0027, Z11, Teil 2):
+  - **`admin-test`:** In den Szenarien `privat`, `subgoal`, `wette`, `abstimmung`, `abstimmung-start`, `http-log` und `ergebnis` wartet der Test auf das Ergebnis.
+  - **`shoutout-test` und `aktiv-test`:** Diese Tests warten ebenso auf das Ergebnis, `aktiv` braucht jetzt 4 statt rund 9 s.
+  - **Neuer Helfer `deliver()`:** Er stellt eine EventSub-Nachricht zu und wartet, bis alle Empfänger durch sind.
+  - **Prüfungen auf einen zweiten Shoutout:** Sie lesen zusätzlich die Logzeile, mit der die Whitelist einen Shoutout plant. So bleiben sie ohne die 2 s Wartezeit scharf.
+  - **Bleiben fest:** echte Fristen (Abklingzeit von `!privat`, 5 s zwischen Abstimmungen) und Prüfungen, dass nichts geschieht.
 - `test/modules-test.js`: Haken `quiet` (M27).
 - `test/modules-test.js`: Haken `effectTypes` (M26).
 - `test/modules-test.js`: Schritte nach dem Welcome einzeln einhängen (M25).
