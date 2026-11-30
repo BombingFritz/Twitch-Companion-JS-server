@@ -438,4 +438,10 @@ Ergänzt „Während des Umbaus“:
   - Z11: feste Wartezeiten in den Tests beim Umzug des jeweiligen Bereichs ersetzen. Das ist bei keinem der Umzüge seit `bdu` geschehen. Claude hatte die Regel übersehen.
   - Beides kommt als eigener PR, nach Rücksprache mit dem Nutzer.
 
+**Z9 umgesetzt (30.11.2026), von Claude festgelegt:** `isQuiet` und `pollPaths` sind ein Haken `quiet: { paths, prefixes, getOnly, ignoreCase, debug }`.
+- Vorgabe: nur GET, sichtbar mit `http debug on`, wie bisher `pollPaths`.
+- Mit `debug()` gilt der eigene Testmodus des Moduls (Intro-Topics, wie bisher `isQuiet`).
+- Die alten Haken lehnt `add()` mit klarer Meldung ab.
+- Die eigenen Regeln von `server.js` (Webkonsole, `HTTP_QUIET_WIDGET_PATHS`) bleiben in `isQuietRequest`, bis ihre Bereiche umziehen.
+
 **Übernommen als Regel oder später:** Jede neue Aufnahme in den Kern wird im PR mit zwei lesenden Bereichen begründet (Z13). Feste Wartezeiten in Tests werden beim Umzug des jeweiligen Bereichs ersetzt (Z11). `isQuiet` und `pollPaths` werden zusammengelegt, wenn `effects` umzieht (Z9).

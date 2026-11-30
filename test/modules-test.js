@@ -10,7 +10,7 @@ host.add({
   name: 'a',
   routes: { widget: app => calls.push(`a-widget:${app}`), admin: app => calls.push(`a-admin:${app}`) },
   consoleCommands: [{ name: 'eins', help: [' eins x', ' eins y'], handle: parts => calls.push(`eins:${parts.join(' ')}`) }],
-  isQuiet: req => req.path === '/still',
+  quiet: { paths: ['/still'] },
   showsSilentEffects: () => false,
   overview: () => ({ n: 1 }),
   on: { 'stream.new': () => calls.push('a-new'), 'module.switched': p => calls.push(`a-switch:${p.key}`) },
@@ -29,7 +29,8 @@ check('M1 Endpunkte je Phase, in der Reihenfolge der Anmeldung', JSON.stringify(
 check('M2 Konsole: passender Befehl übernommen, fremder nicht', host.handleConsole('eins', ['eins', 'show']) === true && host.handleConsole('drei', ['drei']) === false
   && JSON.stringify(calls.splice(0)) === '["eins:eins show"]');
 check('M3 Hilfezeilen in Reihenfolge der Anmeldung', JSON.stringify(host.helpLines()) === '[" eins x"," eins y"," zwei"]');
-check('M4 still, wenn ein Modul es sagt', host.isQuiet({ path: '/still' }, {}) && !host.isQuiet({ path: '/laut' }, {}));
+const ok200 = { statusCode: 200 };
+check('M4 still, wenn ein Modul es sagt', host.isQuiet({ method: 'GET', path: '/still' }, ok200) && !host.isQuiet({ method: 'GET', path: '/laut' }, ok200));
 check('M5 stille Effekte sichtbar, wenn ein Modul im Testmodus ist', host.silentEffectsVisible() === true);
 check('M6 Übersicht unter dem Namen des Moduls, ohne Module ohne Beitrag', JSON.stringify(host.overview()) === '{"a":{"n":1}}');
 host.events.emit('stream.new');
@@ -61,9 +62,9 @@ check('M11 Empfänger, der keine Funktion ist, wird beim Anmelden abgelehnt, nic
 const placeHost = createModuleHost();
 const mounted = [];
 const fakeEventSub = { afterWelcome: (owner, fn) => mounted.push(`welcome:${owner}:${fn.name || 'fn'}`), on: (type, owner) => mounted.push(`on:${owner}:${type}`) };
-placeHost.add({ name: 'eins', routes: { widget: () => mounted.push('route:eins') }, pollPaths: ['/eins'], consoleCommands: [{ name: 'eins', help: [' eins'], handle() {} }],
+placeHost.add({ name: 'eins', routes: { widget: () => mounted.push('route:eins') }, quiet: { paths: ['/eins'] }, consoleCommands: [{ name: 'eins', help: [' eins'], handle() {} }],
   eventsub: { afterWelcome: [function aboEins() {}], on: { 'channel.x': () => {} } } });
-placeHost.add({ name: 'zwei', routes: { widget: () => mounted.push('route:zwei') }, pollPaths: ['/zwei'], consoleCommands: [{ name: 'zwei', help: [' zwei'], handle() {} }],
+placeHost.add({ name: 'zwei', routes: { widget: () => mounted.push('route:zwei') }, quiet: { paths: ['/zwei'] }, consoleCommands: [{ name: 'zwei', help: [' zwei'], handle() {} }],
   eventsub: { afterWelcome: [function aboZwei() {}, function standZwei() {}], on: { 'channel.y': () => {}, 'stream.online': () => {} } } });
 placeHost.mountRoutes('APP', 'widget', 'zwei');
 placeHost.mountEventSub(fakeEventSub, 'welcome', 'zwei');
@@ -74,7 +75,27 @@ check('M12 Einhängen mit Namen an eigener Stelle, danach ohne Namen nur die üb
   === '["route:zwei","welcome:zwei:aboZwei","welcome:zwei:standZwei","route:eins","welcome:eins:aboEins","on:eins:channel.x","on:zwei:channel.y","on:zwei:stream.online"]', JSON.stringify(mounted));
 const zweiHelp = placeHost.helpLines('zwei');
 check('M13 Hilfezeilen an eigener Stelle, danach ohne Namen nur die übrigen; stille Leseendpunkte aller Module', JSON.stringify(zweiHelp) === '[" zwei"]'
-  && JSON.stringify(placeHost.helpLines()) === '[" eins"]' && JSON.stringify(placeHost.pollPaths()) === '["/eins","/zwei"]');
+  && JSON.stringify(placeHost.helpLines()) === '[" eins"]'
+  && placeHost.isQuiet({ method: 'GET', path: '/eins' }, { statusCode: 200 }) && placeHost.isQuiet({ method: 'GET', path: '/zwei' }, { statusCode: 200 }));
+
+// Haken quiet (Zwischenprüfung Z9, ersetzt isQuiet und pollPaths): GET-Leseendpunkte mit "http debug", eigene Regel mit eigenem Testmodus
+let tasteDebug = false;
+const quietHost = createModuleHost();
+quietHost.add({ name: 'lesen', quiet: { paths: ['/api/stand'] } });
+quietHost.add({ name: 'taste', quiet: { paths: ['/api/taste'], prefixes: ['/api/taste/'], getOnly: false, ignoreCase: true, debug: () => tasteDebug } });
+const q = (method, p, status = 200, httpDebug = false) => quietHost.isQuiet({ method, path: p }, { statusCode: status }, httpDebug);
+const quietBefore = [q('GET', '/api/stand'), q('POST', '/api/stand'), q('GET', '/api/stand', 404), q('GET', '/api/stand', 200, true),
+  q('POST', '/API/Taste/next'), q('GET', '/api/taste'), q('GET', '/api/taste', 200, true), q('GET', '/api/tastex')];
+tasteDebug = true;
+const quietDebug = q('POST', '/api/taste/next');
+const oldHook = refuseQuiet => { try { createModuleHost().add(refuseQuiet); return ''; } catch (err) { return err.message; } };
+const oldIsQuiet = oldHook({ name: 'alt1', isQuiet: () => true });
+const oldPoll = oldHook({ name: 'alt2', pollPaths: ['/x'] });
+const badQuiet = oldHook({ name: 'alt3', quiet: { paths: '/x' } });
+check('M27 quiet: nur GET und unter 400, "http debug" zeigt Leseendpunkte; eigene Regel mit Präfix, ohne Groß-/Kleinschreibung, eigenem Testmodus; alte Haken abgelehnt',
+  JSON.stringify(quietBefore) === '[true,false,false,false,true,true,true,false]' && quietDebug === false
+  && oldIsQuiet.includes('isQuiet gibt es nicht mehr') && oldPoll.includes('pollPaths gibt es nicht mehr') && badQuiet.includes('quiet braucht'),
+  JSON.stringify({ quietBefore, quietDebug, oldIsQuiet, oldPoll, badQuiet }));
 // frischer Host: placeHost ist schon eingehängt und würde jedes add() und Einhängen aus anderem Grund ablehnen (Z5)
 const freshHost = createModuleHost();
 const errorOf = fn => { try { fn(); return ''; } catch (err) { return err.message; } };

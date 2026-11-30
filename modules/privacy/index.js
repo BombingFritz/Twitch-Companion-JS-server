@@ -73,7 +73,7 @@ function createPrivacyModule(ctx) {
     name: KEY,
     chatFeatures: { [KEY]: { name: '!privat-Antwort' } },   // Vorgabe Broadcaster
     routes: { widget: widgetRoutes },
-    pollPaths: [PRIVACY_OPTOUTS_PATH],   // Widgets fragen im Takt ab: erfolgreiche Abrufe nur mit "http debug on" im Protokoll
+    quiet: { paths: [PRIVACY_OPTOUTS_PATH] },   // Widgets fragen im Takt ab: erfolgreiche Abrufe nur mit "http debug on" im Protokoll
     chatCommands: [{ name: PRIVACY_COMMAND, handle: evt => handleCommand(evt) }],
   };
 }

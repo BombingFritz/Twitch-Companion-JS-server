@@ -7,8 +7,11 @@
 //                             'admin' erst nach dem Schutz der Webkonsole (app.use('/api/admin', …)).
 //   consoleCommands: [{ name, help: [Zeilen], handle(parts) }]
 //                             Konsolenbefehle; die Hilfezeilen erscheinen in printConsoleHelp.
-//   isQuiet(req, res)         true: erfolgreicher Abruf erscheint nicht im HTTP-Protokoll
-//   pollPaths: ['/pfad']      Leseendpunkte, die Widgets im Takt abfragen: erfolgreiche Abrufe nur mit "http debug on" im Protokoll
+//   quiet: { paths, prefixes, getOnly, ignoreCase, debug() }   (Zwischenprüfung Z9, ersetzt isQuiet und pollPaths)
+//                             Erfolgreiche Abrufe (Status unter 400) dieser Pfade erscheinen nicht im HTTP-Protokoll.
+//                             paths: genaue Pfade; prefixes: Pfadanfänge; getOnly (Vorgabe true): nur GET;
+//                             ignoreCase: Pfad ohne Groß-/Kleinschreibung vergleichen; debug(): eigener Testmodus des
+//                             Moduls, dann doch im Protokoll; ohne debug gilt der Schalter "http debug on".
 //   showsSilentEffects()      true: stille Effekte (z. B. Topics) erscheinen im Log (Testmodus)
 //   overview()                Beitrag zu /api/admin/overview, unter dem Namen des Moduls
 //   on: { '<ereignis>': fn }  Reaktion auf interne Ereignisse (core/events.js), z. B. 'stream.new', 'module.switched';
@@ -146,6 +149,14 @@ function createModuleHost(options = {}) {
       for (const fn of es.afterWelcome || []) if (typeof fn !== 'function') throw new Error(`Modul ${mod.name}: Schritt nach dem Welcome ist keine Funktion`);
       for (const [type, fn] of Object.entries(es.on || {})) if (typeof fn !== 'function') throw new Error(`Modul ${mod.name}: Empfänger für EventSub ${type} ist keine Funktion`);
       for (const hook of ['start', 'stop']) if (mod[hook] !== undefined && typeof mod[hook] !== 'function') throw new Error(`Modul ${mod.name}: ${hook} ist keine Funktion`);
+      for (const old of ['isQuiet', 'pollPaths']) if (mod[old] !== undefined) throw new Error(`Modul ${mod.name}: ${old} gibt es nicht mehr, stattdessen quiet (Z9)`);
+      if (mod.quiet !== undefined) {
+        const q = mod.quiet;
+        const listOk = v => v === undefined || (Array.isArray(v) && v.every(x => typeof x === 'string'));
+        if (!q || typeof q !== 'object' || !listOk(q.paths) || !listOk(q.prefixes) || (q.debug !== undefined && typeof q.debug !== 'function')) {
+          throw new Error(`Modul ${mod.name}: quiet braucht paths/prefixes als Liste von Pfaden und debug als Funktion`);
+        }
+      }
       for (const [type, t] of Object.entries(mod.effectTypes || {})) {
         if (!t || typeof t.describe !== 'function') throw new Error(`Modul ${mod.name}: Effekttyp ${type} braucht describe`);
         const other = modules.find(m => Object.hasOwn(m.effectTypes || {}, type));
@@ -257,11 +268,18 @@ function createModuleHost(options = {}) {
     helpLines(name) {
       return pick('help', name).flatMap(m => (m.consoleCommands || []).flatMap(c => c.help || []));
     },
-    isQuiet(req, res) {
-      return modules.some(m => typeof m.isQuiet === 'function' && m.isQuiet(req, res));
-    },
-    pollPaths() {
-      return modules.flatMap(m => m.pollPaths || []);
+    // true: erfolgreicher Abruf erscheint nicht im HTTP-Protokoll (Haken quiet); httpDebug: Schalter "http debug on"
+    isQuiet(req, res, httpDebug = false) {
+      if (res.statusCode >= 400) return false;
+      return modules.some(m => {
+        const q = m.quiet;
+        if (!q) return false;
+        if (q.getOnly !== false && req.method !== 'GET') return false;
+        const p = q.ignoreCase ? String(req.path).toLowerCase() : req.path;
+        const hit = (q.paths || []).includes(p) || (q.prefixes || []).some(x => p.startsWith(x));
+        if (!hit) return false;
+        return typeof q.debug === 'function' ? !q.debug() : !httpDebug;
+      });
     },
     silentEffectsVisible() {
       return modules.some(m => typeof m.showsSilentEffects === 'function' && m.showsSilentEffects());
