@@ -35,18 +35,24 @@ Module._load = function (r, ...a) { if (r === 'ws') return WS; if (r === 'axios'
 const logs = []; const real = console.log; console.log = console.warn = console.error = (...a) => logs.push(a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' '));
 require(serverPath);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Auf das erwartete Ergebnis warten statt fester Pausen (ADR 0027, Z11)
+const waitFor = async (cond, ms = 3000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await cond()) return true; await sleep(20); } return cond(); };
 let n = 0;
-const send = (t, e) => sockets[0].emit('message', JSON.stringify({ metadata: { message_type: 'notification', subscription_type: t, message_id: 'm' + (++n) }, payload: { event: e } }));
+// EventSub-Nachricht zustellen und warten, bis alle Empfänger durch sind (ADR 0027, Z11): Der Empfänger in core/eventsub.js
+// gibt ein Promise zurück, das erst nach dem letzten Empfänger erfüllt ist. Timer (Shoutout nach 2 s) erfasst das nicht.
+const deliver = (ws, msg) => Promise.all(ws.listeners('message').map(fn => fn(JSON.stringify(msg))));
+const send = (t, e) => deliver(sockets[0], { metadata: { message_type: 'notification', subscription_type: t, message_id: 'm' + (++n) }, payload: { event: e } });
 const chatMsg = id => send('channel.chat.message', { chatter_user_id: String(id), chatter_user_login: names[id], broadcaster_user_id: '1', message: { text: 'hallo' }, badges: [] });
 const results = []; const check = (nm, c, i = '') => results.push({ nm, ok: !!c, i });
 const chatFor = name => chat.filter(m => m.includes('@' + name));
 (async () => {
-  await sleep(300);
+  await waitFor(() => sockets.length > 0 && logs.some(l => /Server läuft auf/.test(l)), 5000);
   if (mode === 'aktiv') {
     const rl = global.__rl;
-    for (const id of [200, 201, 202, 203, 204, 205, 206, 207]) { chatMsg(id); await sleep(100); }
-    await sleep(2300);
+    for (const id of [200, 201, 202, 203, 204, 205, 206, 207]) await chatMsg(id);
     const has = id => shoutouts.includes(String(id));
+    // 207 wird als Letzter geplant: Timer mit gleicher Frist laufen der Reihe nach ab, alle früheren sind dann durch
+    await waitFor(() => has(207), 6000);
     const checks = fs.existsSync('whitelist_checks.json') ? JSON.parse(fs.readFileSync('whitelist_checks.json', 'utf8')) : [];
     const rec = name => checks.filter(c => c.userName === name);
     const exact = 'Welch netter Besuch! Wir begrüßen @aktiv10! Dort gab es zuletzt UBOAT. Lasst gern mal nen Follow da!';
@@ -60,21 +66,21 @@ const chatFor = name => chat.filter(m => m.includes('@' + name));
     check('A6 Grenzfall 39,9 Tage (Upload): Shoutout, kein Protokolleintrag', has(205) && rec('grenze39').length === 0);
     check('A7 Grenzfall 40,1 Tage: kein Shoutout, Protokoll „inaktiv“', !has(206) && rec('grenze41')[0]?.result === 'inaktiv');
     check('A8 neuestes = Highlight vor 2 Tagen: aktiv, Hinweis mit Spiel', has(207) && (chatFor('highlight')[0] || '').includes('Dort gab es zuletzt Cold Waters.'));
-    const before = videoCalls, sBefore = shoutouts.length, cBefore = chat.length; chatMsg(201); chatMsg(202); chatMsg(200); await sleep(2300);
+    const before = videoCalls, sBefore = shoutouts.length, cBefore = chat.length; await chatMsg(201); await chatMsg(202); await chatMsg(200);   // schon gemerkt: die Whitelist entscheidet sofort, plant keinen Timer
     check('A9 zweite Nachricht: keine neue Prüfung, kein Hinweis, kein Shoutout, kein neuer Protokolleintrag', videoCalls === before && shoutouts.length === sBefore && chat.length === cBefore && JSON.parse(fs.readFileSync('whitelist_checks.json', 'utf8')).length === checks.length);
-    const logStart = logs.length; rl.emit('line', 'whitelist checks'); await sleep(100);
+    const logStart = logs.length; rl.emit('line', 'whitelist checks'); await waitFor(() => logs.slice(logStart).some(l => l.startsWith('Letzte ')));
     const out = logs.slice(logStart).join('\n');
     check('A10 Konsole „whitelist checks“ listet live, inaktiv, unklar', /@live .*selbst live/.test(out) && /@alt50 .*nicht aktiv/.test(out) && /@leer .*nicht feststellbar.*Testphase/.test(out), out);
     check('A11 Hilfe nennt „whitelist checks“', logs.some(l => /^ whitelist checks +- /.test(l)));
-    send('channel.raid', { from_broadcaster_user_id: '201', from_broadcaster_user_login: 'alt50', to_broadcaster_user_id: '1', viewers: 5 });
-    await sleep(2700);
+    await send('channel.raid', { from_broadcaster_user_id: '201', from_broadcaster_user_login: 'alt50', to_broadcaster_user_id: '1', viewers: 5 });
+    await waitFor(() => has(201), 6000);
     check('A12 Raid-Shoutout ohne Aktivitätsprüfung (Raider ist live)', has(201));
-    send('stream.online', { broadcaster_user_id: '1' }); await sleep(200);
-    const before2 = videoCalls; chatMsg(203); await sleep(300);
+    await send('stream.online', { broadcaster_user_id: '1' });
+    const before2 = videoCalls; await chatMsg(203);
     check('A13 nach stream.online: neue Prüfung', videoCalls === before2 + 1);
   } else {
-    send('channel.raid', { from_broadcaster_user_id: '300', from_broadcaster_user_login: 'raider', to_broadcaster_user_id: '1', viewers: 2 });
-    await sleep(600);
+    await send('channel.raid', { from_broadcaster_user_id: '300', from_broadcaster_user_login: 'raider', to_broadcaster_user_id: '1', viewers: 2 });
+    await waitFor(() => chat.length > 0);
     const msg = chat[0] || '';
     const idx = Math.floor(rnd * 3);
     const expect = ['Dort gab es zuletzt ein unbekanntes Spiel.', 'Zuletzt lief bei ihnen ein unbekanntes Spiel.', 'Gerade kommt ihr von einer Session mit einem unbekannten Spiel.'][idx];

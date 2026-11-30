@@ -449,7 +449,13 @@ Ergänzt „Während des Umbaus“:
   - die Warteschleifen selbst
   - die kurze Pause nach dem Ende des Verbindungsaufbaus (Muster `welcome()` in `admin-test`, AGENTS.md)
   - feste Pausen, die prüfen, dass etwas *nicht* geschieht. Auf Abwesenheit lässt sich nicht warten. Diese Stellen sind im Test kommentiert.
-- **Teil 2 offen:** die Szenarien der umgezogenen Bereiche in `admin-test` (rund 90 Pausen, auch für noch nicht umgezogene Bereiche), dazu `shoutout-test` und `aktiv-test` (Whitelist). Er folgt als eigener PR.
+- **Teil 2 (30.11.2026), von Claude festgelegt:**
+  - **Szenarien in `admin-test`:** `privat`, `subgoal`, `wette`, `abstimmung`, `abstimmung-start`, `http-log` und `ergebnis` warten auf das Ergebnis. `chat-bruecke` ist schon mit dem Umzug der Chat-Brücke umgestellt.
+  - **Weitere Tests:** `shoutout-test` und `aktiv-test` (Whitelist) ebenso.
+  - **Neuer Helfer `deliver()`:** Er stellt eine EventSub-Nachricht zu und wartet, bis alle Empfänger durch sind. Der Empfänger in `core/eventsub.js` gibt dafür ein Promise zurück. Was ein Empfänger nur anstößt, etwa einen Chat-Versand im Hintergrund oder einen Timer, erfasst `deliver()` nicht; darauf wartet `waitFor`.
+  - **Prüfungen auf Abwesenheit:** Ein Whitelist-Shoutout kommt erst 2 s nach seiner Logzeile. Die Prüfungen „kein zweiter Shoutout“ lesen deshalb zusätzlich diese Zeile. Eine absichtlich kaputte Kopie des Servers (Raid merkt den Shoutout nicht) fällt weiter durch.
+  - **Bleiben fest:** echte Fristen (Abklingzeit von `!privat` 10 s, Abstand zwischen Abstimmungen 5 s) und Pausen, die prüfen, dass nichts geschieht. Diese Stellen sind kommentiert.
+  - **Noch mit festen Pausen:** die Szenarien der Bereiche, die noch nicht umgezogen sind: `live-log`, `statistik`, `zuschauer`, `glueckspilz`, `server-beenden`, `server-neustart`, `unbehandelt`, `ohne-tokens`. Sie folgen mit ihrem Umzug (`stats`, `admin`), nach der Regel Z11.
 
 **Präzisiert beim Umzug von `chat-bridge` (30.11.2026), von Claude festgelegt:**
 - **Was im Modul steht:** Teil A (Ereignisstrom, Senden), Teil B (aktive Chatter, Kategorie), die Zustellung aus Teil C und Teil D (Raid), dazu die Chat-Funktionen `rimworld` und `coinflip` (`chatFeatures`).

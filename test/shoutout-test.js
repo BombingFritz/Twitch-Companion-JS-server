@@ -36,41 +36,51 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Wartet, bis cond() wahr ist, höchstens timeoutMs: robust gegen langsamere Rechner (CI), ohne die Prüfung aufzuweichen
 const waitFor = async (cond, timeoutMs, stepMs = 100) => { const end = Date.now() + timeoutMs; while (Date.now() < end) { if (await cond()) return true; await sleep(stepMs); } return cond(); };
 let n = 0;
-const send = (subType, event) => sockets[0].emit('message', JSON.stringify({ metadata: { message_type: 'notification', subscription_type: subType, message_id: `m${++n}` }, payload: { event } }));
+// EventSub-Nachricht zustellen und warten, bis alle Empfänger durch sind (ADR 0027, Z11): Der Empfänger in core/eventsub.js
+// gibt ein Promise zurück, das erst nach dem letzten Empfänger erfüllt ist. Timer (Shoutout nach 2 s) erfasst das nicht.
+const deliver = (ws, msg) => Promise.all(ws.listeners('message').map(fn => fn(JSON.stringify(msg))));
+const send = (subType, event) => deliver(sockets[0], { metadata: { message_type: 'notification', subscription_type: subType, message_id: `m${++n}` }, payload: { event } });
 const raid = (id, login, viewers) => send('channel.raid', { from_broadcaster_user_id: id, from_broadcaster_user_login: login, to_broadcaster_user_id: '1', viewers });
 const chat = (id, login) => send('channel.chat.message', { chatter_user_id: id, chatter_user_login: login, broadcaster_user_id: '1', message: { text: 'hallo' }, badges: [] });
 const results = []; const check = (name, cond, info = '') => results.push({ name, ok: !!cond, info });
 const has = re => logs.some(l => re.test(l));
+// Die Whitelist meldet jeden geplanten Shoutout mit dieser Zeile, bevor sein Timer (2 s) läuft
+const whitelistPlans = login => logs.filter(l => l.startsWith(`Erstnachricht von gelistetem Streamer @${login} `)).length;
 
 (async () => {
-  await sleep(300);
+  await waitFor(() => sockets.length > 0 && has(/Server läuft auf/), 5000, 20);
   if (scenario === 'raid-ok') {
-    raid('100', 'raider', 5); await sleep(500); chat('100', 'raider');     // Chat noch vor dem Raid-Shoutout (2 s)
-    await sleep(2500); chat('100', 'raider'); await sleep(2300);
-    check('A1 genau ein Shoutout (Raid), keiner aus der Whitelist', shoutouts.length === 1, JSON.stringify(shoutouts));
+    await raid('100', 'raider', 5);
+    await waitFor(() => has(/Raid-Begrüßung erfolgreich gesendet für @raider/), 5000, 20);
+    await chat('100', 'raider');     // Chat noch vor dem Raid-Shoutout (2 s)
+    await waitFor(() => shoutouts.length > 0, 5000, 20);
+    await chat('100', 'raider');
+    // ein Whitelist-Shoutout käme erst 2 s nach seiner Logzeile: deshalb auch die Zeile prüfen
+    check('A1 genau ein Shoutout (Raid), keiner aus der Whitelist', shoutouts.length === 1 && whitelistPlans('raider') === 0, JSON.stringify(shoutouts));
     check('A2 kein 429-Fehler im Log', !has(/429|Too Many/));
   }
   if (scenario === 'raid-fail') {
     shoutoutBehavior = i => i === 1 ? { status: 429, message: 'The broadcaster may not give another Shoutout to the specified streamer until the cooldown period expires.' } : {};
-    raid('100', 'raider', 5); await sleep(2700);
+    await raid('100', 'raider', 5); await waitFor(() => has(/Twitch-Wartezeit läuft/), 6000, 20);
     check('B1 Raid-Shoutout abgelehnt, kurzer Hinweis statt Fehler', has(/Twitch-Wartezeit läuft/) && !has(/Fehler beim Senden des Shoutouts/));
-    chat('100', 'raider'); await waitFor(() => shoutouts.length >= 2, 8000);
+    await chat('100', 'raider'); await waitFor(() => shoutouts.length >= 2, 8000);
     check('B2 nach gescheitertem Raid-Shoutout versucht die Whitelist erneut', shoutouts.length === 2, JSON.stringify(shoutouts));
   }
   if (scenario === 'offline') {
     shoutoutBehavior = () => ({ status: 400, error: 'Bad Request', message: 'The broadcaster is not streaming live or does not have one or more viewers.' });
-    chat('200', 'offlinefreund'); await sleep(2300); chat('200', 'offlinefreund'); await sleep(2300);
+    await chat('200', 'offlinefreund'); await waitFor(() => has(/noch nicht live/), 5000, 20); await chat('200', 'offlinefreund');
     check('C1 Hinweis „noch nicht live“ statt Fehlerausgabe', has(/noch nicht live/) && !has(/Fehler beim Senden des Shoutouts/));
-    check('C2 kein erneuter Versuch bei jeder Nachricht vor dem Start', shoutouts.length === 1, JSON.stringify(shoutouts));
+    check('C2 kein erneuter Versuch bei jeder Nachricht vor dem Start', shoutouts.length === 1 && whitelistPlans('offlinefreund') === 1, JSON.stringify(shoutouts));
     shoutoutBehavior = () => ({});
-    send('stream.online', { broadcaster_user_id: '1' }); await sleep(300);
-    chat('200', 'offlinefreund'); await sleep(2300);
+    await send('stream.online', { broadcaster_user_id: '1' });
+    await chat('200', 'offlinefreund'); await waitFor(() => has(/Shoutout erfolgreich gesendet für @offlinefreund/), 5000, 20);
     check('C3 nach stream.online neuer Versuch, erfolgreich', shoutouts.length === 2 && has(/Shoutout erfolgreich gesendet für @offlinefreund/));
-    raid('300', 'kleinerraid', 2); await sleep(2700);
+    await raid('300', 'kleinerraid', 2); await waitFor(() => has(/Kein Shoutout – nur 2 Viewer/), 5000, 20);
     check('C4 Raid unter 3 Zuschauern: kein Shoutout', shoutouts.length === 2 && has(/Kein Shoutout – nur 2 Viewer/));
   }
   if (scenario === 'start-ohne-ha' || scenario === 'raid-ok') {
     const ha = scenario === 'raid-ok';
+    await waitFor(() => has(/Home-Assistant-Webhook:/) && has(/Token (gültig für|abgelaufen)/), 3000, 20);
     check(`S1 Startanzeige HA-Webhook ${ha ? 'eingetragen' : 'NICHT eingetragen'}`, has(ha ? /Home-Assistant-Webhook: eingetragen/ : /Home-Assistant-Webhook: NICHT eingetragen/));
     check(`S2 Token-Anzeige ${ha ? 'mit Minuten' : '„abgelaufen“ statt negativer Minuten'}`, ha ? has(/Token gültig für: \d+ Minuten/) : has(/Token abgelaufen – wird beim ersten Zugriff/) && !has(/-\d+ Minuten/));
   }

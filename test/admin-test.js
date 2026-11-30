@@ -75,6 +75,10 @@ else delete process.env.TWITCH_COMPANION_SUPERVISED;
 require(serverPath);
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// EventSub-Nachricht zustellen und warten, bis alle Empfänger durch sind (ADR 0027, Z11): Der Empfänger in core/eventsub.js
+// gibt ein Promise zurück, das erst nach dem letzten Empfänger erfüllt ist. Was ein Empfänger nur anstößt (Chat-Versand im
+// Hintergrund, Timer, Ereignisstrom zum Verbraucher), erfasst das nicht; darauf wartet waitFor.
+const deliver = (ws, msg) => Promise.all(ws.listeners('message').map(fn => fn(JSON.stringify(msg))));
 // EventSub-Verbindung aufbauen und warten, bis alle Abos und Abfragen danach durch sind; mit echter Drosselung
 // (ADR 0024) ist eine feste Wartezeit unzuverlässig. Letzter Schritt nach session_welcome ist der Stream-Abgleich über helix/streams.
 async function welcome() {
@@ -647,7 +651,7 @@ async function statistik() {
 async function privat() {
   let n = 0;
   await welcome();
-  const send = (subType, event) => sockets[0].emit('message', JSON.stringify({ metadata: { message_type: 'notification', subscription_type: subType, message_id: `p${++n}` }, payload: { event } }));
+  const send = (subType, event) => deliver(sockets[0], { metadata: { message_type: 'notification', subscription_type: subType, message_id: `p${++n}` }, payload: { event } });
   const chat = (login, id, text = 'hallo', extra = {}) => send('channel.chat.message', { chatter_user_id: id, chatter_user_login: login, chatter_user_name: login, broadcaster_user_id: '4711', message_id: `m${n}`, message: { text }, badges: [], ...extra });
   const stream = async () => JSON.parse((await request(STATS)).body).stream;
   const reportsDir = path.join(workDir, 'stream_reports');
@@ -655,20 +659,14 @@ async function privat() {
   const replies = () => chatSent.filter(b => /Privatmodus/.test(b.message));
 
   // Erster Stream mit Anna, nach dem Raid archiviert
-  send('stream.online', { id: 'st1', type: 'live', started_at: new Date(Date.now() - 60000).toISOString() });
-  await sleep(50);
-  chat('anna', 'z1'); chat('anna', 'z1'); chat('bert', 'z2');
-  await sleep(50);
-  send('channel.raid', { from_broadcaster_user_id: '4711', from_broadcaster_user_login: 'testkanal', to_broadcaster_user_id: '88', to_broadcaster_user_login: 'freund', viewers: 5 });
-  await sleep(100);
+  await send('stream.online', { id: 'st1', type: 'live', started_at: new Date(Date.now() - 60000).toISOString() });
+  await chat('anna', 'z1'); await chat('anna', 'z1'); await chat('bert', 'z2');
+  await send('channel.raid', { from_broadcaster_user_id: '4711', from_broadcaster_user_login: 'testkanal', to_broadcaster_user_id: '88', to_broadcaster_user_login: 'freund', viewers: 5 });
   // Zweiter Stream läuft
-  send('stream.online', { id: 'st2', type: 'live', started_at: new Date().toISOString() });
-  await sleep(50);
-  chat('anna', 'z1');
-  await sleep(50);
+  await send('stream.online', { id: 'st2', type: 'live', started_at: new Date().toISOString() });
+  await chat('anna', 'z1');
 
-  chat('anna', 'z1', '!PRIVAT');
-  await sleep(150);
+  await chat('anna', 'z1', '!PRIVAT');
   let st = await stream();
   const reportFiles = fs.existsSync(reportsDir) ? fs.readdirSync(reportsDir) : [];
   const reportText = reportFiles.map(f => fs.readFileSync(path.join(reportsDir, f), 'utf8')).join('\n');
@@ -685,18 +683,14 @@ async function privat() {
   r = await request('/api/privacy/optouts', { Host: 'example.com' });
   check('V7 Fremder Host: 403', r.status === 403, String(r.status));
 
-  chat('anna', 'z1', '!privat');
-  await sleep(100);
+  await chat('anna', 'z1', '!privat');
   check('V8 Gleich noch einmal: ignoriert (Abklingzeit)', replies().length === 1 && !!JSON.parse(fs.readFileSync(optoutFile, 'utf8')).z1);
-  chat('gast', 'z9', '!privat', { source_broadcaster_user_id: '999' });
-  await sleep(100);
+  await chat('gast', 'z9', '!privat', { source_broadcaster_user_id: '999' });
   check('V9 Geteilter Chat aus fremdem Kanal: ignoriert', replies().length === 1 && !JSON.parse(fs.readFileSync(optoutFile, 'utf8')).z9);
 
-  await sleep(10100);
-  chat('anna', 'z1', '!privat');
-  await sleep(150);
-  chat('anna', 'z1');
-  await sleep(50);
+  await sleep(10100);   // bewusst fest: Abklingzeit von !privat, 10 s je Zuschauer (echte Zeit)
+  await chat('anna', 'z1', '!privat');
+  await chat('anna', 'z1');
   st = await stream();
   r = await request('/api/privacy/optouts');
   check('V10 Zweites !privat schaltet aus und sagt es', replies().length === 2 && /Privatmodus aus/.test(replies()[1].message) && !JSON.parse(fs.readFileSync(optoutFile, 'utf8')).z1 && r.body === '{"userIds":[]}', r.body);
@@ -748,47 +742,40 @@ async function zuschauer() {
 async function subgoal() {
   await welcome();
   let n = 0;
-  const send = (subType, event) => sockets[0].emit('message', JSON.stringify({ metadata: { message_type: 'notification', subscription_type: subType, message_id: `g${++n}` }, payload: { event } }));
+  const send = (subType, event) => deliver(sockets[0], { metadata: { message_type: 'notification', subscription_type: subType, message_id: `g${++n}` }, payload: { event } });
   const counter = async () => JSON.parse((await request('/api/twitch/subcounter')).body);
 
   check('G1 Abos für channel.goal.begin, .progress und .end', ['channel.goal.begin', 'channel.goal.progress', 'channel.goal.end'].every(t => subscribed.includes(t)), subscribed.join(','));
   check('G2 Ausgangsstand einmal je Verbindung abgefragt', fakeGoalRequests === 1, String(fakeGoalRequests));
 
-  send('channel.subscribe', { user_name: 'Anna', tier: '1000', is_gift: false });
-  send('channel.subscription.gift', { user_name: 'Bert', total: 5, tier: '1000' });
-  send('channel.subscription.message', { user_name: 'Cora', tier: '1000', cumulative_months: 3 });
-  await sleep(100);
+  await send('channel.subscribe', { user_name: 'Anna', tier: '1000', is_gift: false });
+  await send('channel.subscription.gift', { user_name: 'Bert', total: 5, tier: '1000' });
+  await send('channel.subscription.message', { user_name: 'Cora', tier: '1000', cumulative_months: 3 });
   check('G3 Sub-Ereignisse fragen das Sub-Goal nicht mehr ab', fakeGoalRequests === 1, String(fakeGoalRequests));
 
-  send('channel.goal.progress', { id: 'g1', type: 'subscription_count', description: 'Spargel', current_amount: 8, target_amount: 10 });
-  await sleep(50);
+  await send('channel.goal.progress', { id: 'g1', type: 'subscription_count', description: 'Spargel', current_amount: 8, target_amount: 10 });
   let c = await counter();
   check('G4 Fortschritt aus dem Ereignis', c.current === 8 && c.target === 10 && c.title === 'Spargel' && c.goalId === 'g1' && c.status === 'active', JSON.stringify(c));
 
-  send('channel.goal.begin', { id: 'g1', type: 'subscription_count', description: 'Spargel', current_amount: 0, target_amount: 10 });
-  send('channel.goal.progress', { id: 'f1', type: 'follow', current_amount: 500, target_amount: 600 });
-  await sleep(50);
+  await send('channel.goal.begin', { id: 'g1', type: 'subscription_count', description: 'Spargel', current_amount: 0, target_amount: 10 });
+  await send('channel.goal.progress', { id: 'f1', type: 'follow', current_amount: 500, target_amount: 600 });
   c = await counter();
   check('G5 Verspätetes Begin desselben Ziels und Follow-Ziele ändern nichts', c.current === 8 && c.goalId === 'g1', JSON.stringify(c));
 
-  send('channel.goal.end', { id: 'g1', type: 'subscription_count', description: 'Spargel', current_amount: 10, target_amount: 10, is_achieved: true });
-  await sleep(50);
+  await send('channel.goal.end', { id: 'g1', type: 'subscription_count', description: 'Spargel', current_amount: 10, target_amount: 10, is_achieved: true });
   c = await counter();
   check('G6 Ende: Stand und „erreicht“', c.current === 10 && c.status === 'achieved', JSON.stringify(c));
   check('G7 Insgesamt keine weitere Abfrage', fakeGoalRequests === 1, String(fakeGoalRequests));
 
   // Reihenfolge wie im Live-Stream vom 17.11.2026: Ende, danach noch ein progress des alten Ziels, dann ein neues Ziel
-  send('channel.goal.progress', { id: 'g1', type: 'subscription_count', description: 'Spargel', current_amount: 10, target_amount: 10, started_at: '2026-11-17T20:00:00Z' });
-  await sleep(50);
+  await send('channel.goal.progress', { id: 'g1', type: 'subscription_count', description: 'Spargel', current_amount: 10, target_amount: 10, started_at: '2026-11-17T20:00:00Z' });
   c = await counter();
   check('G8 progress nach dem Ende: bleibt „erreicht“', c.goalId === 'g1' && c.status === 'achieved', JSON.stringify(c));
-  send('channel.goal.begin', { id: 'g2', type: 'subscription_count', description: 'Neues Ziel', current_amount: 10, target_amount: 90, started_at: '2026-11-18T01:00:00Z' });
-  await sleep(50);
+  await send('channel.goal.begin', { id: 'g2', type: 'subscription_count', description: 'Neues Ziel', current_amount: 10, target_amount: 90, started_at: '2026-11-18T01:00:00Z' });
   c = await counter();
   check('G9 Neues Ziel wird übernommen', c.goalId === 'g2' && c.status === 'active' && c.target === 90, JSON.stringify(c));
-  send('channel.goal.progress', { id: 'g1', type: 'subscription_count', description: 'Spargel', current_amount: 10, target_amount: 10, started_at: '2026-11-17T20:00:00Z' });
-  send('channel.goal.end', { id: 'g1', type: 'subscription_count', description: 'Spargel', current_amount: 10, target_amount: 10, is_achieved: true, started_at: '2026-11-17T20:00:00Z' });
-  await sleep(50);
+  await send('channel.goal.progress', { id: 'g1', type: 'subscription_count', description: 'Spargel', current_amount: 10, target_amount: 10, started_at: '2026-11-17T20:00:00Z' });
+  await send('channel.goal.end', { id: 'g1', type: 'subscription_count', description: 'Spargel', current_amount: 10, target_amount: 10, is_achieved: true, started_at: '2026-11-17T20:00:00Z' });
   c = await counter();
   check('G10 Späte Ereignisse des alten Ziels ersetzen das neue nicht', c.goalId === 'g2' && c.status === 'active' && c.title === 'Neues Ziel', JSON.stringify(c));
 }
@@ -800,7 +787,7 @@ async function wette() {
     outcomes: [{ id: 'a', title: 'Ja', users: 2, channel_points: 200, color: 'BLUE', top_predictors: null }, { id: 'b', title: 'Nein', users: 1, channel_points: 50, color: 'PINK', top_predictors: null }] };
   await welcome();
   let n = 0;
-  const send = (subType, event) => sockets[0].emit('message', JSON.stringify({ metadata: { message_type: 'notification', subscription_type: subType, message_id: `w${++n}` }, payload: { event } }));
+  const send = (subType, event) => deliver(sockets[0], { metadata: { message_type: 'notification', subscription_type: subType, message_id: `w${++n}` }, payload: { event } });
   const current = async () => JSON.parse((await request('/api/twitch/prediction/current')).body);
   const types = ['channel.prediction.begin', 'channel.prediction.progress', 'channel.prediction.lock', 'channel.prediction.end'];
 
@@ -814,9 +801,8 @@ async function wette() {
     { id: 'x', title: 'Ja', color: 'blue', users: 3, channel_points: 3000, top_predictors: [{ user_id: '11', user_login: 'kalle', user_name: 'Kalle', channel_points_used: 2000, channel_points_won: won }] },
     { id: 'y', title: 'Nein', color: 'pink', users: 1, channel_points: 1000, top_predictors: null },
   ];
-  send('channel.prediction.begin', { ...base, outcomes: [{ id: 'x', title: 'Ja', color: 'blue' }, { id: 'y', title: 'Nein', color: 'pink' }], locks_at: '2026-11-14T20:02:00Z' });
-  send('channel.prediction.progress', { ...base, outcomes: outs(), locks_at: '2026-11-14T20:02:00Z' });
-  await sleep(50);
+  await send('channel.prediction.begin', { ...base, outcomes: [{ id: 'x', title: 'Ja', color: 'blue' }, { id: 'y', title: 'Nein', color: 'pink' }], locks_at: '2026-11-14T20:02:00Z' });
+  await send('channel.prediction.progress', { ...base, outcomes: outs(), locks_at: '2026-11-14T20:02:00Z' });
   p = await current();
   check('W4 begin/progress: ACTIVE mit Zahlen, locksAt, predictionWindow', p.predictionId === 'w1' && p.status === 'ACTIVE' && p.outcomes[0].users === 3 && p.outcomes[0].color === 'BLUE'
     && p.locksAt === '2026-11-14T20:02:00Z' && p.predictionWindow === 120 && p.outcomes[0].topPredictors[0].userId === '11', JSON.stringify(p));
@@ -826,14 +812,12 @@ async function wette() {
   const r = await request('/api/twitch/prediction/current', { Origin: 'https://fremd.example' });
   check('W6 Fremde Herkunft: 403', r.status === 403, String(r.status));
 
-  send('channel.prediction.lock', { ...base, outcomes: outs(), locked_at: '2026-11-14T20:02:00Z' });
-  send('channel.prediction.progress', { ...base, outcomes: outs(), locks_at: '2026-11-14T20:02:00Z' });
-  await sleep(50);
+  await send('channel.prediction.lock', { ...base, outcomes: outs(), locked_at: '2026-11-14T20:02:00Z' });
+  await send('channel.prediction.progress', { ...base, outcomes: outs(), locks_at: '2026-11-14T20:02:00Z' });
   p = await current();
   check('W7 lock, danach verspätetes progress: bleibt LOCKED', p.status === 'LOCKED' && p.lockedAt === '2026-11-14T20:02:00Z', JSON.stringify(p));
 
-  send('channel.prediction.end', { ...base, outcomes: outs(2666), status: 'resolved', winning_outcome_id: 'x', ended_at: '2026-11-14T20:30:00Z' });
-  await sleep(50);
+  await send('channel.prediction.end', { ...base, outcomes: outs(2666), status: 'resolved', winning_outcome_id: 'x', ended_at: '2026-11-14T20:30:00Z' });
   p = await current();
   check('W8 end: RESOLVED, Sieger, endedAt, echte Auszahlung', p.status === 'RESOLVED' && p.winningOutcomeId === 'x' && p.endedAt === '2026-11-14T20:30:00Z' && p.outcomes[0].topPredictors[0].channelPointsWon === 2666, JSON.stringify(p));
   // Statistik der Wetten (nur resolved zählt) prüft das Szenario statistik (S17b)
@@ -849,7 +833,7 @@ async function abstimmung() {
     choices: [{ id: 'a', title: 'Ja', votes: 2, channel_points_votes: 0, bits_votes: 0 }, { id: 'b', title: 'Nein', votes: 1, channel_points_votes: 0, bits_votes: 0 }] };
   await welcome();
   let n = 0;
-  const send = (subType, event) => sockets[0].emit('message', JSON.stringify({ metadata: { message_type: 'notification', subscription_type: subType, message_id: `v${++n}` }, payload: { event } }));
+  const send = (subType, event) => deliver(sockets[0], { metadata: { message_type: 'notification', subscription_type: subType, message_id: `v${++n}` }, payload: { event } });
   const current = async () => JSON.parse((await request('/api/twitch/poll/current')).body);
   const types = ['channel.poll.begin', 'channel.poll.progress', 'channel.poll.end'];
 
@@ -861,9 +845,8 @@ async function abstimmung() {
   const base = { id: 'v1', broadcaster_user_id: '4711', title: 'Längster Spargel?', started_at: '2026-11-14T20:00:00Z',
     bits_voting: { is_enabled: false, amount_per_vote: 0 }, channel_points_voting: { is_enabled: false, amount_per_vote: 0 } };
   const choices = (x, y) => [{ id: 'x', title: 'Weiß', votes: x, channel_points_votes: 0, bits_votes: 0 }, { id: 'y', title: 'Grün', votes: y, channel_points_votes: 0, bits_votes: 0 }];
-  send('channel.poll.begin', { ...base, choices: [{ id: 'x', title: 'Weiß' }, { id: 'y', title: 'Grün' }], ends_at: '2026-11-14T20:01:00Z' });
-  send('channel.poll.progress', { ...base, choices: choices(4, 3), ends_at: '2026-11-14T20:01:00Z' });
-  await sleep(50);
+  await send('channel.poll.begin', { ...base, choices: [{ id: 'x', title: 'Weiß' }, { id: 'y', title: 'Grün' }], ends_at: '2026-11-14T20:01:00Z' });
+  await send('channel.poll.progress', { ...base, choices: choices(4, 3), ends_at: '2026-11-14T20:01:00Z' });
   p = await current();
   check('V4 begin/progress: ACTIVE mit Stimmen, endsAt, duration', p.pollId === 'v1' && p.status === 'ACTIVE' && p.choices[0].votes === 4 && p.choices[1].title === 'Grün'
     && p.endsAt === '2026-11-14T20:01:00Z' && p.duration === 60, JSON.stringify(p));
@@ -874,9 +857,8 @@ async function abstimmung() {
   r = await request('/api/twitch/poll/current', { Origin: 'https://fremd.example' });
   check('V7 Fremde Herkunft: 403', r.status === 403, String(r.status));
 
-  send('channel.poll.end', { ...base, choices: choices(6, 3), status: 'completed', ended_at: '2026-11-14T20:01:00Z' });
-  send('channel.poll.end', { ...base, choices: choices(6, 3), status: 'archived', ended_at: '2026-11-14T20:01:00Z' });
-  await sleep(50);
+  await send('channel.poll.end', { ...base, choices: choices(6, 3), status: 'completed', ended_at: '2026-11-14T20:01:00Z' });
+  await send('channel.poll.end', { ...base, choices: choices(6, 3), status: 'archived', ended_at: '2026-11-14T20:01:00Z' });
   p = await current();
   check('V8 end: Endstand, endedAt; archived danach übernommen', p.status === 'ARCHIVED' && p.choices[0].votes === 6 && p.endedAt === '2026-11-14T20:01:00Z', JSON.stringify(p));
   check('V9 Nur Statuswechsel im Log', logs.filter(l => l.includes('[Abstimmung]')).length <= 5, logs.filter(l => l.includes('[Abstimmung]')).join(' | '));
@@ -1018,7 +1000,7 @@ async function chatBruecke() {
 async function abstimmungStart() {
   await welcome();
   let n = 0;
-  const send = (subType, event) => sockets[0].emit('message', JSON.stringify({ metadata: { message_type: 'notification', subscription_type: subType, message_id: `ps${++n}` }, payload: { event } }));
+  const send = (subType, event) => deliver(sockets[0], { metadata: { message_type: 'notification', subscription_type: subType, message_id: `ps${++n}` }, payload: { event } });
   const start = (body, headers = JSON_TYPE) => request('/api/twitch/poll/start', headers, 'POST', JSON.stringify(body));
   const created = (id, body) => ({ id, broadcaster_id: '4711', title: body.title, status: 'ACTIVE', duration: body.duration, started_at: new Date().toISOString(), ended_at: null,
     channel_points_voting_enabled: !!body.channel_points_voting_enabled, channel_points_per_vote: body.channel_points_per_vote || 0, bits_voting_enabled: false, bits_per_vote: 0,
@@ -1027,7 +1009,7 @@ async function abstimmungStart() {
   const pollResults = c => c.events.filter(e => e.event === 'poll_result').map(e => e.data);
   const rim = await connect('client=rimworld&prefixes=!');
   const coin = await connect('client=coinflip&commands=flip');
-  await sleep(100);
+  await waitFor(() => [rim, coin].every(c => c.events.some(e => e.event === 'hello')));
   const ask = { client: 'rimworld', title: 'Was kommt?', choices: ['Raid', 'Händler', 'Sonnenfinsternis'], durationS: 60 };
 
   let r = await start({ ...ask, choices: ['nur eine'] });
@@ -1052,14 +1034,14 @@ async function abstimmungStart() {
 
   const evtBase = { id: 'np1', broadcaster_user_id: '4711', title: 'Was kommt?', started_at: cur.startedAt };
   const evtChoices = votes => votes.map((v, i) => ({ id: `np1-c${i}`, title: ask.choices[i], votes: v, channel_points_votes: i === 1 ? 2 : 0, bits_votes: 0 }));
-  send('channel.poll.begin', { ...evtBase, choices: evtChoices([0, 0, 0]), ends_at: cur.endsAt });
-  send('channel.poll.progress', { ...evtBase, choices: evtChoices([1, 4, 2]), ends_at: cur.endsAt });
+  await send('channel.poll.begin', { ...evtBase, choices: evtChoices([0, 0, 0]), ends_at: cur.endsAt });
+  await send('channel.poll.progress', { ...evtBase, choices: evtChoices([1, 4, 2]), ends_at: cur.endsAt });
   const chatBefore = chatSent.length;
-  send('channel.poll.end', { ...evtBase, choices: evtChoices([2, 5, 5]), status: 'completed', ended_at: new Date().toISOString() });
+  await send('channel.poll.end', { ...evtBase, choices: evtChoices([2, 5, 5]), status: 'completed', ended_at: new Date().toISOString() });
   await waitFor(() => pollResults(rim).length > 0);
-  send('channel.poll.end', { ...evtBase, choices: evtChoices([2, 5, 5]), status: 'archived', ended_at: new Date().toISOString() });
+  await send('channel.poll.end', { ...evtBase, choices: evtChoices([2, 5, 5]), status: 'archived', ended_at: new Date().toISOString() });
   await waitFor(() => chatSent.length > chatBefore);
-  await sleep(150);
+  await sleep(150);   // bewusst fest: geprüft wird, dass kein zweites poll_result über den Ereignisstrom nachkommt
   const res1 = pollResults(rim)[0] || {};
   check('P6 Ende: genau ein poll_result an den startenden Verbraucher, mit Stimmen und allen Gleichplatzierten',
     pollResults(rim).length === 1 && res1.pollId === 'np1' && res1.status === 'COMPLETED' && res1.totalVotes === 12 && res1.choices[1].channelPointsVotes === 2
@@ -1070,31 +1052,31 @@ async function abstimmungStart() {
   r = await start(ask);
   d = JSON.parse(r.body);
   check('P8 Neuer Versuch binnen 5 s: 429 too_fast mit retryAfterMs', r.status === 429 && d.reason === 'too_fast' && d.retryAfterMs > 0 && pollCreates.length === 1, r.body);
-  await sleep(d.retryAfterMs + 50);
+  await sleep(d.retryAfterMs + 50);   // bewusst fest: Mindestabstand 5 s zwischen Startversuchen bei Twitch (echte Zeit)
   fakePollCreate = () => { throw twitchErr(400, "The broadcaster already has a poll that's running; you may not create another poll until the current poll completes."); };
   r = await start(ask);
   d = JSON.parse(r.body);
   check('P9 Fremde Abstimmung, die der Server nicht kannte: Twitch lehnt ab, 409 poll_active', r.status === 409 && d.reason === 'poll_active' && pollCreates.length === 2, r.body);
 
-  await sleep(5050);
+  await sleep(5050);   // bewusst fest: Mindestabstand 5 s zwischen Startversuchen bei Twitch (echte Zeit)
   fakePollCreate = body => ({ data: { data: [created('np2', body)] } });
   r = await start(ask);
   check('P10 Nächste Abstimmung startet', r.status === 200 && JSON.parse(r.body).pollId === 'np2', r.body);
-  send('channel.poll.end', { id: 'np2', broadcaster_user_id: '4711', title: 'Was kommt?', started_at: new Date().toISOString(), choices: evtChoices([1, 0, 0]).map(c => ({ ...c, id: c.id.replace('np1', 'np2') })), status: 'terminated', ended_at: new Date().toISOString() });
+  await send('channel.poll.end', { id: 'np2', broadcaster_user_id: '4711', title: 'Was kommt?', started_at: new Date().toISOString(), choices: evtChoices([1, 0, 0]).map(c => ({ ...c, id: c.id.replace('np1', 'np2') })), status: 'terminated', ended_at: new Date().toISOString() });
   await waitFor(() => pollResults(rim).length > 1);
   const res2 = pollResults(rim)[1] || {};
   check('P11 In Twitch abgebrochen: poll_result mit Status TERMINATED', res2.pollId === 'np2' && res2.status === 'TERMINATED' && res2.winners.length === 1 && res2.winners[0].title === 'Raid', JSON.stringify(res2));
 
-  await sleep(5050);
+  await sleep(5050);   // bewusst fest: Mindestabstand 5 s zwischen Startversuchen bei Twitch (echte Zeit)
   rim.close();
-  await sleep(100);
+  await waitFor(() => logs.some(l => l.startsWith('[Chat-Brücke] rimworld getrennt')));
   fakePollCreate = body => ({ data: { data: [created('np3', body)] } });
   r = await start(ask);
-  send('channel.poll.end', { id: 'np3', broadcaster_user_id: '4711', title: 'Was kommt?', started_at: new Date().toISOString(), choices: evtChoices([0, 0, 0]), status: 'completed', ended_at: new Date().toISOString() });
+  await send('channel.poll.end', { id: 'np3', broadcaster_user_id: '4711', title: 'Was kommt?', started_at: new Date().toISOString(), choices: evtChoices([0, 0, 0]), status: 'completed', ended_at: new Date().toISOString() });
   await waitFor(() => logs.some(l => l.startsWith('[Abstimmung] Ergebnis für rimworld verworfen: nicht verbunden')));
   check('P12 Verbraucher nicht mehr verbunden: Abstimmung läuft, Ergebnis verworfen, kein Fehler', r.status === 200 && logs.some(l => l.startsWith('[Abstimmung] Ergebnis für rimworld verworfen: nicht verbunden')) && pollResults(coin).length === 0);
 
-  await sleep(5050);
+  await sleep(5050);   // bewusst fest: Mindestabstand 5 s zwischen Startversuchen bei Twitch (echte Zeit)
   const createsBefore = pollCreates.length;
   fakePollCreate = () => { throw twitchErr(401, 'Missing scope: channel:manage:polls'); };
   r = await start(ask);
@@ -1113,26 +1095,26 @@ async function httpLog() {
   const QUIET = ['/api/twitch/prediction/current', '/api/twitch/poll/current', '/api/twitch/stream', '/api/twitch/subcounter', '/api/privacy/optouts', '/api/stream/lucky'];
   const httpLines = p => logs.filter(l => l.startsWith(`[HTTP] GET ${p} `));
   for (const p of QUIET) await request(p);
-  await sleep(50);
+  await sleep(50);   // bewusst fest: geprüft wird, dass KEINE Zeile erscheint
   check('H1 Erfolgreiche Widget-Abrufe erscheinen nicht im Protokoll', QUIET.every(p => httpLines(p).length === 0), QUIET.map(p => `${p}:${httpLines(p).length}`).join(' '));
   await request('/api/twitch/poll/current', { Origin: 'https://fremd.example' });
-  await sleep(50);
+  await waitFor(() => httpLines('/api/twitch/poll/current').some(l => l.includes('-> 403')));
   check('H2 Abgelehnte Herkunft (403) bleibt sichtbar', httpLines('/api/twitch/poll/current').some(l => l.includes('-> 403')), httpLines('/api/twitch/poll/current').join(' | '));
   await request('/token', { Host: `localhost:${PORT}` });
   await request('/status');
-  await sleep(50);
+  await waitFor(() => httpLines('/token').length > 0 && httpLines('/status').length > 0);
   check('H3 /token und andere Endpunkte bleiben sichtbar', httpLines('/token').length === 1 && httpLines('/status').length === 1);
   rl.emit('line', 'http debug on');
   await request('/api/twitch/prediction/current');
-  await sleep(50);
+  await waitFor(() => httpLines('/api/twitch/prediction/current').length > 0);
   check('H4 http debug on: Widget-Abrufe wieder im Protokoll', logs.some(l => l.startsWith('[HTTP] Testmodus an')) && httpLines('/api/twitch/prediction/current').length === 1);
   rl.emit('line', 'http debug off');
   await request('/api/twitch/stream');
-  await sleep(50);
+  await sleep(50);   // bewusst fest: geprüft wird, dass KEINE Zeile erscheint
   check('H5 http debug off: wieder still', logs.some(l => l.startsWith('[HTTP] Testmodus aus')) && httpLines('/api/twitch/stream').length === 0);
   rl.emit('line', 'http irgendwas');
   rl.emit('line', 'help');
-  await sleep(50);
+  await waitFor(() => logs.includes('Nutzung: http debug on|off') && logs.some(l => l.startsWith(' http debug on|off')));
   check('H6 Falsche Eingabe zeigt Nutzung, Hilfe nennt den Befehl', logs.includes('Nutzung: http debug on|off') && logs.some(l => l.startsWith(' http debug on|off')));
 }
 
@@ -1176,7 +1158,7 @@ async function ergebnis() {
     outcomes: [{ id: 'a', title: 'Ja', users: 1, channel_points: 100, color: 'BLUE', top_predictors: [{ user_id: '5', user_login: 'x', user_name: 'X', channel_points_used: 100, channel_points_won: 100 }] }] };
   await welcome();
   let n = 0;
-  const send = (subType, event) => sockets[0].emit('message', JSON.stringify({ metadata: { message_type: 'notification', subscription_type: subType, message_id: `e${++n}` }, payload: { event } }));
+  const send = (subType, event) => deliver(sockets[0], { metadata: { message_type: 'notification', subscription_type: subType, message_id: `e${++n}` }, payload: { event } });
   const chat = (login, id, text) => send('channel.chat.message', { chatter_user_id: id, chatter_user_login: login, chatter_user_name: login, broadcaster_user_id: '4711', message_id: `m${n}`, message: { text }, badges: [] });
   const RESULTS = '/api/admin/chat/results';
   const set = (body, headers = { Origin: OWN[0], ...JSON_TYPE }) => request(RESULTS, headers, 'POST', JSON.stringify(body));
@@ -1202,7 +1184,7 @@ async function ergebnis() {
 
   // Fall „aus“ (älteres Widget schreibt selbst): erst ausschalten
   await set({ line: 'prediction', enabled: false });
-  let w = wette('w1'); w.begin(); w.lock(); w.end(); await sleep(100);
+  let w = wette('w1'); await w.begin(); await w.lock(); await w.end();
   check('E3 Schalter aus: nichts im Chat, Text im Log', lines(/Vorhersage/).length === 0 && logs.some(l => l === `[Wette] Ergebniszeile nicht gesendet, Schalter aus (results prediction on): ${TEXT}`), logs.filter(l => l.includes('Ergebniszeile')).join(' | '));
 
   let r = await set({ line: 'prediction', enabled: true });
@@ -1210,16 +1192,16 @@ async function ergebnis() {
   const bad = [await set({ line: 'gibtsnicht', enabled: true }), await set({ line: '__proto__', enabled: true }), await set({ line: 'poll', enabled: 'ja' }), await set({ line: 'poll', enabled: true }, { Origin: 'https://fremd.example', ...JSON_TYPE })];
   check('E5 Falsche Zeile oder Wert: 400; fremde Herkunft: 403', bad.slice(0, 3).every(x => x.status === 400) && bad[3].status === 403, bad.map(x => x.status).join(','));
 
-  w = wette('w2'); w.begin(); w.end(); await sleep(100);
+  w = wette('w2'); await w.begin(); await w.end(); await waitFor(() => lines(/Vorhersage/).length > 0);
   let got = lines(/Vorhersage/);
   check('E6 Schalter an: Zeile wörtlich wie im Wetten-Widget, als Broadcaster', got.length === 1 && got[0].message === TEXT && got[0].sender_id === '4711', JSON.stringify(got));
-  w.end(); await sleep(100);
+  await w.end();   // ob eine Zeile kommt, entscheidet der Server sofort; gesendet wird danach
   check('E7 Ende doppelt gemeldet: nur eine Zeile', lines(/Vorhersage/).length === 1);
-  w = wette('w3'); w.begin(); w.end('canceled'); await sleep(100);
+  w = wette('w3'); await w.begin(); await w.end('canceled');
   check('E8 Abgebrochene Wette: keine Zeile', lines(/Vorhersage/).length === 1);
 
-  chat('kaleun_kalle', '7', '!privat'); await sleep(150);
-  w = wette('w4'); w.begin(); w.end(); await sleep(100);
+  await chat('kaleun_kalle', '7', '!privat');
+  w = wette('w4'); await w.begin(); await w.end(); await waitFor(() => lines(/Vorhersage/).length > 1);
   got = lines(/Vorhersage/);
   check('E9 !privat: größter Gewinner als „ein anonymer Schlaumeier“', got.length === 2 && got[1].message.includes('räumt ein anonymer Schlaumeier 26.905 Kanalpunkte ab.') && !got[1].message.includes('Kaleun'), JSON.stringify(got[1]));
 
@@ -1228,10 +1210,10 @@ async function ergebnis() {
   const pbase = { id: 'v1', broadcaster_user_id: '4711', title: 'Längster Spargel?', started_at: '2026-11-14T21:00:00Z',
     bits_voting: { is_enabled: false, amount_per_vote: 0 }, channel_points_voting: { is_enabled: false, amount_per_vote: 0 } };
   const choices = [{ id: 'x', title: 'Weiß', votes: 5 }, { id: 'y', title: 'Grün', votes: 3 }, { id: 'z', title: 'Lila', votes: 1 }];
-  send('channel.poll.begin', { ...pbase, choices: choices.map(({ id, title }) => ({ id, title })), ends_at: '2026-11-14T21:01:00Z' });
-  send('channel.poll.end', { ...pbase, choices, status: 'completed', ended_at: '2026-11-14T21:01:00Z' });
-  send('channel.poll.end', { ...pbase, choices, status: 'archived', ended_at: '2026-11-14T21:01:00Z' });
-  await sleep(100);
+  await send('channel.poll.begin', { ...pbase, choices: choices.map(({ id, title }) => ({ id, title })), ends_at: '2026-11-14T21:01:00Z' });
+  await send('channel.poll.end', { ...pbase, choices, status: 'completed', ended_at: '2026-11-14T21:01:00Z' });
+  await send('channel.poll.end', { ...pbase, choices, status: 'archived', ended_at: '2026-11-14T21:01:00Z' });
+  await waitFor(() => lines(/Umfrage/).length > 0);
   got = lines(/Umfrage/);
   check('E10 Abstimmung: Zeile wörtlich wie SpargelPoll, nur einmal trotz archived',
     got.length === 1 && got[0].message === 'Die Umfrage "Längster Spargel?" wurde beendet und hier sind eure Ergebnisse. Den längsten Spargel hat "Weiß" mit 56 Prozent der Stimmen, gefolgt von "Grün" mit 33 Prozent der Stimmen.', JSON.stringify(got));
