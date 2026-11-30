@@ -451,4 +451,12 @@ Ergänzt „Während des Umbaus“:
   - feste Pausen, die prüfen, dass etwas *nicht* geschieht. Auf Abwesenheit lässt sich nicht warten. Diese Stellen sind im Test kommentiert.
 - **Teil 2 offen:** die Szenarien der umgezogenen Bereiche in `admin-test` (rund 90 Pausen, auch für noch nicht umgezogene Bereiche), dazu `shoutout-test` und `aktiv-test` (Whitelist). Er folgt als eigener PR.
 
+**Präzisiert beim Umzug von `chat-bridge` (30.11.2026), von Claude festgelegt:**
+- **Was im Modul steht:** Teil A (Ereignisstrom, Senden), Teil B (aktive Chatter, Kategorie), die Zustellung aus Teil C und Teil D (Raid), dazu die Chat-Funktionen `rimworld` und `coinflip` (`chatFeatures`).
+- **EventSub-Empfänger statt Aufrufen in der Kette:** Weiterleitung und aktive Chatter standen am Anfang des Chat-Empfängers von `server.js`, die Raid-Meldung im Raid-Empfänger. Das Modul hat dafür eigene Empfänger für `channel.chat.message` und `channel.raid`. `server.js` hängt sie vor seinen eigenen ein, die Reihenfolge der Logzeilen bleibt. Vorher lief die Raid-Meldung nach `stats.count('raids')`; der Zähler schreibt nichts ins Log. Ein Fehler in der Chat-Brücke hält die Chat-Befehle jetzt nicht mehr auf.
+- **Abo `channel.raid`:** Es bleibt bei der Raid-Begrüßung. Die Chat-Brücke hört nur zu.
+- **Reihenfolge bei `privacy.changed`:** `server.js` meldet das Modul an der Stelle des bisherigen Empfängers an, also vor `core/privacy-names.js` und `kartei`.
+- **Was in `server.js` bleibt:** `chat_bridge` in der Übersicht über `clientList()`. Als Teil `chat-bridge` der Übersicht würde das Feld seinen Ort im Vertrag ändern. `isCountedChatter` und `STATS_EXCLUDED_CHATTERS` bleiben bei der Statistik; das Modul bekommt beide über `ctx`.
+- **Z11:** Das Szenario `chat-bruecke` in `admin-test` wartet auf Ergebnisse statt fester Pausen.
+
 **Übernommen als Regel oder später:** Jede neue Aufnahme in den Kern wird im PR mit zwei lesenden Bereichen begründet (Z13). Feste Wartezeiten in Tests werden beim Umzug des jeweiligen Bereichs ersetzt (Z11). `isQuiet` und `pollPaths` werden zusammengelegt, wenn `effects` umzieht (Z9).
