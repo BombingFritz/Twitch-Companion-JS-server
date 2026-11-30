@@ -240,14 +240,18 @@ function chatCommandUsage(src) {
   const value = token => (token.startsWith("'") ? token.slice(1, -1) : constants[token]);
   const compared = [...code.matchAll(/(?:[!=]==\s*|\.startsWith\(\s*)('![a-z0-9]+'|[A-Z][A-Z0-9_]*_COMMAND(?!\w))/g)].map(m => value(m[1])).filter(Boolean);
   const listMatch = code.match(/const SERVER_CHAT_COMMANDS = \[([^\]]*)\]/);
-  const listed = listMatch ? listMatch[1].split(',').map(t => value(t.trim())) : null;
+  const listed = listMatch ? listMatch[1].split(',').map(t => t.trim()).filter(Boolean).map(value) : null;   // leere Liste: []
   return { handled: [...new Set(compared)].sort(), listed: listed && [...listed].sort() };
 }
 const chatSample = chatCommandUsage("const A_COMMAND = '!eins';\nconst SERVER_CHAT_COMMANDS = [A_COMMAND, '!zwei'];\nif (text !== '!zwei') return;\nif (lower === A_COMMAND || lower.startsWith(A_COMMAND + ' ')) x();\n// if (text === '!kommentar')\n");
 check('T15 Chat-Befehle erkannt: Vergleich mit Text oder Konstante, startsWith, Liste mit Konstanten; Kommentare nicht', JSON.stringify(chatSample)
   === '{"handled":["!eins","!zwei"],"listed":["!eins","!zwei"]}', JSON.stringify(chatSample));
 const chatUsage = chatCommandUsage(files['server.js']);
-check('R12 SERVER_CHAT_COMMANDS nennt genau die Chat-Befehle, die server.js selbst behandelt', chatUsage.listed && chatUsage.handled.length > 0
+// Seit dem Umzug von !raidstats (modules/raid) behandelt server.js keinen Chat-Befehl mehr: dann ist die Liste leer.
+// Dass die Erkennung selbst greift, prüft T15 am Beispiel.
+const chatSampleEmpty = chatCommandUsage("const SERVER_CHAT_COMMANDS = [];\n");
+check('T16 Leere Liste SERVER_CHAT_COMMANDS erkannt', JSON.stringify(chatSampleEmpty) === '{"handled":[],"listed":[]}', JSON.stringify(chatSampleEmpty));
+check('R12 SERVER_CHAT_COMMANDS nennt genau die Chat-Befehle, die server.js selbst behandelt', chatUsage.listed
   && !chatUsage.listed.includes(undefined) && JSON.stringify(chatUsage.listed) === JSON.stringify(chatUsage.handled), JSON.stringify(chatUsage));
 
 for (const r of results) console.log(`${r.ok ? 'OK  ' : 'FAIL'} ${r.name}${r.ok ? '' : `  -> ${r.info}`}`);

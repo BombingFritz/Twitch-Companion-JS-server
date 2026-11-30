@@ -33,6 +33,7 @@ const { createKarteiModule } = require('./modules/kartei');
 const { createPredictionsModule } = require('./modules/predictions');
 const { createEffectsModule } = require('./modules/effects');
 const { createChatBridgeModule } = require('./modules/chat-bridge');
+const { createRaidModule } = require('./modules/raid');
 
 const app = express();
 const {
@@ -51,7 +52,7 @@ const {
   ERROR_LOG_MAX_ENTRIES,
 } = config;
 
-const RAID_FILE = './raids.json';
+// raids.json: Modul modules/raid (ADR 0027), Konstanten dort
 // events.json, effect_mode.json, stream_stats.json und stream_reports/: Dateinamen in core/config.js (core/effects.js, core/stats.js)
 // Konsolenbefehle, die der rl.on('line')-Handler unten selbst behandelt; Module dürfen sie nicht noch einmal anmelden (core/modules.js)
 const CONSOLE_COMMANDS_IN_SERVER = ['bot', 'help', 'http'];
@@ -75,7 +76,7 @@ const DECK_PATH = '/api/deck';
 // die noch in server.js sind; umgezogene Module melden ihre selbst an (Haken chatFeatures). CHAT_FEATURE_ORDER legt nur die
 // Reihenfolge fest (bot sender, Webkonsole, chat_senders.json, Startzeile „Bot-Account: …“).
 const CHAT_FEATURE_ORDER = ['bdu', 'uboat', 'raid', 'whitelist', 'raidstats', 'privacy', 'prediction', 'poll', 'rimworld', 'coinflip'];
-const CHAT_FEATURES = { raid: 'Raid-Begrüßung', raidstats: '!raidstats' };
+const CHAT_FEATURES = {};   // seit dem Umzug der Raid-Begrüßung melden alle Chat-Funktionen ihr Modul an
 // Chat-Brücke samt aktiven Chattern, Kanal-Infos und den Funktionen rimworld und coinflip: Modul modules/chat-bridge (ADR 0027), Konstanten dort
 // Wette, Abstimmung, Ergebniszeilen und Abstimmung für Verbraucher (Teil C): Modul modules/predictions (ADR 0027), Konstanten dort
 const CHAT_SENDER_DEFAULTS = {};   // alle hier: Broadcaster; Vorgaben der Module (bdu, uboat, rimworld) melden diese selbst an
@@ -87,10 +88,7 @@ const { CHAT_SENDER_VALUES } = config;
 const SERVER_HOST = '127.0.0.1';
 const SERVER_HOST_V6 = '::1';
 
-const RAIDSTATS_COOLDOWN_MS = 30 * 1000;
-const RAID_GREETING_MIN_GAP_MS = 90 * 1000;
-const RAID_SHOUTOUT_MIN_VIEWERS = 3;              // Shoutout nach einem Raid erst ab so vielen Zuschauern; später in den Einstellungen (OFFEN.md, Abschnitt 4)
-const RAID_YEARLY_FROM_YEAR = 2027;               // Raid-Statistik ab diesem Jahr je Kalenderjahr statt je Quartal (ADR 0012)
+// Raid-Begrüßung, Shoutout nach dem Raid, Raid-Statistik und !raidstats: Modul modules/raid (ADR 0027), Konstanten dort
 
 // Bündeln, Mindestabstand und Effekt-Modus der Effekte: core/config.js und core/effects.js
 
@@ -133,8 +131,9 @@ const ADMIN_JSON_LIMIT = '1kb';                   // Webkonsole-Aktionen senden 
 // UBOAT-Soldbuch (!soldbuch, ADR 0016, docs/specs/uboat-personalakte.md): Modul modules/uboat (ADR 0027), Konstanten dort
 
 // Befehle, die server.js selbst beantwortet: gehen nicht über die Chat-Brücke an Verbraucher (Nutzer, 20.11.2026);
-// die Befehle der Module (z. B. !bdu, !soldbuch, !privat) kommen über moduleHost.chatCommandNames() dazu
-const SERVER_CHAT_COMMANDS = ['!raidstats'];
+// die Befehle der Module (z. B. !bdu, !soldbuch, !privat, !raidstats) kommen über moduleHost.chatCommandNames() dazu.
+// Seit dem Umzug von !raidstats (modules/raid) beantwortet server.js keinen Chat-Befehl mehr selbst.
+const SERVER_CHAT_COMMANDS = [];
 
 // ═══════════════════════════════════════════════════════════════════
 // STATISTIK UND LIVE-LOG (ADR 0019, ADR 0018); Log-Kern in core/log.js
@@ -246,82 +245,7 @@ const { sendChatMessage, sendShoutout, setChatSender, chatSenderList, botFeature
 
 // Ergebniszeilen für Wette und Abstimmung (Schalter, chat_results.json): modules/predictions
 
-// ═══════════════════════════════════════════════════════════════════
-// HILFSFUNKTIONEN – RAID-TRACKING
-// ═══════════════════════════════════════════════════════════════════
-
-function loadRaidLog() {
-  if (!fs.existsSync(RAID_FILE)) return {};
-  try { return JSON.parse(fs.readFileSync(RAID_FILE, 'utf8')); } catch { return {}; }
-}
-
-function saveRaidLog(log) {
-  writeJsonAtomic(RAID_FILE, log);
-}
-
-// Zeitraum-Schlüssel der Raid-Statistik (ADR 0012):
-// bis 2026 je Quartal (z. B. "2026-Q4"), ab RAID_YEARLY_FROM_YEAR je Kalenderjahr (z. B. "2027").
-// Bestehende Quartalsdaten bleiben unter ihrem Schlüssel in raids.json erhalten.
-function getPeriodKey(date) {
-  const year = date.getFullYear();
-  if (year >= RAID_YEARLY_FROM_YEAR) return `${year}`;
-  const q = Math.floor(date.getMonth() / 3) + 1;
-  return `${year}-Q${q}`;
-}
-
-// Wort für die Chat-Texte: "Quartal" oder "Jahr"
-function getPeriodWord(pKey) {
-  return pKey.includes('-Q') ? 'Quartal' : 'Jahr';
-}
-
-function pick(arr) {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
-
-function trackRaid(fromId, fromName, viewers) {
-  const log = loadRaidLog();
-  const pKey = getPeriodKey(new Date());
-  if (!log[pKey]) log[pKey] = {};
-  if (!log[pKey][fromId]) log[pKey][fromId] = { name: fromName, count: 0, totalViewers: 0 };
-
-  log[pKey][fromId].count += 1;
-  log[pKey][fromId].totalViewers += viewers;
-  log[pKey][fromId].name = fromName;
-  saveRaidLog(log);
-
-  return { pKey, data: log[pKey][fromId] };
-}
-
-function getRanks(pKey, fromId) {
-  const log = loadRaidLog();
-  const entries = Object.entries(log[pKey] || {});
-
-  const byCount = [...entries].sort((a, b) => b[1].count - a[1].count);
-  const byViewers = [...entries].sort((a, b) => b[1].totalViewers - a[1].totalViewers);
-
-  const countRank = byCount.findIndex(([id]) => id === fromId) + 1;
-  const viewerRank = byViewers.findIndex(([id]) => id === fromId) + 1;
-
-  return {
-    countRank: countRank >= 1 && countRank <= 5 ? countRank : null,
-    viewerRank: viewerRank >= 1 && viewerRank <= 3 ? viewerRank : null
-  };
-}
-
-function getLeaderboardText() {
-  const pKey = getPeriodKey(new Date());
-  const log = loadRaidLog();
-  const entries = Object.entries(log[pKey] || {});
-  if (entries.length === 0) return `Noch keine Raids in ${pKey} erfasst.`;
-
-  const byCount = [...entries].sort((a, b) => b[1].count - a[1].count).slice(0, 3);
-  const byViewers = [...entries].sort((a, b) => b[1].totalViewers - a[1].totalViewers).slice(0, 3);
-
-  const countList = byCount.map((e, i) => `${i + 1}. ${e[1].name} (${e[1].count}x)`).join(', ');
-  const viewerList = byViewers.map((e, i) => `${i + 1}. ${e[1].name} (${e[1].totalViewers} Zuschauer)`).join(', ');
-
-  return `Top Raider ${pKey} — Häufigkeit: ${countList} | Zuschauer: ${viewerList}`;
-}
+// Raid-Statistik (raids.json, ADR 0012): Modul modules/raid (ADR 0027)
 
 // Whitelist (ADR 0015): Modul modules/whitelist (ADR 0027)
 
@@ -474,74 +398,20 @@ moduleHost.add(createEffectsModule({
   requireAdminWrite,
   adminJsonLimit: ADMIN_JSON_LIMIT,
 }));
+// Raid-Begrüßung, Shoutout nach dem Raid, Raid-Statistik und !raidstats (ADR 0012, ADR 0027 Schritt 4). Den Merker der Shoutouts
+// teilt es mit der Whitelist (core/state.js). Übergang, solange /status hier steht: raid_queue_length über queueLength().
+const raidModule = moduleHost.add(createRaidModule({
+  state,
+  stats,
+  twitch: { twitchApi, getValidAccessToken, loadTokens },
+  createSubscription: eventsub.createSubscription,
+  sendChat: sendChatMessage,
+  sendShoutout,
+  writeJson: writeJsonAtomic,
+  isMod: isModOrBroadcaster,
+}));
 
-// ═══════════════════════════════════════════════════════════════════
-// TEXTBAUSTEINE FÜR RAID-BEGRÜSSUNG (je 3 Zufallsvarianten)
-// ═══════════════════════════════════════════════════════════════════
-
-function buildBaseMessage(fromName, viewers) {
-  const bigAddon = viewers > 50 ? pick([
-    ` Ach du lieber Himmel! - gleich so viele nette Leute!`,
-    ` Oh wow, was für eine Menge!`,
-    ` Das ist ja eine ganze Völkerwanderung!`
-  ]) : '';
-
-  const variants = [
-    `Willkommen, ${viewers} Raider von @${fromName}!${bigAddon}`,
-    `Ein herzliches Hallo an die ${viewers} Raider von @${fromName}!${bigAddon}`,
-    `@${fromName} bringt ${viewers} Leute mit${bigAddon} — willkommen euch allen!`
-  ];
-  return pick(variants);
-}
-
-// game = null: Spiel unbekannt. Die Varianten brauchen dann unterschiedliche Fälle
-// („es gab ein unbekanntes Spiel“, „lief ein unbekanntes Spiel“, „mit einem unbekannten Spiel“).
-function buildGameMessage(game, durationStr) {
-  const gameNomAkk = game || 'ein unbekanntes Spiel';
-  const gameDativ = game || 'einem unbekannten Spiel';
-  const variants = [
-    `Dort gab es zuletzt ${gameNomAkk}${durationStr}.`,
-    `Zuletzt lief bei ihnen ${gameNomAkk}${durationStr}.`,
-    `Gerade kommt ihr von einer Session mit ${gameDativ}${durationStr}.`
-  ];
-  return pick(variants);
-}
-
-function buildRankRepeatMessage(countRank, fromName, count, periodWord) {
-  const variants = [
-    `Platz ${countRank} der treuesten Raider geht an @${fromName}, der schon zum ${count}. Mal raidet.`,
-    `@${fromName} sichert sich Platz ${countRank} der häufigsten Raider – bereits der ${count}. Raid in diesem ${periodWord}!`,
-    `Rang ${countRank} bei den treuesten Raidern: @${fromName}, mittlerweile zum ${count}. Mal hier!`
-  ];
-  return pick(variants);
-}
-
-function buildRepeatOnlyMessage(fromName, count, periodWord) {
-  const variants = [
-    `@${fromName} raidet schon zum ${count}. Mal in diesem ${periodWord}!`,
-    `Schon der ${count}. Raid von @${fromName} in diesem ${periodWord}!`,
-    `@${fromName} ist zum ${count}. Mal dabei – danke für die Treue!`
-  ];
-  return pick(variants);
-}
-
-function buildViewerRankMessage(viewerRank, fromName) {
-  const variants = [
-    `Außerdem Platz ${viewerRank} bei den insgesamt mitgebrachten Zuschauern!`,
-    `Und auch Platz ${viewerRank} bei den meisten mitgebrachten Zuschauern insgesamt!`,
-    `Zusätzlich Rang ${viewerRank} in der Gesamt-Zuschauer-Wertung!`
-  ];
-  return pick(variants);
-}
-
-function buildClosingMessage() {
-  const variants = [
-    `Vielen lieben Dank und hoffentlich mögt ihr Spargel!`,
-    `Danke euch – und Spargel steht bei uns immer auf der Karte!`,
-    `Fühlt euch willkommen, es gibt hier auch Spargel für alle!`
-  ];
-  return pick(variants);
-}
+// Textbausteine der Raid-Begrüßung: Modul modules/raid (ADR 0027)
 
 // ═══════════════════════════════════════════════════════════════════
 // ENDPOINTS
@@ -657,7 +527,7 @@ function buildAuthStatus(tokens) {
 function buildRuntimeStatus() {
   return {
     eventsub_connected: eventsub.isConnected(),
-    raid_queue_length: raidQueue.length,
+    raid_queue_length: raidModule.queueLength(),   // modules/raid
     whitelist_count: whitelistModule.count(),
     effect_mode: effects.mode(),
     effect_queue_length: effects.queueLength(),
@@ -891,11 +761,7 @@ app.post(ADMIN_RESTART_PATH, requireAdminWrite, (req, res) => {
 // weiter unten an („EVENTSUB – ANMELDUNG“), in der Reihenfolge des früheren session_welcome- und Ereignis-Blocks.
 // Erzeugt wird eventsub schon vor den Modulen (Abschnitt MODULE), damit sie createSubscription direkt bekommen.
 
-let lastRaidstatsCommandAt = 0;
-let lastRaidGreetingSentAt = 0;
-
-const raidQueue = [];
-let isProcessingQueue = false;
+// Warteschlange und Abklingzeiten der Raid-Begrüßung und von !raidstats: modules/raid
 
 // Shoutouts dieser Stream-Session (Raid und Whitelist): core/state.js
 
@@ -911,7 +777,7 @@ let isProcessingQueue = false;
 const createEventSubSubscription = (sessionId, type, version, condition) => eventsub.createSubscription(sessionId, type, version, condition);
 
 // Nach jedem frischen session_welcome
-eventsub.afterWelcome('raid', subscribeToRaid);
+moduleHost.mountEventSub(eventsub, 'welcome', 'raid');   // Abo channel.raid für eingehende Raids (modules/raid), an der bisherigen Stelle
 eventsub.afterWelcome('stats', subscribeToOutgoingRaid);
 eventsub.afterWelcome('chat', subscribeToChat);
 eventsub.afterWelcome('stream', subscribeToStreamOnline);
@@ -930,22 +796,20 @@ moduleHost.mountEventSub(eventsub, 'welcome');   // Schritte der übrigen Module
 // Chat-Brücke (modules/chat-bridge) zuerst: eingehende Raids sofort an Verbraucher (die Begrüßung wartet womöglich in der
 // Warteschlange), Chat-Nachrichten weiterleiten und aktive Chatter merken, bevor die Chat-Befehle laufen
 moduleHost.mountEventSub(eventsub, 'handlers', 'chat-bridge');
-eventsub.on('channel.raid', 'raid', evt => {
-  if (evt.from_broadcaster_user_id === loadTokens()?.broadcaster_id) {
-    console.log(`Ausgehender Raid zu @${evt.to_broadcaster_user_login}`);
-    streamSession.onRaidOut();
-  } else {
-    stats.count('raids');
-    enqueueRaidEvent(evt);
-  }
+// Ausgehender Raid beendet die Stream-Erfassung (Statistik); eingehende begrüßt modules/raid (Empfänger direkt danach)
+eventsub.on('channel.raid', 'stats', evt => {
+  if (evt.from_broadcaster_user_id !== loadTokens()?.broadcaster_id) return;
+  console.log(`Ausgehender Raid zu @${evt.to_broadcaster_user_login}`);
+  streamSession.onRaidOut();
 });
+moduleHost.mountEventSub(eventsub, 'handlers', 'raid');
 
 eventsub.on('channel.chat.message', 'chat', async evt => {
   if (isCountedChatter(evt)) {
     stats.count('chat_messages');
     streamSession.noteChatter(evt.chatter_user_id, evt.chatter_user_name || evt.chatter_user_login);
   }
-  await handleChatCommand(evt);
+  await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }, 'raid');   // !raidstats (modules/raid), an der bisherigen Stelle
   await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }, 'privacy');   // !privat (modules/privacy), an der bisherigen Stelle
   await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }, 'bdu');   // !bdu (modules/bdu), an der bisherigen Stelle
   await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }, 'uboat');   // !soldbuch (modules/uboat), an der bisherigen Stelle
@@ -986,17 +850,6 @@ moduleHost.mountEventSub(eventsub, 'handlers', 'effects');
 
 // Empfänger der Module (z. B. modules/subgoal: channel.goal.*, stream.online), jeweils nach denen von server.js
 moduleHost.mountEventSub(eventsub, 'handlers');
-
-async function subscribeToRaid(sessionId) {
-  try {
-    await getValidAccessToken();
-    const tokens = loadTokens();
-    await createEventSubSubscription(sessionId, 'channel.raid', '1', { to_broadcaster_user_id: tokens.broadcaster_id });
-    console.log('Raid-Subscription aktiv');
-  } catch (err) {
-    console.error('Fehler beim Abonnieren von channel.raid:', err.response?.data || err.message);
-  }
-}
 
 // Twitch erlaubt je Abo nur from_ oder to_broadcaster_user_id, deshalb ein zweites Abo. Ein Raid beendet die Stream-Erfassung (ADR 0019).
 async function subscribeToOutgoingRaid(sessionId) {
@@ -1105,184 +958,8 @@ function isModOrBroadcaster(evt) {
 
 // sendShoutout (Helix, von Raid-Begrüßung und Whitelist genutzt) liegt ebenfalls in core/chat.js
 
-async function handleChatCommand(evt) {
-  const text = (evt.message?.text || '').trim().toLowerCase();
-  if (text !== '!raidstats') return;
-
-  console.log(`!raidstats-Befehl erkannt von: ${evt.chatter_user_login} (Mod/Broadcaster: ${isModOrBroadcaster(evt)})`);
-
-  if (!isModOrBroadcaster(evt)) {
-    console.log('!raidstats ignoriert – Nutzer ist kein Mod/Broadcaster');
-    return;
-  }
-
-  const now = Date.now();
-  const sinceLast = now - lastRaidstatsCommandAt;
-  if (sinceLast < RAIDSTATS_COOLDOWN_MS) {
-    const remaining = Math.ceil((RAIDSTATS_COOLDOWN_MS - sinceLast) / 1000);
-    console.log(`!raidstats im Cooldown – noch ${remaining}s zu warten, Befehl ignoriert`);
-    return;
-  }
-
-  lastRaidstatsCommandAt = now;
-
-  // Als Broadcaster (kein feature); Fehler meldet sendChatMessage selbst
-  if (await sendChatMessage(getLeaderboardText(), null, 'raidstats')) console.log('Leaderboard auf !raidstats-Befehl gesendet');
-}
-
 function formatDateDe(iso) {
   return new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-}
-
-function enqueueRaidEvent(evt) {
-  console.log(`Raid-Event von @${evt.from_broadcaster_user_login} in Warteschlange eingereiht (Queue-Länge jetzt: ${raidQueue.length + 1})`);
-  raidQueue.push(evt);
-  processRaidQueue();
-}
-
-async function processRaidQueue() {
-  if (isProcessingQueue) return;
-  isProcessingQueue = true;
-
-  while (raidQueue.length > 0) {
-    const now = Date.now();
-    const sinceLast = now - lastRaidGreetingSentAt;
-
-    if (sinceLast < RAID_GREETING_MIN_GAP_MS) {
-      const waitMs = RAID_GREETING_MIN_GAP_MS - sinceLast;
-      console.log(`Warte ${Math.ceil(waitMs / 1000)}s vor nächster Raid-Begrüßung (Mindestabstand ${RAID_GREETING_MIN_GAP_MS / 1000}s)...`);
-      await new Promise(r => setTimeout(r, waitMs));
-    }
-
-    const evt = raidQueue.shift();
-    lastRaidGreetingSentAt = Date.now();
-
-    try {
-      await handleRaidEvent(evt);
-    } catch (err) {
-      console.error('Unerwarteter Fehler bei Raid-Verarbeitung aus der Queue:', err.message);
-    }
-  }
-
-  isProcessingQueue = false;
-}
-
-async function handleRaidEvent(evt) {
-  const fromId = evt.from_broadcaster_user_id;
-  const fromName = evt.from_broadcaster_user_login;
-  const viewers = evt.viewers;
-
-  console.log('');
-  console.log('=== RAID-EVENT WIRD VERARBEITET ===');
-  console.log(' Von:', fromName, `(ID: ${fromId})`);
-  console.log(' Mitgebrachte Viewer:', viewers);
-  console.log(' Ziel-Broadcaster-ID:', evt.to_broadcaster_user_id);
-  console.log(' Whitelist-ID zum Kopieren:', fromId);
-  console.log(' Whitelist-Konsolenbefehl:', `whitelist add ${fromId} ${fromName}`);
-  console.log(' Rohes Event-Objekt:', JSON.stringify(evt, null, 2));
-
-  try {
-    await getValidAccessToken();
-  } catch (err) {
-    console.error('Konnte Access-Token für Raid-Verarbeitung nicht laden:', err.message);
-    return;
-  }
-
-  let game = null;   // null = unbekannt, Text dafür in buildGameMessage
-  let durationStr = '';
-  let startedAt = null;
-
-  try {
-    const [chanRes, streamRes] = await Promise.all([
-      twitchApi.get(`/channels?broadcaster_id=${fromId}`),
-      twitchApi.get(`/streams?user_id=${fromId}`)
-    ]);
-
-    game = chanRes.data.data[0]?.game_name || null;
-    startedAt = streamRes.data.data[0]?.started_at || null;
-
-    if (startedAt) {
-      const ms = Date.now() - new Date(startedAt).getTime();
-      const h = Math.floor(ms / 3600000);
-      const m = Math.floor((ms % 3600000) / 60000);
-      durationStr = h > 0 ? ` (${h}h ${m}min)` : ` (${m} Minuten)`;
-    } else {
-      console.warn(`Kein aktiver Stream-Datensatz für ${fromName} gefunden (evtl. bereits offline) – Streamdauer nicht verfügbar`);
-    }
-
-    console.log(' Ermitteltes Spiel:', game || 'unbekannt');
-    console.log(' Stream gestartet um:', startedAt || 'unbekannt');
-    console.log(' Berechnete Dauer:', durationStr || 'n/a');
-  } catch (e) {
-    console.error('Fehler beim Abrufen von Kanal-/Stream-Infos für Raid:', e.response?.data || e.message);
-  }
-
-  let pKey, data, countRank, viewerRank;
-  try {
-    const tracked = trackRaid(fromId, fromName, viewers);
-    pKey = tracked.pKey;
-    data = tracked.data;
-
-    const ranks = getRanks(pKey, fromId);
-    countRank = ranks.countRank;
-    viewerRank = ranks.viewerRank;
-
-    console.log(' Zeitraum-Key:', pKey);
-    console.log(' Bisherige Raid-Anzahl in diesem Zeitraum:', data.count);
-    console.log(' Bisherige Gesamt-Zuschauer in diesem Zeitraum:', data.totalViewers);
-    console.log(' Rang nach Häufigkeit:', countRank ?? 'außerhalb Top 5');
-    console.log(' Rang nach Zuschauern:', viewerRank ?? 'außerhalb Top 3');
-  } catch (err) {
-    console.error('Fehler beim Tracken/Rangberechnen des Raids:', err.message);
-    data = { count: 1, totalViewers: viewers };
-    countRank = null;
-    viewerRank = null;
-  }
-
-  const msgParts = [
-    buildBaseMessage(fromName, viewers),
-    buildGameMessage(game, durationStr)
-  ];
-
-  const periodWord = getPeriodWord(pKey || getPeriodKey(new Date()));
-  if (countRank && data.count >= 2) {
-    msgParts.push(buildRankRepeatMessage(countRank, fromName, data.count, periodWord));
-  } else if (data.count >= 2) {
-    msgParts.push(buildRepeatOnlyMessage(fromName, data.count, periodWord));
-  }
-
-  if (viewerRank) {
-    msgParts.push(buildViewerRankMessage(viewerRank, fromName));
-  }
-
-  msgParts.push(buildClosingMessage());
-
-  const message = msgParts.join(' ');
-  console.log(' Finale Chat-Nachricht:', message);
-
-  // Absender nach „Chat-Absender“ für raid (core/chat.js, Vorgabe Broadcaster). Shoutout nur, wenn Twitch die Begrüßung angenommen hat.
-  if (!(await sendChatMessage(message, null, 'raid'))) {
-    console.error(`Raid-Begrüßung für @${fromName} nicht gesendet – kein Shoutout`);
-  } else {
-    console.log(`Raid-Begrüßung erfolgreich gesendet für @${fromName}`);
-
-    if (viewers >= RAID_SHOUTOUT_MIN_VIEWERS) {
-      // Sofort als geshoutet merken, damit die erste Chat-Nachricht des Raiders (Whitelist)
-      // keinen zweiten Shoutout versucht, den Twitch mit 429 ablehnt. Scheitert der
-      // Raid-Shoutout, wird der Eintrag wieder entfernt.
-      const alreadyMarked = state.wasShoutedOut(fromId);
-      state.markShoutedOut(fromId);
-      setTimeout(async () => {
-        const ok = await sendShoutout(fromId, fromName);
-        if (!ok && !alreadyMarked) state.unmarkShoutedOut(fromId);
-      }, 2000);
-    } else {
-      console.log(`Kein Shoutout – nur ${viewers} Viewer (Schwelle: ${RAID_SHOUTOUT_MIN_VIEWERS})`);
-    }
-  }
-
-  console.log('=== RAID-EVENT VERARBEITUNG ABGESCHLOSSEN ===');
-  console.log('');
 }
 
 // Twitch-Kategorie des eigenen Kanals: core/state.js (state.category(), Zeitpunkte für /api/twitch/channel)

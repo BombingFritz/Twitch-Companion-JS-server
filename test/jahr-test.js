@@ -20,20 +20,23 @@ const orig = Module._load;
 Module._load = function (r, ...a) { if (r === 'ws') return WS; if (r === 'axios') return axios; if (r === 'readline') return { createInterface: () => new EventEmitter() }; return orig.call(this, r, ...a); };
 const logs = []; const real = console.log; console.log = console.warn = console.error = (...a) => logs.push(a.join(' '));
 require(serverPath);
-setTimeout(() => {
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Auf das erwartete Ergebnis warten statt fester Pausen (ADR 0027, Z11); die Testuhr läuft mit der echten Zeit weiter
+const waitFor = async (cond, ms = 3000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await cond()) return true; await sleep(20); } return cond(); };
+(async () => {
+  await waitFor(() => sockets.length > 0 && logs.some(l => l.includes('Server läuft auf')), 5000);
   sockets[0].emit('message', JSON.stringify({ metadata: { message_type: 'notification', subscription_type: 'channel.raid', message_id: 'r1' }, payload: { event: { from_broadcaster_user_id: '77', from_broadcaster_user_login: 'stammraider', to_broadcaster_user_id: '1', viewers: 2 } } }));
-  setTimeout(() => {
-    console.log = real;
-    const raids = JSON.parse(fs.readFileSync('raids.json', 'utf8'));
-    const keyLine = logs.find(l => l.includes('Zeitraum-Key')) || '';
-    const msg = chat[0] || '';
-    const expCount = seed[expKey] ? seed[expKey]['77'].count + 1 : 1;
-    const res = [
-      [`${iso}: Schlüssel ${expKey}`, keyLine.includes(expKey) && raids[expKey]['77'].count === expCount, keyLine],
-      [`${iso}: Chat-Text sagt „in diesem ${expWord}“`, msg.includes(`in diesem ${expWord}`), msg],
-      [`${iso}: andere Zeiträume unverändert`, Object.keys(seed).filter(k => k !== expKey).every(k => JSON.stringify(raids[k]) === JSON.stringify(seed[k]))],
-    ];
-    for (const [n, ok, i] of res) real(`${ok ? 'OK  ' : 'FAIL'} ${n}${ok ? '' : '  -> ' + JSON.stringify(i)}`);
-    process.chdir(os.tmpdir()); fs.rmSync(dir, { recursive: true, force: true }); process.exit(0);
-  }, 600);
-}, 300);
+  await waitFor(() => chat.length > 0);   // Begrüßung gesendet: raids.json ist davor geschrieben
+  console.log = real;
+  const raids = JSON.parse(fs.readFileSync('raids.json', 'utf8'));
+  const keyLine = logs.find(l => l.includes('Zeitraum-Key')) || '';
+  const msg = chat[0] || '';
+  const expCount = seed[expKey] ? seed[expKey]['77'].count + 1 : 1;
+  const res = [
+    [`${iso}: Schlüssel ${expKey}`, keyLine.includes(expKey) && raids[expKey]['77'].count === expCount, keyLine],
+    [`${iso}: Chat-Text sagt „in diesem ${expWord}“`, msg.includes(`in diesem ${expWord}`), msg],
+    [`${iso}: andere Zeiträume unverändert`, Object.keys(seed).filter(k => k !== expKey).every(k => JSON.stringify(raids[k]) === JSON.stringify(seed[k]))],
+  ];
+  for (const [n, ok, i] of res) real(`${ok ? 'OK  ' : 'FAIL'} ${n}${ok ? '' : '  -> ' + JSON.stringify(i)}`);
+  process.chdir(os.tmpdir()); fs.rmSync(dir, { recursive: true, force: true }); process.exit(0);
+})();
