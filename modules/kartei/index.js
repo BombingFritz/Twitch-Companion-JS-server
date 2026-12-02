@@ -1,5 +1,6 @@
-// Modul Stream-Kartei (ADR 0026, docs/specs/stream-kartei.md): letzter Stand der UBOAT-Crew öffentlich im Zweig „data“
-// von STREAM_KARTEI_REPO. Format und Takt in lib/stream-kartei.js, GitHub in lib/github-publisher.js.
+// Modul Stream-Kartei (ADR 0026, docs/specs/stream-kartei.md): letzter Stand der UBOAT-Crew und, seit Stufe 2 (#98), der
+// RimWorld-Kolonie öffentlich im Zweig „data“ von STREAM_KARTEI_REPO. Format und Takt in lib/stream-kartei.js, GitHub in
+// lib/github-publisher.js. Den RimWorld-Stand schickt die Mod (POST /api/kartei/rimworld); er liegt nur im Arbeitsspeicher.
 // Umgezogen nach ADR 0027, Schritt 4. Die Crew kommt über das Ereignis 'uboat.crew' (modules/uboat), Module rufen einander nicht auf.
 'use strict';
 const express = require('express');
@@ -12,11 +13,14 @@ const STREAM_KARTEI_MIN_GAP_MS = 10 * 60 * 1000;            // höchstens eine V
 const STREAM_KARTEI_EXPIRY_WARN_MS = 14 * 24 * 60 * 60 * 1000;   // so lange vor Ablauf des Tokens warnen
 const STREAM_KARTEI_REPO_PATTERN = /^[\w.-]+\/[\w.-]+$/;
 const ADMIN_KARTEI_PUBLISH_PATH = '/api/admin/kartei/publish';
+const RIMWORLD_KARTEI_PATH = '/api/kartei/rimworld';          // Stand der RimWorld-Kolonie von der Mod (nur lokal)
+const RIMWORLD_KARTEI_JSON_LIMIT = '256kb';
+const LOCAL_ONLY = 'Nur für lokale Aufrufe über localhost oder 127.0.0.1';
 const NOT_CONFIGURED = 'Stream-Kartei: nicht eingerichtet (STREAM_KARTEI_REPO und STREAM_KARTEI_TOKEN in .env)';
 
 // ctx: state (Schalter 'kartei'), http (Client mit get/put/…, aus server.js; GitHub, nicht Twitch), repo und token
 //      (STREAM_KARTEI_REPO, STREAM_KARTEI_TOKEN aus der .env), privacyNames (core/privacy-names.js), logIfChanged,
-//      formatDate (Datum deutsch, aus server.js), requireAdminWrite, adminJsonLimit
+//      formatDate (Datum deutsch, aus server.js), requireAdminWrite, adminJsonLimit, isLocalWidgetRequest (core/http.js)
 function createKarteiModule(ctx) {
   const KEY = 'kartei';
   const repo = (ctx.repo || '').trim();
@@ -26,6 +30,16 @@ function createKarteiModule(ctx) {
     ? createGithubPublisher({ http: ctx.http, repo, token, branch: STREAM_KARTEI_BRANCH })
     : null;
   let crew = null;   // letzter Stand aus 'uboat.crew': { hasData, crew (Stand des Spielstands), map (Login -> Name im Spiel) }
+  let rimworld = null;   // letzter Stand der Mod: { body (mit linkedUserId), receivedAt }; nur im Arbeitsspeicher (Spec „Stufe 2“)
+
+  // Veröffentlichungen laufen nacheinander, nie gleichzeitig: Beide Spiele schreiben in denselben Zweig und dasselbe index.json
+  let publishChain = Promise.resolve();
+  function serialized(fn) {
+    const run = publishChain.then(fn, fn);
+    publishChain = run.catch(() => {});
+    return run;
+  }
+  const readIndex = () => publisher.readFile(kartei.INDEX_PATH);
 
   // Figuren der !privat-Zuschauer: nach denselben Regeln wie !soldbuch (Zuordnungsdatei, Login, Anzeigename)
   function hiddenNames(privateNames) {
@@ -64,21 +78,88 @@ function createKarteiModule(ctx) {
         const text = await publisher.readFile(kartei.UBOAT_PATH);
         return text ? kartei.contentHash(JSON.parse(text)) : null;
       },
-      publish: async data => {
-        const res = await publisher.publish(kartei.uboatFiles(data, new Date().toISOString()), `Stream-Kartei: UBOAT-Crew, Spielstand ${data.savedAt}`);
+      publish: data => serialized(async () => {
+        // index.json: der UBOAT-Eintrag wird ersetzt, der von RimWorld bleibt
+        const res = await publisher.publish(kartei.uboatFiles(data, new Date().toISOString(), await readIndex()), `Stream-Kartei: UBOAT-Crew, Spielstand ${data.savedAt}`);
         console.log(`[Kartei] UBOAT-Crew veröffentlicht (${data.crew.length} an Bord oder in Reserve, ${data.fallen.length} gefallen)${res.created ? ` – Zweig ${STREAM_KARTEI_BRANCH} angelegt` : ''}`);
         warnExpiry();
-      },
+      }),
       log: (level, msg) => ctx.logIfChanged('kartei-state', msg, level),
     })
     : null;
 
+  // ── Stufe 2: RimWorld (#98). Eigener Takt: Der Abstand gilt je Spiel. !privat nur über linkedUserId, nicht nach Namen. ──
+  const buildRimworldData = () => kartei.buildRimworld(rimworld.body, { isHiddenId: id => ctx.state.isPrivateUser(id) });
+  const rimworldCounts = body => `${body.pawns.colonists.length} Kolonisten, ${body.pawns.deceased.length} verstorben`;
+  const rimworldScheduler = publisher
+    ? kartei.createKarteiScheduler({
+      minGapMs: STREAM_KARTEI_MIN_GAP_MS,
+      label: 'RimWorld',
+      hashOf: kartei.rimworldHash,
+      isEnabled: () => ctx.state.isEnabled(KEY),
+      build: async () => (rimworld ? { data: buildRimworldData() } : { skip: 'noch kein RimWorld-Stand empfangen' }),
+      readRemoteHash: async () => {
+        const [pawns, colony] = await Promise.all([publisher.readFile(kartei.RIMWORLD_PAWNS_PATH), publisher.readFile(kartei.RIMWORLD_COLONY_PATH)]);
+        return pawns && colony ? kartei.rimworldHash({ pawns: JSON.parse(pawns), colony: JSON.parse(colony) }) : null;
+      },
+      publish: data => serialized(async () => {
+        const files = kartei.rimworldFiles(data, new Date().toISOString(), { existingIndex: await readIndex(), receivedAt: rimworld.receivedAt });
+        const res = await publisher.publish(files, `Stream-Kartei: RimWorld, Stand ${data.pawns.generatedAt || rimworld.receivedAt}`);
+        console.log(`[Kartei] RimWorld veröffentlicht (${data.pawns.colonists.length} Kolonisten, ${data.pawns.deceased.length} verstorben)${res.created ? ` – Zweig ${STREAM_KARTEI_BRANCH} angelegt` : ''}`);
+        warnExpiry();
+      }),
+      log: (level, msg) => ctx.logIfChanged('kartei-rimworld-state', msg, level),
+    })
+    : null;
+
+  // UBOAT immer (ohne Spielstand meldet der Takt den Grund), RimWorld nur, wenn die Mod schon einen Stand geschickt hat
   function request(options) {
     if (scheduler) scheduler.request(options);
+    if (rimworldScheduler && rimworld) rimworldScheduler.request(options);
+  }
+
+  // Gültiger Stand der Mod: merken, mit dem zuletzt veröffentlichten vergleichen, Veröffentlichung anstoßen. Antwortet sofort,
+  // ohne auf GitHub zu warten; was dort passiert, steht im Log, in „kartei show“ und in der Übersicht.
+  function acceptRimworld(body) {
+    rimworld = { body, receivedAt: new Date().toISOString() };
+    const s = rimworldScheduler.snapshot();
+    if (typeof s.lastHash === 'string' && kartei.rimworldHash(buildRimworldData()) === s.lastHash) {
+      console.log(`[Kartei] RimWorld-Stand angenommen (${rimworldCounts(body)}) – unverändert, nichts zu tun`);
+      return { ok: true, status: 'unchanged' };
+    }
+    const now = Date.now();
+    const at = s.lastAttemptAt !== null ? Math.max(now, s.lastAttemptAt + STREAM_KARTEI_MIN_GAP_MS) : now;
+    console.log(`[Kartei] RimWorld-Stand angenommen (${rimworldCounts(body)}) – Veröffentlichung ${at <= now ? 'jetzt' : `um ${new Date(at).toLocaleTimeString('de-DE')}`}`);
+    rimworldScheduler.request();
+    return { ok: true, status: 'scheduled', nextPublishAt: new Date(at).toISOString() };
+  }
+
+  // POST /api/kartei/rimworld (Spec „Stufe 2: RimWorld“): nur lokal; eine fremde Herkunft weist schon der allgemeine Zugriffsschutz ab
+  const rimworldJson = express.json({ limit: RIMWORLD_KARTEI_JSON_LIMIT });
+  function widgetRoutes(app) {
+    app.post(RIMWORLD_KARTEI_PATH, (req, res) => {
+      const fail = (status, reason, error) => res.status(status).json({ ok: false, reason, error });
+      if (!ctx.isLocalWidgetRequest(req, RIMWORLD_KARTEI_PATH)) return fail(403, 'forbidden', LOCAL_ONLY);
+      if (!req.is('application/json')) return fail(415, 'invalid', 'Content-Type application/json erwartet');
+      rimworldJson(req, res, err => {
+        try {
+          if (err) return err.type === 'entity.too.large' ? fail(413, 'invalid', 'höchstens 256 KB') : fail(400, 'invalid', 'kein gültiges JSON');
+          if (!rimworldScheduler) return fail(503, 'not_configured', 'Stream-Kartei ist nicht eingerichtet (STREAM_KARTEI_REPO und STREAM_KARTEI_TOKEN in .env)');
+          if (!ctx.state.isEnabled(KEY)) return fail(503, 'disabled', 'Stream-Kartei ist ausgeschaltet');
+          const problem = kartei.validateRimworld(req.body);
+          if (problem) return fail(400, 'invalid', problem);
+          return res.json(acceptRimworld(req.body));
+        } catch (e) {
+          console.error(`[Kartei] RimWorld-Stand: Fehler bei der Annahme: ${e.message}`);
+          if (!res.headersSent) res.status(500).json({ ok: false, reason: 'error', error: 'Interner Fehler' });
+        }
+      });
+    });
   }
 
   function overview() {
     const s = scheduler ? scheduler.snapshot() : null;
+    const r = rimworldScheduler ? rimworldScheduler.snapshot() : null;
     return {
       configured,
       repo: configured ? repo : null,
@@ -90,6 +171,13 @@ function createKarteiModule(ctx) {
       auth_failed: s ? s.authFailed : false,
       token_expires_at: publisher ? publisher.tokenExpiresAt() : null,
       token_expiring: tokenExpiring(),
+      // Stufe 2: RimWorld-Stand der Mod (die Felder oben gelten für UBOAT)
+      rimworld: {
+        received_at: rimworld ? rimworld.receivedAt : null,
+        last_published_at: r ? r.lastPublishedAt : null,
+        pending: r ? r.pending : false,
+        last_error: r ? r.lastError : null,
+      },
     };
   }
 
@@ -100,6 +188,9 @@ function createKarteiModule(ctx) {
     console.log(`Zuletzt veröffentlicht: ${o.last_published_at ? new Date(o.last_published_at).toLocaleString('de-DE') : 'in diesem Serverlauf noch nicht'}${o.pending ? ' – Änderung wartet' : ''}`);
     if (o.last_skip) console.log(`Zuletzt ausgelassen: ${o.last_skip}`);
     if (o.last_error) console.log(`Letzter Fehler: ${o.last_error}${o.auth_failed ? ' (Token abgelehnt, kein neuer Versuch bis zum Neustart)' : ''}`);
+    const rw = o.rimworld;
+    console.log(`RimWorld: ${rw.received_at ? `letzter Stand ${new Date(rw.received_at).toLocaleString('de-DE')}` : 'in diesem Serverlauf noch kein Stand von der Mod'}`
+      + `${rw.last_published_at ? `, veröffentlicht ${new Date(rw.last_published_at).toLocaleString('de-DE')}` : ''}${rw.pending ? ' – Änderung wartet' : ''}${rw.last_error ? ` – letzter Fehler: ${rw.last_error}` : ''}`);
     if (o.token_expires_at) console.log(`Token läuft ab: ${ctx.formatDate(o.token_expires_at)}${o.token_expiring ? ' – bald erneuern!' : ''}`);
   }
 
@@ -131,7 +222,7 @@ function createKarteiModule(ctx) {
   return {
     name: KEY,
     switchable: { name: 'Stream-Kartei', offText: 'es wird nichts mehr hochgeladen, der letzte Stand bleibt online' },
-    routes: { admin: adminRoutes },
+    routes: { widget: widgetRoutes, admin: adminRoutes },
     consoleCommands: [{
       name: 'kartei',
       help: [
@@ -148,6 +239,7 @@ function createKarteiModule(ctx) {
         request();
       },
       // !privat umgeschaltet: Ausblenden sofort, Wiedereinblenden im normalen Takt (die Namen merkt core/privacy-names.js)
+      // RimWorld blendet nur über linkedUserId aus (Spec „Stufe 2“), ebenfalls sofort beim Einschalten
       'privacy.changed': ({ on }) => request({ urgent: on }),
       'module.switched': ({ key, on, changed }) => {
         if (key === KEY && on) {
@@ -164,4 +256,4 @@ function createKarteiModule(ctx) {
   };
 }
 
-module.exports = { createKarteiModule, ADMIN_KARTEI_PUBLISH_PATH };
+module.exports = { createKarteiModule, ADMIN_KARTEI_PUBLISH_PATH, RIMWORLD_KARTEI_PATH };

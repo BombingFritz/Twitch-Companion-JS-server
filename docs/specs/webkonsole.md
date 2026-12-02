@@ -117,7 +117,7 @@ Ohne Twitch-Login zeigt die Karte „Twitch“ einen Link auf `/login`, die übr
     - grün: veröffentlicht
     - gelb: Fehler oder Token läuft binnen 14 Tagen ab
     - rot: Token abgelehnt
-  - Feld `kartei` in `/api/admin/overview`, ohne Token.
+  - Feld `kartei` in `/api/admin/overview`, ohne Token. Seit Stufe 2 (#98) mit `kartei.rimworld { received_at, last_published_at, pending, last_error }`; angezeigt wird es in der Webkonsole noch nicht.
 - **Karte „Ergebniszeilen im Chat“** (14.11.2026, Spec `wetten-abstimmungen.md`, Schritt 3b): je ein Schalter für das Wett- und das Abstimmungs-Ergebnis, Vorgabe an (seit 14.11.2026). Die Karte erklärt, was die Zeile ist (das Ergebnis schreibt der Server einmal in den Chat, Absender unter „Chat-Absender“) und wann man ausschaltet (nur solange ein älteres Widget selbst schreibt: Wetten-Widget vor 0.8.0, SpargelPoll vor 0.9.0). Je Zeile steht kurz, was sie nennt. Wirkung wie `results <zeile> on|off`, gespeichert in `chat_results.json`, über `POST /api/admin/chat/results`. Steht vor „Chat-Absender“.
 - **Karte „Chat-Absender“** (14.11.2026, Spec `bot-account.md`, „Absender je Funktion“):
   - je Chat-Funktion eine Auswahl Broadcaster/Bot, Zeilen nach `chat_senders` aus der Übersicht

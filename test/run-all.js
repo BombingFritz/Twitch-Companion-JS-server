@@ -86,6 +86,7 @@ const runs = [
   ['uboat-history-test.js', []],
   ['kartei-test.js', ['an']],
   ['kartei-test.js', ['ohne']],
+  ['kartei-test.js', ['rimworld']],
 ];
 
 let ok = 0, fail = 0;

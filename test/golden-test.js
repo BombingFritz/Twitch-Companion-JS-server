@@ -26,6 +26,7 @@ try { ownVersion = JSON.parse(fs.readFileSync(path.join(path.dirname(serverPath)
 // Bewusste Abweichungen gegenüber 5e44516: Muster auf den Eintrag des Unterschieds, mit dem PR, der sie eingeführt hat
 const ERLAUBT = [
   { muster: /^http: neu GET \/api\/admin\/overview unhandled_errors\./, grund: 'PR #113, unbehandelte asynchrone Fehler (Spec Webkonsole)' },
+  { muster: /^http: neu GET \/api\/admin\/overview kartei\.rimworld\./, grund: 'Stream-Kartei Stufe 2, RimWorld (Issue #98): Stand je Spiel in der Übersicht' },
 ];
 
 const PORT = 41000 + Math.floor(Math.random() * 400);

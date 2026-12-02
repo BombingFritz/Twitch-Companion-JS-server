@@ -373,6 +373,7 @@ const karteiModule = moduleHost.add(createKarteiModule({
   formatDate: formatDateDe,
   requireAdminWrite,
   adminJsonLimit: ADMIN_JSON_LIMIT,
+  isLocalWidgetRequest,   // POST /api/kartei/rimworld (Stufe 2, #98)
 }));
 // Wette und Abstimmung (Spec wetten-abstimmungen.md; Teil C der Chat-Brücke), ADR 0027 Schritt 4. Den Endstand einer Abstimmung
 // für einen Verbraucher meldet es als 'poll.result'; zustellen kann nur die Chat-Brücke (modules/chat-bridge).

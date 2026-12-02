@@ -20,6 +20,9 @@ const ERLAUBT = {
   'overview: neues Feld unhandled_errors': 'PR #113, unbehandelte asynchrone Fehler (Spec Webkonsole)',
   // Das Modul hängt beide BdU-Routen an einer Stelle ein; die Pfade überschneiden sich nicht, an den Antworten ändert sich nichts
   'routes: POST /api/bdu/answer jetzt vor GET /api/privacy/optouts': 'PR #124, BdU-Chat als Modul (ADR 0027, Schritt 4)',
+  // Stream-Kartei Stufe 2 (RimWorld, #98): neuer Endpunkt für die Mod und Stand je Spiel in der Übersicht
+  'routes: neu POST /api/kartei/rimworld': 'Stream-Kartei Stufe 2, RimWorld (Issue #98, Spec stream-kartei.md)',
+  'overview: neues Feld kartei.rimworld': 'Stream-Kartei Stufe 2, RimWorld (Issue #98, Spec stream-kartei.md)',
 };
 
 const PORT = 40600 + Math.floor(Math.random() * 250);

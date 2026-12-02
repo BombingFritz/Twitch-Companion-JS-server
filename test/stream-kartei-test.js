@@ -130,6 +130,59 @@ const results = []; const check = (name, cond, info = '') => results.push({ name
   check('G6 Datei lesen aus dem Zweig', await pub.readFile('uboat/crew.json') === '{"a":1}' && calls.some(c => c[1].endsWith('/contents/uboat/crew.json?ref=data')));
   check('G7 Nur Repository StreamKartei angesprochen', calls.every(c => c[1].startsWith('https://api.github.com/repos/BombingFritz/StreamKartei/')));
 
+  // ── Stufe 2: RimWorld (Issue #98, Spec „Stufe 2: RimWorld“), eigener Block für die Namen ──
+  {
+  const pawn = (name, extra = {}) => ({ name, nameFirst: 'Vor', nameLast: 'Nach', skills: [{ name: 'Pflanzen', level: 3 }], viewerLinked: false, ...extra });
+  const body = () => ({
+    pawns: { schemaVersion: 1, game: 'rimworld', gameVersion: '1.6', generatedAt: '2026-12-02T10:00:00.000Z', zusatz: 'bleibt',
+      colonists: [pawn('Kiwi', { linkedUserId: '1000001', viewerLinked: true }), pawn('Rolf'), pawn('Geheim', { linkedUserId: '555', viewerLinked: true })],
+      deceased: [pawn('Alt', { linkedUserId: '777', viewerLinked: true })] },
+    colony: { schemaVersion: 1, game: 'rimworld', generatedAt: '2026-12-02T10:00:00.000Z', colonists: 3, deceased: 1, colonyName: 'Spargelhof' },
+  });
+  const bad = mutate => { const b = body(); mutate(b); return kartei.validateRimworld(b); };
+  check('R1 Gültiger Körper: kein Fehler', kartei.validateRimworld(body()) === null, kartei.validateRimworld(body()));
+  const problems = [
+    bad(b => { b.pawns.schemaVersion = 2; }), bad(b => { b.pawns.game = 'uboat'; }), bad(b => { delete b.pawns.deceased; }),
+    bad(b => { b.pawns.colonists[1].name = '  '; }), bad(b => { b.pawns.deceased[0] = 'Text'; }), bad(b => { b.pawns.colonists[0].linkedUserId = 'twitch:1'; }),
+    bad(b => { b.pawns.colonists[0].linkedUserId = 1000001; }), bad(b => { delete b.colony; }), bad(b => { b.colony.game = 'x'; }),
+    kartei.validateRimworld(null), kartei.validateRimworld([]),
+  ];
+  check('R2 Pflichtfelder: Version, Spiel, Listen, Name, linkedUserId nur Ziffern als Text, colony', problems.every(p => typeof p === 'string' && p.length > 0), JSON.stringify(problems));
+  check('R2b Fehlertext nennt die Stelle', bad(b => { b.pawns.colonists[1].name = ''; }) === 'pawns.colonists[1].name fehlt oder ist leer');
+  const hidden = new Set(['555', '777']);
+  const rw = kartei.buildRimworld(body(), { isHiddenId: id => hidden.has(id) });
+  check('R3 !privat über linkedUserId: Kolonist und Verstorbener fehlen, kein linkedUserId mehr, übrige Felder unverändert',
+    rw.pawns.colonists.map(p => p.name).join() === 'Kiwi,Rolf' && rw.pawns.deceased.length === 0 && !JSON.stringify(rw).includes('linkedUserId')
+    && rw.pawns.zusatz === 'bleibt' && rw.pawns.colonists[0].viewerLinked === true && rw.colony.colonists === 3, JSON.stringify(rw.pawns));
+  const resent = body(); resent.pawns.generatedAt = '2026-12-02T11:00:00.000Z'; resent.colony.generatedAt = '2026-12-02T11:00:00.000Z';
+  const changedBody = body(); changedBody.pawns.colonists[1].skills[0].level = 4;
+  const h = d => kartei.rimworldHash(kartei.buildRimworld(d));
+  check('R4 Hash ohne generatedAt und publishedAt: erneut gesendet gleich, geändert anders',
+    h(body()) === h(resent) && h(body()) !== h(changedBody) && kartei.rimworldHash({ ...rw, pawns: { ...rw.pawns, publishedAt: 'x' } }) === kartei.rimworldHash(rw));
+  const uboatIndex = JSON.stringify({ schemaVersion: 1, publishedAt: 'alt', games: [{ game: 'uboat', title: 'UBOAT', path: 'uboat/crew.json', savedAt: 's', publishedAt: 'alt' }] });
+  const files = kartei.rimworldFiles(rw, '2026-12-02T12:00:00.000Z', { existingIndex: uboatIndex, receivedAt: '2026-12-02T11:59:00.000Z' });
+  const idx = JSON.parse(files['index.json']);
+  check('R5 Dateien: pawns und colony mit publishedAt; index.json behält UBOAT und ergänzt RimWorld mit colonyPath und savedAt = generatedAt',
+    Object.keys(files).sort().join() === 'index.json,rimworld/colony.json,rimworld/pawns.json'
+    && JSON.parse(files['rimworld/pawns.json']).publishedAt === '2026-12-02T12:00:00.000Z' && JSON.parse(files['rimworld/colony.json']).publishedAt === '2026-12-02T12:00:00.000Z'
+    && idx.games.length === 2 && idx.games[0].game === 'uboat' && idx.games[0].publishedAt === 'alt'
+    && JSON.stringify(idx.games[1]) === JSON.stringify({ game: 'rimworld', title: 'RimWorld', path: 'rimworld/pawns.json', colonyPath: 'rimworld/colony.json', savedAt: '2026-12-02T10:00:00.000Z', publishedAt: '2026-12-02T12:00:00.000Z' }),
+    files['index.json']);
+  const noGen = kartei.buildRimworld(body()); delete noGen.pawns.generatedAt;
+  check('R6 Ohne generatedAt: savedAt ist der Empfang', JSON.parse(kartei.rimworldFiles(noGen, 'p', { receivedAt: '2026-12-02T09:00:00.000Z' })['index.json']).games[0].savedAt === '2026-12-02T09:00:00.000Z');
+  const uFiles = kartei.uboatFiles({ schemaVersion: 1, game: 'uboat', savedAt: 'neu', crew: [], fallen: [] }, 'jetzt', files['index.json']);
+  const uIdx = JSON.parse(uFiles['index.json']);
+  check('R7 UBOAT-Veröffentlichung lässt den RimWorld-Eintrag stehen und ersetzt nur den eigenen', uIdx.games.length === 2 && uIdx.games[0].savedAt === 'neu'
+    && uIdx.games[1].game === 'rimworld' && uIdx.games[1].publishedAt === '2026-12-02T12:00:00.000Z', uFiles['index.json']);
+  check('R8 index.json unbrauchbar oder fehlend: nur der eigene Eintrag', kartei.mergeIndex('kein json', { game: 'uboat' }, 'p').games.length === 1
+    && kartei.mergeIndex(null, { game: 'uboat' }, 'p').games.length === 1 && kartei.mergeIndex({ games: 'x' }, { game: 'uboat' }, 'p').games.length === 1);
+  let logged = '';
+  const labelled = kartei.createKarteiScheduler({ minGapMs: 1000, label: 'RimWorld', build: async () => ({ skip: 'noch kein RimWorld-Stand empfangen' }), publish: async () => {},
+    log: (lvl, msg) => { logged = msg; }, setTimer: () => null, clearTimer: () => {} });
+  await labelled.request();
+  check('R9 Takt mit Namen des Spiels im Log', logged.startsWith('[Kartei] RimWorld: Nicht veröffentlicht: noch kein RimWorld-Stand empfangen'), logged);
+  }
+
   for (const x of results) console.log(`${x.ok ? 'OK  ' : 'FAIL'} ${x.name}${x.ok ? '' : `  -> ${x.info}`}`);
   process.exit(results.every(x => x.ok) ? 0 : 1);
 })();
