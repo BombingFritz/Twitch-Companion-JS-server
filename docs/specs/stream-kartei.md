@@ -1,6 +1,6 @@
 # Spec: Stream-Kartei – Spieldaten auf einer öffentlichen Website
 
-**Status:** vereinbart (Nutzer, 21.11.2026). Stufe 1 (UBOAT-Crew) ist auf `main` und real abgenommen (#84). Stufe 1b (Akte, Boot und Karriere, Issue #87): Umfang vom Nutzer am 22.11.2026 entschieden, umgesetzt im Branch `feature/kartei-uboat-akte`. RimWorld folgt als Stufe 2. ADR 0026.
+**Status:** vereinbart (Nutzer, 21.11.2026). Stufe 1 (UBOAT-Crew) ist auf `main` und real abgenommen (#84). Stufe 1b (Akte, Boot und Karriere, Issue #87): Umfang vom Nutzer am 22.11.2026 entschieden, umgesetzt im Branch `feature/kartei-uboat-akte`. Stufe 2 (RimWorld, Issue #98): Vertrag siehe Abschnitt „Stufe 2: RimWorld“ (02.12.2026), Umsetzung folgt. ADR 0026.
 
 ## Ziel
 Zuschauer sind im Spiel mit Figuren verknüpft: UBOAT-Crew über `!soldbuch` (Spec `uboat-personalakte.md`), RimWorld-Pawns über die Mod (`BombingFritz/TwitchCompanion_RimWorld`). Den jeweils letzten Stand dieser Figuren sollen Zuschauer jederzeit auf einer Website ansehen können, auch wenn Stream und Server aus sind. Die Seite nennt, von wann der Stand ist.
@@ -34,7 +34,7 @@ Zuschauer sind im Spiel mit Figuren verknüpft: UBOAT-Crew über `!soldbuch` (Sp
 ```
 Server (Streaming-PC) ──liest──> UBOAT-Spielstand (schon heute, lib/uboat-crew.js)
        │
-       └─GitHub-API (Token nur für StreamKartei)──> Zweig „data“: index.json, uboat/crew.json
+       └─GitHub-API (Token nur für StreamKartei)──> Zweig „data“: index.json, uboat/crew.json, ab Stufe 2 rimworld/…
                                                          │
 Website (GitHub Pages, Zweig „main“) ──fetch──> raw.githubusercontent.com/…/data/…
 ```
@@ -281,11 +281,131 @@ Nur als Anforderung an den Verbraucher; die Gestaltung liegt dort.
 - Ohne Daten oder bei Ladefehler: freundlicher Hinweis statt leerer Seite.
 - Keine Twitch-Anbindung, keine Cookies, kein Tracking.
 
-## Stufe 2: RimWorld (Ausblick, eigenes Issue)
-- Die Mod liefert ihre Pawn-Liste lokal an den Server, etwa `POST /api/kartei/rimworld` mit eigenem Format. Der Server veröffentlicht sie mit demselben Modul als `rimworld/pawns.json`.
-- Das Token liegt nur beim Server.
-- Die Mod sperrt das Verknüpfen von `!privat`-Zuschauern selbst; das Kennzeichen `private` hat sie aus der Chat-Brücke.
-- Inhalt und Felder entscheiden Mod und Nutzer; dafür legt die Mod eine Serveranforderung an.
+## Stufe 2: RimWorld (Issue #98)
+**Status:** Vertrag, mit dem Merge dieses Abschnitts vereinbart. Umsetzung folgt in `modules/kartei/`. Grundlage ist der Formatvorschlag der Mod (Repository `BombingFritz/TwitchCompanion_RimWorld`, `docs/specs/kartei.md` und `docs/kartei-beispiel/an-den-server.json`, Stand `main` @ `7070913`). Die Mod baut schon gegen diesen Vertrag (Entwurfs-PR BombingFritz/TwitchCompanion_RimWorld#38).
+
+### Entscheidungen des Nutzers (24. und 30.11.2026)
+- Eine RimWorld-Seite mit ausführlichen Personalakten der Kolonisten und der Verstorbenen, dazu die Statistik der Kolonie als eigene Unterseite.
+- **Name der Figur:** Der Spitzname aus dem Spiel ist der Hauptname (`name`). Bei Figuren von Zuschauern ist er bei RICS gleich dem Twitch-Namen; das ist gewollt. Twitch-Logins als eigenes Feld und Zuordnungen gehen nicht auf die Seite.
+- **Verstorbene** heißen `deceased`. Die Website leitet sie mit „Wir gedenken: …“ ein.
+- **`!privat` nur über die Twitch-ID, nicht nach dem Namen:** Wer in RimWorld eine Figur übernimmt, will angezeigt werden. Anders als bei UBOAT blendet der Server RimWorld-Figuren nicht nach Namensgleichheit aus.
+
+### Von Claude festgelegt (mit diesem Vertrag vereinbart)
+- **Sofortige Antwort:** Der Server antwortet sofort und wartet nicht auf GitHub. Ob und wann veröffentlicht wird, steht in der Antwort.
+- **Kein `429`:** Der Server merkt sich nur den neuesten Stand; ein neuerer ersetzt einen noch wartenden.
+- **Nach einem Neustart:** Die Mod sendet ihren Stand erneut, sobald sich die Chat-Brücke neu verbindet (Ereignis `hello`), auch unverändert.
+- **Eigener Takt je Spiel:** Der Abstand von 10 min gilt je Spiel. Eine Veröffentlichung für UBOAT verzögert RimWorld nicht und umgekehrt. Veröffentlichungen laufen nacheinander, nie gleichzeitig.
+
+### Aufbau
+```
+RimWorld-Mod ──höchstens alle 10 min, nur bei Änderung──> POST /api/kartei/rimworld (nur lokal)
+                                                               │
+Server: prüfen, !privat ausblenden, linkedUserId entfernen ──GitHub-API──> Zweig „data“:
+                                                               rimworld/pawns.json, rimworld/colony.json, index.json
+```
+- Der Server liest keinen RimWorld-Spielstand. Die Mod hat die Daten im Spiel, samt deutscher Bezeichnungen und der Zuordnung zu Zuschauern.
+- Das GitHub-Token liegt nur beim Server.
+
+### Endpunkt `POST /api/kartei/rimworld`
+- **Zugriff:** nur lokal wie `/api/chat/send` (`localhost`/`127.0.0.1`, keine fremde Herkunft), `Content-Type: application/json`, kein Token.
+- **Körper:** `{ "pawns": { … }, "colony": { … } }`. Beide Teile haben das Format der veröffentlichten Dateien (unten), `pawns` zusätzlich mit `linkedUserId`.
+- **Pflicht** (sonst `400 invalid`):
+  - `pawns.schemaVersion` = 1, `pawns.game` = `"rimworld"`, `pawns.colonists` und `pawns.deceased` als Listen
+  - je Eintrag beider Listen ein Objekt mit nicht leerem Text `name`
+  - `linkedUserId`, wenn vorhanden: Text nur aus Ziffern (Twitch-ID)
+  - `colony.schemaVersion` = 1, `colony.game` = `"rimworld"`
+- **Größe:** höchstens 256 KB.
+- **Antworten:**
+
+| Status | Körper | Bedeutung |
+|---|---|---|
+| 200 | `{ ok: true, status: "scheduled", nextPublishAt }` | angenommen; geht zu `nextPublishAt` (ISO) raus, sofort oder nach Ablauf des Abstands |
+| 200 | `{ ok: true, status: "unchanged" }` | gleicher Inhalt wie zuletzt veröffentlicht, nichts zu tun |
+| 400 | `{ ok: false, reason: "invalid", error }` | Pflichtfeld fehlt oder hat die falsche Form; `error` nennt das erste Problem |
+| 413 | `{ ok: false, reason: "invalid", error }` | größer als 256 KB |
+| 415 | `{ ok: false, reason: "invalid", error }` | kein JSON |
+| 403 | `{ ok: false, reason: "forbidden", error }` | nicht lokal |
+| 503 | `{ ok: false, reason: "disabled" \| "not_configured", error }` | Modul ausgeschaltet bzw. `STREAM_KARTEI_REPO`/`STREAM_KARTEI_TOKEN` fehlen |
+
+- Ältere Server ohne diesen Endpunkt antworten mit 404 ohne `reason`. Die Mod erkennt daran, dass der Server die Fähigkeit noch nicht hat.
+- Was mit einem angenommenen Stand bei GitHub passiert (veröffentlicht, Fehler), steht im Log, in `kartei show` und im Teil `kartei` der Übersicht, nicht in der Antwort.
+
+### Veröffentlichen
+- **Dateien:** `rimworld/pawns.json` und `rimworld/colony.json` im Zweig `data`, im selben Commit wie bisher. Die UBOAT-Dateien bleiben (`base_tree`).
+- **Inhalt:**
+  - wie empfangen, ohne `linkedUserId` (überall entfernt)
+  - dazu `publishedAt` in beiden Dateien
+  - unbekannte Felder reicht der Server unverändert durch, die Website ignoriert, was sie nicht kennt
+  - `generatedAt` der Mod bleibt unverändert
+- **`index.json`:** Der Server ersetzt nur den Eintrag des jeweiligen Spiels, die übrigen bleiben. Neuer Eintrag:
+  `{ "game": "rimworld", "title": "RimWorld", "path": "rimworld/pawns.json", "colonyPath": "rimworld/colony.json", "savedAt": <generatedAt>, "publishedAt": "…" }`.
+  Fehlt `generatedAt` oder ist es kein Zeitpunkt, gilt der Empfang.
+- **Wann:**
+  - Nur bei geändertem Inhalt. Vergleich über einen Hash der veröffentlichten Dateien, ohne `publishedAt` und `generatedAt`, damit ein unverändert erneut gesendeter Stand nichts auslöst.
+  - Mindestens 10 min Abstand je Spiel (`STREAM_KARTEI_MIN_GAP_MS`). Kommt in der Zeit ein neuerer Stand, geht der neueste nach Ablauf raus.
+  - Beim ersten Stand nach dem Start liest der Server den veröffentlichten Stand einmal und vergleicht, wie bei UBOAT.
+- **Fehler** wie bei UBOAT: Netzwerk und 5xx neuer Versuch spätestens nach 10 min, 401/403 Warnung ohne Wiederholung bis zum Neustart.
+- **Nur im Arbeitsspeicher:** Den zuletzt empfangenen Stand samt `linkedUserId` hält der Server nur im Arbeitsspeicher, nicht in einer Datei. Er braucht ihn, um bei `!privat` neu zu filtern. Nach einem Neustart fehlt er, bis die Mod erneut sendet.
+
+### `!privat`
+- Eine Figur aus `colonists` oder `deceased` fehlt, wenn ihre `linkedUserId` in der `!privat`-Liste steht. Ein Nachschlagen bei Twitch ist dafür nicht nötig.
+- Schaltet jemand `!privat` ein, veröffentlicht der Server den zuletzt empfangenen RimWorld-Stand sofort ohne dessen Figur, ohne Abstand. Ausschalten: wieder im normalen Takt.
+- Kein Ausblenden nach Namensgleichheit (Entscheidung oben).
+- Die Zahlen in `colony.json` (`colonists`, `deceased`) bleiben, wie die Mod sie schickt; sie nennen niemanden.
+- Die Mod filtert vorab selbst, soweit sie `!privat` aus der Chat-Brücke kennt. Maßgeblich ist der Filter des Servers.
+
+### Datenformat (Vertrag mit der Website)
+Feldbeschreibungen im Formatvorschlag der Mod (`docs/specs/kartei.md`, Stand oben). Hier die Form und die Felder, auf die sich Server und Website verlassen.
+
+`rimworld/pawns.json` – Personalakten:
+```json
+{
+  "schemaVersion": 1, "game": "rimworld", "gameVersion": "1.6.4871 rev591", "generatedAt": "…", "publishedAt": "…",
+  "colonists": [ { "name": "Kiwi", "nameFirst": "Karla", "nameNick": "Kiwi", "nameLast": "Weber", "title": "Gärtnerin",
+                   "genderLabel": "Weiblich", "ageBiological": 31, "ageChronological": 95, "xenotype": "Baseliner",
+                   "statusLabel": "in der Kolonie", "mood": 64, "childhood": { "title": "…", "description": "…" }, "adulthood": null,
+                   "traits": ["Fleißig"], "skills": [ { "name": "Pflanzen", "level": 9, "passion": "Leidenschaft", "disabled": false } ],
+                   "health": [ { "label": "Narbe", "part": "Linker Arm" } ], "weapon": "Revolver", "apparel": ["Hemd"],
+                   "relations": [ { "label": "Schwester", "other": "Rolf" } ], "killsHumanlike": 2, "killsAnimals": 5,
+                   "daysAsColonist": 12.3, "viewerLinked": true, "diedLabel": null } ],
+  "deceased": [ { "name": "Rolf", "statusLabel": "verstorben", "diedLabel": null } ]
+}
+```
+
+`rimworld/colony.json` – Statistik der Kolonie (Unterseite):
+```json
+{
+  "schemaVersion": 1, "game": "rimworld", "gameVersion": "…", "generatedAt": "…", "publishedAt": "…",
+  "colonyName": "Spargelhof", "factionName": "Neue Siedler", "dateLabel": "7. Aprimay 5501", "daysPassed": 37,
+  "storyteller": "Cassandra", "difficulty": "Raue Welt", "biome": "Gemäßigter Wald",
+  "wealth": { "total": 13166, "items": 6000, "buildings": 5000, "pawns": 2166 },
+  "colonists": 6, "prisoners": 0, "animals": 3, "deceased": 1, "averageMood": 64,
+  "colonyKarma": { "value": 13, "label": "ausgeglichen" }, "mods": ["RICS", "Twitch Companion"]
+}
+```
+- Texte kommen aus dem Spiel und sind für die Website nicht vertrauenswürdig (als Text einsetzen, nicht als HTML).
+- `viewerLinked`: Die Figur gehört einem Zuschauer, ohne zu sagen, welchem.
+- **Nicht enthalten:** `linkedUserId`, Twitch-Logins, Zuordnungen, Dateiname oder Ordner des Spielstands, Figuren außerhalb der Kolonie, Figuren von `!privat`-Zuschauern.
+- Größe bei 10 bis 20 Kolonisten etwa 30 bis 60 KB für `pawns.json`, unter 2 KB für `colony.json`.
+
+### Steuerung
+- Derselbe Schalter „Stream-Kartei“ wie für UBOAT; aus heißt `503 disabled`, der Stand wird verworfen.
+- `kartei show` und der Teil `kartei` der Übersicht nennen zusätzlich je Spiel, wann der letzte Stand kam und wann er veröffentlicht wurde. Die Feldnamen legt die Umsetzung fest (Entwurf).
+- **Log:**
+  - eine Zeile je angenommenem Stand, ohne Namen: „[Kartei] RimWorld-Stand angenommen (6 Kolonisten, 1 verstorben) – …“
+  - eine Zeile je Veröffentlichung, wie bei UBOAT
+
+### Akzeptanzkriterien (Stufe 2, aus #98)
+- Ein Stand mit 6 Kolonisten und 1 Verstorbenen erscheint als `rimworld/pawns.json` und `rimworld/colony.json` im Zweig `data`, RimWorld steht in `index.json`, `linkedUserId` fehlt in den Dateien.
+- Gleicher Inhalt erneut, auch mit neuem `generatedAt`: `unchanged`, keine Veröffentlichung. Zwei Stände binnen 10 min: Der neueste geht nach Ablauf raus.
+- Eine Figur mit `linkedUserId` eines `!privat`-Zuschauers fehlt, als Kolonist wie als Verstorbener. Schaltet jemand `!privat` später ein, verschwindet seine Figur sofort.
+- UBOAT-Dateien und der UBOAT-Eintrag in `index.json` bleiben unverändert. Umgekehrt lässt eine UBOAT-Veröffentlichung RimWorld stehen.
+- Ungültiger Körper: 400 mit `reason: "invalid"`, nichts veröffentlicht. Zu groß: 413. Modul aus: 503 `disabled`. Ohne Token: 503 `not_configured`. Fremde Herkunft: 403.
+- Tests mit Attrappen (GitHub-API, Mod), keine Anfrage an GitHub im Test.
+
+### Später möglich, nicht Teil dieses Vertrags
+- Todesdatum der Verstorbenen (`diedLabel`), sobald die Mod eine Quelle im Spiel hat.
+- Verlauf über die Zeit (Wohlstand, Kolonisten).
 
 ## Später möglich, nicht Teil dieses Entwurfs
 - Daten zum U-Boot selbst: seit Stufe 1b in `boat`, `career` und `sinkings`. Feindfahrten als eigene Liste folgen später.
