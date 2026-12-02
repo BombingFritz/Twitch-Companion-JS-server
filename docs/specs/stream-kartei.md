@@ -282,7 +282,7 @@ Nur als Anforderung an den Verbraucher; die Gestaltung liegt dort.
 - Keine Twitch-Anbindung, keine Cookies, kein Tracking.
 
 ## Stufe 2: RimWorld (Issue #98)
-**Status:** Vertrag, mit dem Merge dieses Abschnitts vereinbart. Umsetzung folgt in `modules/kartei/`. Grundlage ist der Formatvorschlag der Mod (Repository `BombingFritz/TwitchCompanion_RimWorld`, `docs/specs/kartei.md` und `docs/kartei-beispiel/an-den-server.json`, Stand `main` @ `7070913`). Die Mod baut schon gegen diesen Vertrag (Entwurfs-PR BombingFritz/TwitchCompanion_RimWorld#38).
+**Status:** Vertrag, vereinbart mit PR #138 (02.12.2026). Umgesetzt im Branch `feature/kartei-rimworld` (`modules/kartei/`, `lib/stream-kartei.js`). Grundlage ist der Formatvorschlag der Mod (Repository `BombingFritz/TwitchCompanion_RimWorld`, `docs/specs/kartei.md` und `docs/kartei-beispiel/an-den-server.json`, Stand `main` @ `7070913`). Die Mod baut schon gegen diesen Vertrag (Entwurfs-PR BombingFritz/TwitchCompanion_RimWorld#38).
 
 ### Entscheidungen des Nutzers (24. und 30.11.2026)
 - Eine RimWorld-Seite mit ausführlichen Personalakten der Kolonisten und der Verstorbenen, dazu die Statistik der Kolonie als eigene Unterseite.
@@ -327,6 +327,7 @@ Server: prüfen, !privat ausblenden, linkedUserId entfernen ──GitHub-API─�
 | 403 | `{ ok: false, reason: "forbidden", error }` | nicht lokal |
 | 503 | `{ ok: false, reason: "disabled" \| "not_configured", error }` | Modul ausgeschaltet bzw. `STREAM_KARTEI_REPO`/`STREAM_KARTEI_TOKEN` fehlen |
 
+- **Fremde Herkunft:** Eine Anfrage mit fremdem `Origin` weist schon der allgemeine Zugriffsschutz ab, bevor der Endpunkt sie sieht: 403 `{ error, origin }` ohne `reason` (wie bei allen Endpunkten). Die Mod sendet ohne `Origin` und trifft diesen Fall nicht; ein 403 gilt in jedem Fall als „verboten“. (Präzisiert bei der Umsetzung.)
 - Ältere Server ohne diesen Endpunkt antworten mit 404 ohne `reason`. Die Mod erkennt daran, dass der Server die Fähigkeit noch nicht hat.
 - Was mit einem angenommenen Stand bei GitHub passiert (veröffentlicht, Fehler), steht im Log, in `kartei show` und im Teil `kartei` der Übersicht, nicht in der Antwort.
 
@@ -390,7 +391,7 @@ Feldbeschreibungen im Formatvorschlag der Mod (`docs/specs/kartei.md`, Stand obe
 
 ### Steuerung
 - Derselbe Schalter „Stream-Kartei“ wie für UBOAT; aus heißt `503 disabled`, der Stand wird verworfen.
-- `kartei show` und der Teil `kartei` der Übersicht nennen zusätzlich je Spiel, wann der letzte Stand kam und wann er veröffentlicht wurde. Die Feldnamen legt die Umsetzung fest (Entwurf).
+- `kartei show` (Zeile „RimWorld: …“) und der Teil `kartei` der Übersicht nennen zusätzlich, wann der letzte Stand kam und wann er veröffentlicht wurde: `kartei.rimworld { received_at, last_published_at, pending, last_error }`. Die übrigen Felder von `kartei` gelten weiter für UBOAT.
 - **Log:**
   - eine Zeile je angenommenem Stand, ohne Namen: „[Kartei] RimWorld-Stand angenommen (6 Kolonisten, 1 verstorben) – …“
   - eine Zeile je Veröffentlichung, wie bei UBOAT
@@ -474,3 +475,8 @@ Feldbeschreibungen im Formatvorschlag der Mod (`docs/specs/kartei.md`, Stand obe
 - `public/admin/admin.js`: Modul-Schalter mit Stand und Knopf, Karte und Licht „Stream-Kartei“.
 - `.env.example`: `STREAM_KARTEI_REPO`, `STREAM_KARTEI_TOKEN`.
 - Doku: DATENKATALOG, ARCHITEKTUR, Webkonsole-Spec, `uboat-personalakte.md` (Sperre in `uboat map`), CHANGELOG.
+- Stufe 2 (RimWorld, #98):
+  - `lib/stream-kartei.js`: `validateRimworld`, `buildRimworld`, `rimworldHash`, `rimworldFiles`, `mergeIndex` (auch für `uboatFiles`), Takt mit `hashOf` und `label`
+  - `modules/kartei/index.js`: `POST /api/kartei/rimworld`, zweiter Takt, Veröffentlichungen nacheinander, `kartei.rimworld` in der Übersicht, Zeile in `kartei show`
+  - `server.js`: `isLocalWidgetRequest` im `ctx` der Kartei
+  - Tests: `stream-kartei-test` R1–R9, `kartei-test` Szenario `rimworld` (W1–W14) und O4; `vertrag-test` prüft die Reihenfolge jetzt auch, wenn Einträge hinzukommen

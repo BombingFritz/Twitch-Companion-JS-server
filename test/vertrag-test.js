@@ -20,6 +20,9 @@ const ERLAUBT = {
   'overview: neues Feld unhandled_errors': 'PR #113, unbehandelte asynchrone Fehler (Spec Webkonsole)',
   // Das Modul hängt beide BdU-Routen an einer Stelle ein; die Pfade überschneiden sich nicht, an den Antworten ändert sich nichts
   'routes: POST /api/bdu/answer jetzt vor GET /api/privacy/optouts': 'PR #124, BdU-Chat als Modul (ADR 0027, Schritt 4)',
+  // Stream-Kartei Stufe 2 (RimWorld, #98): neuer Endpunkt für die Mod und Stand je Spiel in der Übersicht
+  'routes: neu POST /api/kartei/rimworld': 'Stream-Kartei Stufe 2, RimWorld (Issue #98, Spec stream-kartei.md)',
+  'overview: neues Feld kartei.rimworld': 'Stream-Kartei Stufe 2, RimWorld (Issue #98, Spec stream-kartei.md)',
 };
 
 const PORT = 40600 + Math.floor(Math.random() * 250);
@@ -133,11 +136,13 @@ function differences(base, now) {
     const missing = a.filter(x => !b.includes(x)); const added = b.filter(x => !a.includes(x));
     for (const x of missing) out.push(`${name}: fehlt ${x}`);
     for (const x of added) out.push(`${name}: neu ${x}`);
-    if (missing.length || added.length || JSON.stringify(a) === JSON.stringify(b)) return;
-    // Reihenfolge: jedes vertauschte Paar einzeln, damit eine erlaubte Vertauschung keine späteren verdeckt
+    // Reihenfolge über die gemeinsamen Einträge, auch wenn welche hinzukommen oder fehlen (sonst bliebe sie dann ungeprüft)
+    const a2 = a.filter(x => b.includes(x)), b2 = b.filter(x => a.includes(x));
+    if (JSON.stringify(a2) === JSON.stringify(b2)) return;
+    // jedes vertauschte Paar einzeln, damit eine erlaubte Vertauschung keine späteren verdeckt
     const swapped = [];
-    for (let i = 0; i < b.length; i++) {
-      for (let j = i + 1; j < b.length; j++) if (a.indexOf(b[i]) > a.indexOf(b[j])) swapped.push(`${name}: ${b[i]} jetzt vor ${b[j]}`);
+    for (let i = 0; i < b2.length; i++) {
+      for (let j = i + 1; j < b2.length; j++) if (a2.indexOf(b2[i]) > a2.indexOf(b2[j])) swapped.push(`${name}: ${b2[i]} jetzt vor ${b2[j]}`);
     }
     out.push(...(swapped.length ? swapped : [`${name}: andere Reihenfolge`]));   // ohne Paar: nur Doppelte verschoben
   };

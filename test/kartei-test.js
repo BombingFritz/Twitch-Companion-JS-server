@@ -1,6 +1,7 @@
 // Stream-Kartei (ADR 0026, Spec stream-kartei.md) im Server: erzeugter UBOAT-Spielstand, Attrappe der GitHub-API und von Twitch.
 // Prüft Veröffentlichung in den Zweig data, !privat (sofort ausblenden, Verknüpfen gesperrt), Takt, Webkonsole, keine Secrets.
-// Attrappen: ws, axios, readline. Eigenes Arbeitsverzeichnis. Aufruf: node kartei-test.js <server.js> <szenario: an | ohne>
+// Szenario rimworld: Stufe 2 (#98), Stand der Mod über POST /api/kartei/rimworld.
+// Attrappen: ws, axios, readline. Eigenes Arbeitsverzeichnis. Aufruf: node kartei-test.js <server.js> <szenario: an | ohne | rimworld>
 const Module = require('module'), path = require('path'), fs = require('fs'), os = require('os'), http = require('http');
 const { EventEmitter } = require('events');
 const fx = require('./uboat-fixture');
@@ -14,7 +15,7 @@ fs.mkdirSync(path.join(workDir, 'UBOAT', 'Data Sheets'));
 fs.writeFileSync(path.join(workDir, 'UBOAT', 'Data Sheets', 'UBOAT - Locales.dat'), fx.buildLocales(fx.DEFAULT_LOCALES));
 fs.writeFileSync(path.join(savesDir, 'Geheimer Spielstand.save'), fx.buildSave({ crew: fx.DEFAULT_CREW }));
 fs.writeFileSync(path.join(workDir, '.env'), `CLIENT_ID=<CLIENT_ID>\nCLIENT_SECRET=<CLIENT_SECRET>\nREDIRECT_URI=http://localhost:${PORT}/callback\nPORT=${PORT}\nSCOPES=chat:read\nUBOAT_SAVES_DIR=${savesDir}\n`
-  + (scenario === 'an' ? `STREAM_KARTEI_REPO=BombingFritz/StreamKartei\nSTREAM_KARTEI_TOKEN=${TOKEN}\n` : ''));
+  + (scenario !== 'ohne' ? `STREAM_KARTEI_REPO=BombingFritz/StreamKartei\nSTREAM_KARTEI_TOKEN=${TOKEN}\n` : ''));
 fs.writeFileSync(path.join(workDir, 'tokens.json'), JSON.stringify({ access_token: 'fake', refresh_token: 'fake', broadcaster_id: '1', broadcaster_name: 'test',
   obtained_at: Date.now(), expires_in: 99999, expires_at: Date.now() + 99999000 }));
 // Zuschauer 555 hat schon !privat; laut Twitch heißt er kobold. zwergi ist Zwergwildsau zugeordnet.
@@ -94,6 +95,15 @@ const overview = async () => JSON.parse((await request('/api/admin/overview')).b
 const results = []; const check = (name, cond, info = '') => results.push({ name, ok: !!cond, info });
 const crewFile = () => { const f = ghFiles()['uboat/crew.json']; return f ? JSON.parse(f) : null; };
 const commitCount = () => github.calls.filter(c => c.method === 'post' && c.url.endsWith('/git/commits')).length;
+// Stand der RimWorld-Mod (Spec „Stufe 2: RimWorld“), erfundene Figuren und IDs
+const rimPawn = (name, extra = {}) => ({ name, nameFirst: name, nameLast: 'Muster', skills: [{ name: 'Pflanzen', level: 3, passion: 'keine', disabled: false }], viewerLinked: false, ...extra });
+const rimBody = ({ generatedAt = '2026-12-02T10:00:00.000Z' } = {}) => ({
+  pawns: { schemaVersion: 1, game: 'rimworld', gameVersion: '1.6', generatedAt,
+    colonists: [rimPawn('Kiwi', { linkedUserId: '1000001', viewerLinked: true }), rimPawn('Rolf'), rimPawn('Geheim', { linkedUserId: '555', viewerLinked: true }), rimPawn('Dora'), rimPawn('Emil'), rimPawn('Fiete')],
+    deceased: [rimPawn('Alt', { linkedUserId: '888', viewerLinked: true })] },
+  colony: { schemaVersion: 1, game: 'rimworld', generatedAt, colonists: 6, deceased: 1, colonyName: 'Spargelhof' },
+});
+const postRimworld = (b, headers = {}) => request('/api/kartei/rimworld', { method: 'POST', body: typeof b === 'string' ? b : JSON.stringify(b), headers: { 'Content-Type': 'application/json', ...headers } });
 
 (async () => {
   await waitFor(() => sockets.length > 0 && logs.some(l => l.includes('Server läuft auf')), 5000, 20);   // statt fester Pause (ADR 0027, Z11)
@@ -109,6 +119,8 @@ const commitCount = () => github.calls.filter(c => c.method === 'post' && c.url.
     rl.emit('line', 'kartei show');
     await waitFor(() => logs.some(l => l.startsWith('Stream-Kartei: nicht eingerichtet')), 2000, 20);
     check('O3 kartei show nennt die fehlende Einrichtung', logs.some(l => l.startsWith('Stream-Kartei: nicht eingerichtet')));
+    const rw = await postRimworld(rimBody());
+    check('O4 RimWorld-Stand ohne Einrichtung: 503 not_configured, keine Anfrage an GitHub', rw.status === 503 && JSON.parse(rw.body).reason === 'not_configured' && github.calls.length === 0, rw.body);
   }
 
   if (scenario === 'an') {
@@ -165,6 +177,68 @@ const commitCount = () => github.calls.filter(c => c.method === 'post' && c.url.
     await waitFor(() => logs.some(l => l.startsWith('Stream-Kartei deaktiviert')), 2000, 20);
     o = await overview();
     check('K16 Ausschalten: gespeichert, Übersicht kennt es', o.modules.kartei === false && JSON.parse(fs.readFileSync(path.join(workDir, 'modules.json'), 'utf8')).kartei === false);
+  }
+
+// Stufe 2: RimWorld (Issue #98). Zuschauer 555 hat !privat (Kolonist „Geheim“); 888 (zwergi) schaltet es im Test ein:
+  // sein verstorbener Pawn verschwindet sofort, ebenso Zwergwildsau in UBOAT (Zuordnung zwergi)
+  if (scenario === 'rimworld') {
+    await waitFor(() => crewFile(), 10000);
+    const uboatBefore = ghFiles()['uboat/crew.json'];
+    let r = await postRimworld(rimBody());
+    let d = JSON.parse(r.body);
+    check('W1 Erster Stand: 200 scheduled mit nextPublishAt', r.status === 200 && d.ok === true && d.status === 'scheduled' && !Number.isNaN(Date.parse(d.nextPublishAt)), `${r.status} ${r.body}`);
+    await waitFor(() => ghFiles()['rimworld/pawns.json'], 5000);
+    const pawns = JSON.parse(ghFiles()['rimworld/pawns.json'] || '{}');
+    const colony = JSON.parse(ghFiles()['rimworld/colony.json'] || '{}');
+    const index = JSON.parse(ghFiles()['index.json']);
+    check('W2 pawns.json und colony.json veröffentlicht: !privat-Kolonist (555) fehlt, kein linkedUserId, publishedAt gesetzt, Zahlen der Mod unverändert',
+      (pawns.colonists || []).map(p => p.name).join() === 'Kiwi,Rolf,Dora,Emil,Fiete' && pawns.deceased.length === 1 && !JSON.stringify(pawns).includes('linkedUserId')
+      && pawns.publishedAt && colony.publishedAt && colony.colonists === 6 && pawns.colonists[0].viewerLinked === true, JSON.stringify(pawns));
+    check('W3 index.json mit UBOAT und RimWorld (colonyPath), UBOAT-Datei unverändert', index.games.map(g => g.game).join() === 'uboat,rimworld'
+      && index.games[1].colonyPath === 'rimworld/colony.json' && index.games[1].path === 'rimworld/pawns.json' && ghFiles()['uboat/crew.json'] === uboatBefore, JSON.stringify(index));
+    check('W4 Log: Annahme mit Zahlen, Veröffentlichung, keine Namen der Figuren', logs.some(l => l.startsWith('[Kartei] RimWorld-Stand angenommen (6 Kolonisten, 1 verstorben) – Veröffentlichung jetzt'))
+      && logs.some(l => l.startsWith('[Kartei] RimWorld veröffentlicht (5 Kolonisten, 1 verstorben)')) && !logs.some(l => l.includes('Kiwi')), logs.filter(l => l.includes('RimWorld')).join(' | '));
+
+    const commits1 = commitCount();
+    r = await postRimworld(rimBody({ generatedAt: new Date(Date.now() + 60000).toISOString() }));
+    check('W5 Gleicher Inhalt mit neuem generatedAt: unchanged, keine Veröffentlichung', r.status === 200 && JSON.parse(r.body).status === 'unchanged' && commitCount() === commits1, r.body);
+    const changed = rimBody(); changed.pawns.colonists.push(rimPawn('Gustav'));
+    r = await postRimworld(changed);
+    d = JSON.parse(r.body);
+    check('W6 Geänderter Stand binnen 10 min: scheduled mit nextPublishAt nach Ablauf des Abstands, nichts hochgeladen',
+      d.status === 'scheduled' && Date.parse(d.nextPublishAt) > Date.now() + 9 * 60000 && commitCount() === commits1, r.body);
+    let o = await overview();
+    check('W7 Übersicht: RimWorld empfangen, veröffentlicht, Änderung wartet', o.kartei.rimworld && o.kartei.rimworld.received_at && o.kartei.rimworld.last_published_at
+      && o.kartei.rimworld.pending === true, JSON.stringify(o.kartei.rimworld));
+    rl.emit('line', 'kartei show');
+    await waitFor(() => logs.some(l => l.startsWith('RimWorld: letzter Stand')), 2000, 20);
+    check('W8 kartei show nennt den RimWorld-Stand', logs.some(l => l.startsWith('RimWorld: letzter Stand') && l.includes('Änderung wartet')));
+
+    chat('888', 'zwergi', '!privat');
+    await waitFor(() => { const p = JSON.parse(ghFiles()['rimworld/pawns.json']); return p.deceased.length === 0 && crewFile() && !crewFile().crew.some(m => m.name === 'Zwergwildsau'); }, 5000);
+    const pawns2 = JSON.parse(ghFiles()['rimworld/pawns.json']);
+    check('W9 !privat eingeschaltet: Verstorbener des Zuschauers sofort weg (mit dem wartenden Stand), UBOAT ebenfalls sofort',
+      pawns2.deceased.length === 0 && pawns2.colonists.some(p => p.name === 'Gustav') && !crewFile().crew.some(m => m.name === 'Zwergwildsau'), JSON.stringify({ pawns2, crew: crewFile().crew.map(m => m.name) }));
+    const index2 = JSON.parse(ghFiles()['index.json']);
+    check('W10 Nach beiden Veröffentlichungen: index.json mit beiden Spielen, Zweig mit genau einem Commit', index2.games.map(g => g.game).sort().join() === 'rimworld,uboat'
+      && JSON.stringify(github.commits[github.ref].parents) === '[]', JSON.stringify(index2));
+
+    const before = commitCount();
+    const badName = rimBody(); badName.pawns.colonists[1].name = '';
+    const answers = [
+      await postRimworld(badName), await postRimworld('kein json'), await postRimworld(`{"x":"${'x'.repeat(300 * 1024)}"}`),
+      await postRimworld(rimBody(), { 'Content-Type': 'text/plain' }), await postRimworld(rimBody(), { Host: 'example.com' }),
+    ];
+    const reasons = answers.map(a => { try { return `${a.status} ${JSON.parse(a.body).reason}`; } catch { return `${a.status} ?`; } });
+    check('W11 Ungültig 400, kein JSON 400, zu groß 413, falscher Typ 415 (alle invalid); fremder Host 403 forbidden; nichts veröffentlicht',
+      reasons.join() === '400 invalid,400 invalid,413 invalid,415 invalid,403 forbidden' && JSON.parse(answers[0].body).error === 'pawns.colonists[1].name fehlt oder ist leer' && commitCount() === before, reasons.join());
+    const foreign = await postRimworld(rimBody(), { Origin: 'https://fremd.example' });
+    check('W12 Fremde Herkunft: 403 vom allgemeinen Zugriffsschutz', foreign.status === 403, String(foreign.status));
+    rl.emit('line', 'kartei deactivate');
+    await waitFor(() => logs.some(l => l.startsWith('Stream-Kartei deaktiviert')), 2000, 20);
+    r = await postRimworld(rimBody());
+    check('W13 Modul aus: 503 disabled', r.status === 503 && JSON.parse(r.body).reason === 'disabled', r.body);
+    check('W14 Token nie im Log', !logs.some(l => l.includes(TOKEN)));
   }
 
   for (const x of results) process.stdout.write(`${x.ok ? 'OK  ' : 'FAIL'} ${x.name}${x.ok ? '' : `  -> ${x.info}`}\n`);

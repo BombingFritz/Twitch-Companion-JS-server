@@ -4,6 +4,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 
 ## [Unreleased]
 
+### Added
+- Stream-Kartei Stufe 2: RimWorld (Issue #98, Spec `stream-kartei.md`, „Stufe 2: RimWorld“):
+  - **Neuer Endpunkt `POST /api/kartei/rimworld`** (nur lokal): Die RimWorld-Mod liefert den Stand der Kolonie. Der Server antwortet sofort mit `scheduled` oder `unchanged` und veröffentlicht `rimworld/pawns.json` und `rimworld/colony.json` im Zweig `data`.
+  - **`!privat`:** Figuren von `!privat`-Zuschauern fehlen, nur über die Twitch-ID (`linkedUserId`, nie veröffentlicht). Beim Einschalten verschwinden sie sofort.
+  - **Takt je Spiel:** UBOAT und RimWorld bremsen sich nicht aus. `index.json` behält bei jeder Veröffentlichung den Eintrag des anderen Spiels.
+  - **Anzeige:** `kartei show` und die Übersicht (`kartei.rimworld`) zeigen den RimWorld-Stand.
+  - **Vertragstest:** prüft die Reihenfolge jetzt auch, wenn Einträge hinzukommen.
+
 ### Changed
 - Die Raid-Begrüßung ist ein Modul (`modules/raid/`, ADR 0027, Schritt 4), ohne Änderung der Texte und Logzeilen:
   - **Im Modul:** Warteschlange, Begrüßung, Shoutout nach dem Raid, Raid-Statistik (`raids.json`), `!raidstats`, Abo und Empfänger für eingehende Raids, Chat-Funktionen `raid` und `raidstats`.
