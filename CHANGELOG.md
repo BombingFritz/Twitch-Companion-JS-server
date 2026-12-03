@@ -13,6 +13,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
   - **Vertragstest:** prüft die Reihenfolge jetzt auch, wenn Einträge hinzukommen.
 
 ### Changed
+- Die Bedienteile der Statistik sind ein Modul (`modules/stats/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens:
+  - **Im Modul:** Zuschauerzahl (`/api/twitch/stream`), Glückspilz (`/api/stream/lucky`), Statistik und Berichte der Webkonsole, Stream von Hand abschließen, Abos und Empfänger, die die Erfassung steuern.
+  - **Unverändert im Kern:** Zähler, Stream-Ablauf und Berichte (`core/stats.js`).
+  - **Modul-Host:** Empfänger einzelner Ereignistypen eines Moduls lassen sich an ihrer alten Stelle einhängen (`mountEventSub(…, 'handlers', name, typen)`). So bleibt die Reihenfolge zwischen Statistik, Raid, Chat-Befehlen und Wette gleich.
+  - **Tests:** Die Szenarien `statistik`, `zuschauer` und `glueckspilz` warten auf Ergebnisse statt fester Pausen (Z11). Neuer Test M28.
+  - **Vergleich mit `5e44516`:** Vertragstest und Golden Master ohne neue Abweichung.
 - Die Raid-Begrüßung ist ein Modul (`modules/raid/`, ADR 0027, Schritt 4), ohne Änderung der Texte und Logzeilen:
   - **Im Modul:** Warteschlange, Begrüßung, Shoutout nach dem Raid, Raid-Statistik (`raids.json`), `!raidstats`, Abo und Empfänger für eingehende Raids, Chat-Funktionen `raid` und `raidstats`.
   - **Bleibt in `server.js`:** ausgehende Raids (Ende der Stream-Erfassung) bei der Statistik. `server.js` beantwortet keinen Chat-Befehl mehr selbst, `SERVER_CHAT_COMMANDS` ist leer.

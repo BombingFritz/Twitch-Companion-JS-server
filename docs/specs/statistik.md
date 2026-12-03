@@ -70,7 +70,7 @@ Gezählt wird von `stream.online` bis zum Ende der Erfassung, auch während der 
 | Knopf „Streamlog beenden“ (Stufe 3) | sofort | Knopfdruck; war der Stream schon offline, das letzte Offline |
 | Fallback | 2 Stunden nach dem letzten Offline ohne neues Live | das letzte Offline |
 
-Sonderfälle: Der Server gleicht sich bei jeder frischen Verbindung einmal mit Twitch ab (`syncStreamWithTwitch`). Twitchs Antwort kann einige Minuten alt sein, deshalb zählt ein bekanntes Ereignis mehr als die Abfrage.
+Sonderfälle: Der Server gleicht sich bei jeder frischen Verbindung einmal mit Twitch ab (`syncStreamWithTwitch`, seit Schritt 4 von ADR 0027 in `modules/stats/`). Twitchs Antwort kann einige Minuten alt sein, deshalb zählt ein bekanntes Ereignis mehr als die Abfrage.
 
 | Gespeichert | Twitch meldet | Verhalten |
 |---|---|---|
