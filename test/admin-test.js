@@ -226,7 +226,7 @@ async function liveLog() {
 
   console.log('[Test] Zeile vor der Verbindung');
   const stream = openLogStream();
-  await sleep(200);
+  await waitFor(() => findLine(stream, 'Zeile vor der Verbindung'));
   check('G3 Ereignis-Strom', stream.status === 200 && /text\/event-stream/.test(stream.type), `${stream.status} ${stream.type}`);
   check('G4 Beginnt mit Prozess-ID', stream.events[0] && stream.events[0].event === 'hello' && stream.events[0].data.pid === process.pid, JSON.stringify(stream.events[0]));
   check('G5 Liefert Zeilen von vor der Verbindung', !!findLine(stream, 'Zeile vor der Verbindung') && !!findLine(stream, 'Webkonsole: http://localhost'));
@@ -234,7 +234,7 @@ async function liveLog() {
   console.log('[Test] neue Zeile');
   console.warn('[Test] Warnzeile');
   console.error('[Test] Fehlerzeile', { code: 7 });
-  await sleep(100);
+  await waitFor(() => findLine(stream, 'Fehlerzeile'));
   const fresh = findLine(stream, 'neue Zeile');
   check('G6 Neue Zeile kommt live an', fresh && fresh.level === 'info' && !Number.isNaN(Date.parse(fresh.at)), JSON.stringify(fresh));
   check('G7 Stufe warn', (findLine(stream, 'Warnzeile') || {}).level === 'warn');
@@ -250,7 +250,7 @@ async function liveLog() {
   console.error('[Test] getaddrinfo ENOTFOUND ha-attrappe.invalid');
   console.error('[Test] Pfad /api/webhook/geheime-webhook-id');
   console.error('[Test] connect 192.168.1.5:8123 und 10.0.0.2 und 172.20.1.1 und öffentlich 172.15.1.1 und 127.0.0.1');
-  await sleep(100);
+  await waitFor(() => findLine(stream, 'und öffentlich'));
   const all = lines(stream).map(l => l.text).join('\n');
   check('G10 Client-Secret nicht im Live-Log', !all.includes(SECRETS[0]) && all.includes('[Test] Secret <entfernt>'), all);
   check('G11 Tokens nicht im Live-Log', !/token-abc|token-def|token-ghi|token-jkl|wert-mno/.test(all), all);
@@ -261,20 +261,20 @@ async function liveLog() {
 
   console.log(`[Test] lang ${'x'.repeat(5000)}`);
   console.log('[Test] mehrzeilig\nzweite Zeile');
-  await sleep(100);
+  await waitFor(() => findLine(stream, 'mehrzeilig'));
   const long = findLine(stream, 'lang xxx');
   check('G15 Sehr lange Zeilen werden gekürzt', long && long.text.length < 4100 && long.text.endsWith('(gekürzt)'), long && long.text.length);
   check('G16 Zeilenumbrüche bleiben erhalten', (findLine(stream, 'mehrzeilig') || { text: '' }).text.includes('\nzweite Zeile'));
 
   const second = openLogStream();
-  await sleep(150);
+  await waitFor(() => second.events.length > 0);
   stream.close();
   second.close();
-  await sleep(100);
+  await sleep(100);   // bewusst fest: dass der Server das Trennen bemerkt hat, ist von außen nicht zu sehen
   for (let i = 0; i < 1010; i++) console.log(`[Test] Massenzeile ${i}`);
   console.log('[Test] nach dem Trennen');
   const third = openLogStream();
-  await sleep(300);
+  await waitFor(() => findLine(third, 'nach dem Trennen'));
   const buffered = lines(third);
   check('G17 Puffer begrenzt auf 1000 Zeilen, älteste fallen weg', buffered.length === 1000 && !findLine(third, 'Massenzeile 0') && !!findLine(third, 'Massenzeile 1009'), String(buffered.length));
   check('G18 Getrennte Verbindungen stören nicht', !!findLine(third, 'nach dem Trennen'));
@@ -1250,7 +1250,7 @@ async function serverBeenden() {
   check('D7 POST ohne Inhalt: 415', r.status === 415, String(r.status));
   r = await request(RESTART, { Origin: OWN[0], ...JSON_TYPE }, 'POST', '{}');
   check('D8 Neustart ohne AuthServer.cmd: 409', r.status === 409, String(r.status));
-  await sleep(EXIT_WAIT_MS);
+  await sleep(EXIT_WAIT_MS);   // bewusst fest: geprüft wird, dass der Server nicht bzw. genau einmal endet
   check('D9 Keine dieser Anfragen beendet den Server', exits.length === 0, JSON.stringify(exits));
 
   r = await request(SHUTDOWN, { Origin: OWN[0], ...JSON_TYPE }, 'POST', '{}');
@@ -1259,7 +1259,7 @@ async function serverBeenden() {
   check('D11 Die Antwort kommt vor dem Ende', exits.length === 0, JSON.stringify(exits));
   r = await request(SHUTDOWN, { Origin: OWN[0], ...JSON_TYPE }, 'POST', '{}');
   check('D12 Zweiter Auftrag: 409', r.status === 409, String(r.status));
-  await sleep(EXIT_WAIT_MS);
+  await sleep(EXIT_WAIT_MS);   // bewusst fest: geprüft wird, dass der Server nicht bzw. genau einmal endet
   check('D13 Der Server endet genau einmal mit Code 0', JSON.stringify(exits) === '[0]', JSON.stringify(exits));
   check('D14 Das Ende steht in der Konsole', logs.some(l => l.includes(`[Webkonsole] Server wird beendet (PID ${process.pid})`)));
 }
@@ -1274,7 +1274,7 @@ async function serverNeustart() {
   check('E3 Neustart: Antwort mit Prozess-ID und Uhrzeit', r.status === 200 && d.ok === true && d.pid === process.pid && !Number.isNaN(Date.parse(d.at)), r.body);
   r = await request(SHUTDOWN, { Origin: OWN[1], ...JSON_TYPE }, 'POST', '{}');
   check('E4 Beenden während des Neustarts: 409', r.status === 409, String(r.status));
-  await sleep(EXIT_WAIT_MS);
+  await sleep(EXIT_WAIT_MS);   // bewusst fest: geprüft wird, dass der Server nicht bzw. genau einmal endet
   check('E5 Der Server endet genau einmal mit Code 75', JSON.stringify(exits) === '[75]', JSON.stringify(exits));
   check('E6 Der Neustart steht in der Konsole', logs.some(l => l.includes(`[Webkonsole] Server wird neu gestartet (PID ${process.pid})`)));
 }
@@ -1315,7 +1315,7 @@ async function ohneTokens() {
 }
 
 (async () => {
-  await sleep(500);
+  await waitFor(() => logs.some(l => l.startsWith(' help  ')), 10000);   // letzte Ausgabe beim Start
   if (scenario === 'alle-herkuenfte') await alleHerkuenfte();
   else if (scenario === 'ohne-tokens') await ohneTokens();
   else if (scenario === 'server-beenden') await serverBeenden();
