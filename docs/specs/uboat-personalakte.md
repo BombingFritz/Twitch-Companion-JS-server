@@ -10,6 +10,8 @@ Zuschauer sind im Spiel UBOAT Crewmitglieder. Mit `!soldbuch` bekommt ein Zuscha
 ### Einschalten
 - Nur aktiv, wenn `UBOAT_SAVES_DIR` in der `.env` gesetzt ist (Ordner `…\AppData\LocalLow\Deep Water Studio\UBOAT\Saves`). Ohne Wert: kein Einlesen, Befehl und Endpoint melden „aus“.
 - Deutsche Namen für Eigenschaften und Fähigkeiten kommen aus `<Saves>\..\Data Sheets\UBOAT - Locales.dat`. Fehlt die Datei, werden die englischen Schlüssel angezeigt.
+  - Das Spiel löscht die Dateien in „Data Sheets“ beim Start und legt sie erst beim Speichern wieder an (Nutzer, 03.12.2026). Fehlen sie, versucht der Server es bei jedem neuen Spielstand erneut. Er warnt einmal je Ausfall und meldet „Spieltexte wieder gefunden“, sobald sie zurück sind.
+  - Solange sie fehlen, veröffentlicht die Stream-Kartei die Crew nicht (Spec `stream-kartei.md`, „Wann“).
 
 ### Spielstand einlesen (`lib/uboat-crew.js`, Parser `lib/uboat-save.js`)
 - Beim Start und bei jeder Änderung im Ordner (Dateibeobachtung, zusätzlich alle `UBOAT_POLL_MS` = 60 s) wird der neueste `*.save` nach Änderungszeit bestimmt.

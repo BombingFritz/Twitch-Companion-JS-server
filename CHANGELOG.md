@@ -4,6 +4,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 
 ## [Unreleased]
 
+### Fixed
+- UBOAT-Spieltexte: Das Spiel löscht `Data Sheets\UBOAT - Locales.dat` beim Start und legt die Datei erst beim Speichern wieder an.
+  - **Bisher:** Fehlte sie beim Serverstart, blieben die Bezeichnungen für den ganzen Lauf englisch. Die Stream-Kartei hätte sie so veröffentlicht.
+  - **Jetzt:** Der Server versucht es bei jedem neuen Spielstand erneut. Solange die Spieltexte fehlen, veröffentlicht die Kartei die UBOAT-Crew nicht. Sind sie zurück, geht es sofort weiter.
+- **Stream-Kartei:** Ein ausgelassener Versuch (fehlende Spieltexte, unbekannte `!privat`-Namen) zählt nicht mehr für den Abstand von 10 min.
+
 ### Added
 - Stream-Kartei Stufe 2: RimWorld (Issue #98, Spec `stream-kartei.md`, „Stufe 2: RimWorld“):
   - **Neuer Endpunkt `POST /api/kartei/rimworld`** (nur lokal): Die RimWorld-Mod liefert den Stand der Kolonie. Der Server antwortet sofort mit `scheduled` oder `unchanged` und veröffentlicht `rimworld/pawns.json` und `rimworld/colony.json` im Zweig `data`.

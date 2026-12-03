@@ -1,7 +1,8 @@
 // Stream-Kartei (ADR 0026, Spec stream-kartei.md) im Server: erzeugter UBOAT-Spielstand, Attrappe der GitHub-API und von Twitch.
 // Prüft Veröffentlichung in den Zweig data, !privat (sofort ausblenden, Verknüpfen gesperrt), Takt, Webkonsole, keine Secrets.
 // Szenario rimworld: Stufe 2 (#98), Stand der Mod über POST /api/kartei/rimworld.
-// Attrappen: ws, axios, readline. Eigenes Arbeitsverzeichnis. Aufruf: node kartei-test.js <server.js> <szenario: an | ohne | rimworld>
+// Szenario texte: UBOAT-Spieltexte fehlen zuerst und kommen mit einem späteren Spielstand zurück.
+// Attrappen: ws, axios, readline. Eigenes Arbeitsverzeichnis. Aufruf: node kartei-test.js <server.js> <szenario: an | ohne | rimworld | texte>
 const Module = require('module'), path = require('path'), fs = require('fs'), os = require('os'), http = require('http');
 const { EventEmitter } = require('events');
 const fx = require('./uboat-fixture');
@@ -12,8 +13,9 @@ const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kartei-'));
 const savesDir = path.join(workDir, 'UBOAT', 'Saves');
 fs.mkdirSync(savesDir, { recursive: true });
 fs.mkdirSync(path.join(workDir, 'UBOAT', 'Data Sheets'));
-fs.writeFileSync(path.join(workDir, 'UBOAT', 'Data Sheets', 'UBOAT - Locales.dat'), fx.buildLocales(fx.DEFAULT_LOCALES));
-fs.writeFileSync(path.join(savesDir, 'Geheimer Spielstand.save'), fx.buildSave({ crew: fx.DEFAULT_CREW }));
+// Szenario texte: Spieltexte fehlen zuerst (das Spiel löscht „Data Sheets“ beim Start)
+if (scenario !== 'texte') fs.writeFileSync(path.join(workDir, 'UBOAT', 'Data Sheets', 'UBOAT - Locales.dat'), fx.buildLocales(fx.DEFAULT_LOCALES));
+fs.writeFileSync(path.join(savesDir, scenario === 'texte' ? 'Ohne Texte.save' : 'Geheimer Spielstand.save'), fx.buildSave({ crew: fx.DEFAULT_CREW }));
 fs.writeFileSync(path.join(workDir, '.env'), `CLIENT_ID=<CLIENT_ID>\nCLIENT_SECRET=<CLIENT_SECRET>\nREDIRECT_URI=http://localhost:${PORT}/callback\nPORT=${PORT}\nSCOPES=chat:read\nUBOAT_SAVES_DIR=${savesDir}\n`
   + (scenario !== 'ohne' ? `STREAM_KARTEI_REPO=BombingFritz/StreamKartei\nSTREAM_KARTEI_TOKEN=${TOKEN}\n` : ''));
 fs.writeFileSync(path.join(workDir, 'tokens.json'), JSON.stringify({ access_token: 'fake', refresh_token: 'fake', broadcaster_id: '1', broadcaster_name: 'test',
@@ -239,6 +241,23 @@ const postRimworld = (b, headers = {}) => request('/api/kartei/rimworld', { meth
     r = await postRimworld(rimBody());
     check('W13 Modul aus: 503 disabled', r.status === 503 && JSON.parse(r.body).reason === 'disabled', r.body);
     check('W14 Token nie im Log', !logs.some(l => l.includes(TOKEN)));
+  }
+
+// Spieltexte fehlen (das Spiel löscht „Data Sheets“ beim Start, 03.12.2026): nicht englisch veröffentlichen; sobald ein neuer
+  // Spielstand mit Spieltexten kommt, gleich veröffentlichen
+  if (scenario === 'texte') {
+    await waitFor(() => logs.some(l => l.includes('[Kartei] Nicht veröffentlicht: UBOAT-Spieltexte fehlen')), 10000);
+    check('T1 Ohne Spieltexte: Warnung beim Start, nichts veröffentlicht, Grund im Log', logs.some(l => l.startsWith('[UBOAT] Spieltexte nicht gefunden'))
+      && !crewFile() && commitCount() === 0, logs.filter(l => /UBOAT|Kartei/.test(l)).join(' | '));
+    fs.writeFileSync(path.join(savesDir, 'Ohne Texte 2.save'), fx.buildSave({ crew: fx.DEFAULT_CREW.filter(c => c.name !== 'Major Mac') }));
+    await waitFor(() => logs.some(l => l.includes('„Ohne Texte 2.save“ eingelesen')), 10000);
+    check('T2 Weiterer Spielstand ohne Spieltexte: keine zweite Warnung, weiter nichts veröffentlicht',
+      logs.filter(l => l.startsWith('[UBOAT] Spieltexte nicht gefunden')).length === 1 && commitCount() === 0);
+    fs.writeFileSync(path.join(workDir, 'UBOAT', 'Data Sheets', 'UBOAT - Locales.dat'), fx.buildLocales(fx.DEFAULT_LOCALES));
+    fs.writeFileSync(path.join(savesDir, 'Mit Texten.save'), fx.buildSave({ crew: fx.DEFAULT_CREW }));
+    await waitFor(() => crewFile(), 10000);
+    check('T3 Spielstand nach dem Speichern (Spieltexte wieder da): Hinweis im Log, sofort veröffentlicht',
+      logs.some(l => l.startsWith('[UBOAT] Spieltexte wieder gefunden')) && crewFile() && commitCount() === 1, logs.filter(l => /UBOAT|Kartei/.test(l)).slice(-6).join(' | '));
   }
 
   for (const x of results) process.stdout.write(`${x.ok ? 'OK  ' : 'FAIL'} ${x.name}${x.ok ? '' : `  -> ${x.info}`}\n`);
