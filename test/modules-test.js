@@ -213,6 +213,25 @@ check('M25 Schritte nach dem Welcome einzeln an der alten Stelle; ohne Namen dan
   JSON.stringify(welcomeOrder) === '["wette:abo","server:mitte","wette:stand","andere:x"]' && stepAgain.includes('schon eingehängt') && stepMissing.includes('keinen Schritt 5'),
   JSON.stringify({ welcomeOrder, stepAgain, stepMissing }));
 
+// Empfänger einzelner Ereignistypen an ihrer alten Stelle (Schritt 4, stats): Statistik zwischen den Empfängern anderer Bereiche
+const handlerOrder = [];
+const handlerEventSub = { afterWelcome() {}, on: (type, owner) => handlerOrder.push(`${type}:${owner}`) };
+const typeHost = createModuleHost();
+typeHost.add({ name: 'zaehler', eventsub: { on: { 'a.ende': () => {}, 'b.chat': () => {}, 'c.rest': () => {} } } });
+typeHost.add({ name: 'andere', eventsub: { on: { 'a.ende': () => {} } } });
+typeHost.mountEventSub(handlerEventSub, 'handlers', 'zaehler', ['b.chat']);
+handlerOrder.push('b.chat:server');
+typeHost.mountEventSub(handlerEventSub, 'handlers', 'andere');
+typeHost.mountEventSub(handlerEventSub, 'handlers', 'zaehler', ['a.ende']);
+let typeAgain = ''; try { typeHost.mountEventSub(handlerEventSub, 'handlers', 'zaehler', ['a.ende']); } catch (err) { typeAgain = err.message; }
+let typeMissing = ''; try { typeHost.mountEventSub(handlerEventSub, 'handlers', 'zaehler', ['x.fehlt']); } catch (err) { typeMissing = err.message; }
+typeHost.mountEventSub(handlerEventSub, 'handlers');   // ohne Namen: nur noch die übrigen
+let typeLate = ''; try { typeHost.mountEventSub(handlerEventSub, 'handlers', 'zaehler', ['c.rest']); } catch (err) { typeLate = err.message; }
+check('M28 Empfänger einzelner Ereignistypen an der alten Stelle; ohne Namen danach nicht doppelt; doppelt, fehlend oder zu spät wirft',
+  JSON.stringify(handlerOrder) === '["b.chat:zaehler","b.chat:server","a.ende:andere","a.ende:zaehler","c.rest:zaehler"]'
+  && typeAgain.includes('schon eingehängt') && typeMissing.includes('keinen Empfänger für x.fehlt') && typeLate.includes('kommt zu spät'),
+  JSON.stringify({ handlerOrder, typeAgain, typeMissing, typeLate }));
+
 // Lebenszyklus start/stop (Schritt 4, erstes Modul mit eigenem Timer): mit Namen an der alten Stelle, ohne Namen die übrigen,
 // danach geschlossen; stop für alle; Fehler mit Modulname, die übrigen laufen weiter
 const lifeChecks = async () => {

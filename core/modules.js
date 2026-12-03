@@ -59,6 +59,7 @@ function createModuleHost(options = {}) {
   const placed = new Set();   // '<teil>:<modul>' schon an eigener Stelle eingehängt
   const closed = new Set();   // Teile, die schon ohne Namen eingehängt sind (Zwischenprüfung Z5)
   const placedSteps = new Set();   // '<modul>#<index>': einzelne Schritte nach dem Welcome, schon an eigener Stelle eingehängt
+  const placedTypes = new Set();   // '<modul>@<typ>': Empfänger einzelner Ereignistypen, schon an eigener Stelle eingehängt
 
   // Module für einen Teil: mit Namen genau dieses (und merken), ohne Namen alle noch nicht eingehängten.
   // once: Einhängen ist einmalig (Routen, EventSub). Danach ist der Teil geschlossen: ein zweites Einhängen ohne Namen,
@@ -183,8 +184,9 @@ function createModuleHost(options = {}) {
       for (const m of pick(`routes-${phase}`, name, true)) if (m.routes && typeof m.routes[phase] === 'function') m.routes[phase](guardedApp(app, m.name));
     },
     // phase 'welcome': Schritte nach dem Welcome; 'handlers': Empfänger je Ereignistyp.
-    // steps (nur 'welcome', mit Namen): nur diese Schritte des Moduls (Index in afterWelcome), an ihrer bisherigen Stelle
-    // (Übergang, z. B. erst die Abos, später der Ausgangsstand); die übrigen hängt ein späterer Aufruf ein.
+    // steps (nur mit Namen): bei 'welcome' nur diese Schritte des Moduls (Index in afterWelcome), bei 'handlers' nur die
+    // Empfänger dieser Ereignistypen, jeweils an ihrer bisherigen Stelle (Übergang, z. B. erst die Abos, später der
+    // Ausgangsstand; Statistik-Empfänger zwischen denen anderer Bereiche); die übrigen hängt ein späterer Aufruf ein.
     mountEventSub(eventsub, phase, name, steps) {
       if (phase === 'welcome' && name && steps) {
         if (closed.has('eventsub-welcome')) throw new Error(`eventsub-welcome ist schon eingehängt – Modul ${name} kommt zu spät`);
@@ -199,10 +201,23 @@ function createModuleHost(options = {}) {
         }
         return;
       }
+      if (phase === 'handlers' && name && steps) {
+        if (closed.has('eventsub-handlers')) throw new Error(`eventsub-handlers ist schon eingehängt – Modul ${name} kommt zu spät`);
+        const m = modules.find(x => x.name === name);
+        if (!m) throw new Error(`Modul ${name} ist nicht angemeldet`);
+        const all = (m.eventsub || {}).on || {};
+        for (const type of steps) {
+          if (typeof all[type] !== 'function') throw new Error(`Modul ${name} hat keinen Empfänger für ${type}`);
+          if (placedTypes.has(`${name}@${type}`)) throw new Error(`eventsub-handlers: Empfänger ${type} von Modul ${name} ist schon eingehängt`);
+          placedTypes.add(`${name}@${type}`);
+          eventsub.on(type, m.name, all[type]);
+        }
+        return;
+      }
       for (const m of pick(`eventsub-${phase}`, name, true)) {
         const es = m.eventsub || {};
         if (phase === 'welcome') (es.afterWelcome || []).forEach((fn, i) => { if (!placedSteps.has(`${m.name}#${i}`)) eventsub.afterWelcome(m.name, fn); });
-        else for (const [type, fn] of Object.entries(es.on || {})) eventsub.on(type, m.name, fn);
+        else for (const [type, fn] of Object.entries(es.on || {})) { if (!placedTypes.has(`${m.name}@${type}`)) eventsub.on(type, m.name, fn); }
       }
     },
     // Lebenszyklus (ADR 0027, Abschnitt 7): start() einmal je Modul, mit Namen an der bisherigen Stelle (Übergang),
