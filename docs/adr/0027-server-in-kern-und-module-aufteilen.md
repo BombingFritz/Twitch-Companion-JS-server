@@ -474,3 +474,16 @@ Ergänzt „Während des Umbaus“:
 - **`SERVER_CHAT_COMMANDS` bleibt als leere Liste:** Der Modul-Host und die Chat-Brücke lesen sie weiter. Der Architekturtest akzeptiert eine leere Liste (T16); die Erkennung selbst prüft T15.
 - **Was in `server.js` bleibt:** `raid_queue_length` in `/status` über `queueLength()`, bis `/status` mit `admin` umzieht.
 - **Z11:** `jahr-test` wartet auf Ergebnisse. `shoutout-test` und `aktiv-test` sind schon mit Z11 Teil 2 umgestellt.
+
+**Präzisiert beim Umzug von `stats` (03.12.2026), von Claude festgelegt:**
+- **Was im Modul steht:** die Bedienteile der Statistik. Das sind Zuschauerzahl samt Abfragetakt (`start()`/`stop()`), Glückspilz, Statistik und Berichte der Webkonsole, „Stream abschließen“ sowie die Abos und Empfänger, die die Erfassung steuern (ausgehender Raid, `stream.online`/`.offline`, Ende von Abstimmung und Wette, Shoutouts, Chatnachrichten). Zähler, Stream-Ablauf und Berichte bleiben im Kerndienst `core/stats.js` (Z7).
+- **`stream.online` gehört zur Statistik:** Der Empfänger beginnt die Erfassung, stößt die erste Zuschauerabfrage an und sendet `stream.new`. Das Abo zieht mit. Whitelist, BdU und Sub-Goal hören weiter mit eigenen Empfängern danach zu.
+- **Empfänger je Ereignistyp einhängen:** Die Empfänger der Statistik stehen zwischen denen anderer Bereiche. Ausgehender Raid und Chat-Zählung kommen vor Raid-Begrüßung und Chat-Befehlen, das Ende von Abstimmung und Wette nach `predictions`. `mountEventSub(eventsub, 'handlers', name, typen)` hängt deshalb einzelne Typen an ihrer Stelle ein, wie die Schritte nach dem Welcome. Das ist ein Übergang wie die übrigen Namen (Test M28).
+- **Regel „zählt als Chatter“ in `lib/stats.js`:** `isCountedChatter(evt, excludedLogins)` nutzen die Statistik und die aktiven Chatter der Chat-Brücke. Die Liste `STATS_EXCLUDED_CHATTERS` steht deshalb in `core/config.js`.
+- **Was in `server.js` bleibt:**
+  - Feld `stream` der Übersicht über `overviewStream()`
+  - die stille Abfrage der Webkonsole in `isQuietRequest` (liest `ADMIN_STATS_PATH`/`ADMIN_REPORTS_PATH` aus dem Modul)
+  - die Kategorie der Stream-Session und der Abschluss beim Beenden über den Kerndienst
+  - Das zieht mit `admin` um.
+- **`HTTP_QUIET_WIDGET_PATHS` entfällt:** Die beiden letzten Leseendpunkte (`/api/twitch/stream`, `/api/stream/lucky`) meldet das Modul über `quiet` an.
+- **Z11:** Die Szenarien `statistik`, `zuschauer` und `glueckspilz` in `admin-test` warten auf Ergebnisse. Neu ist `settle()` für Zustellungen, die ein Szenario nicht einzeln abwartet. Auf die gebündelten Effekte wartet der Test über den Zähler statt 3,5 s fest.

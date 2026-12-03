@@ -74,6 +74,8 @@ module.exports = {
 
   // Statistik und Stream-Ablauf (ADR 0019, core/stats.js)
   STATS_ENABLED: true,                         // false schaltet die ganze Statistik ab
+  // Zählen nicht als Chatnachricht und nicht als aktive Chatter (Statistik und Chat-Brücke); später im Reiter „Whitelist“ bearbeitbar
+  STATS_EXCLUDED_CHATTERS: ['nightbot', 'streamelements', 'derbdu'],
   STREAM_STATS_FILE: './stream_stats.json',    // laufender oder letzter Stream
   STREAM_REPORTS_DIR: './stream_reports',      // je abgeschlossenem Stream eine .json und eine .txt
   STREAM_CLOSE_GRACE_MS: 2 * 60 * 60 * 1000,   // so lange nach dem letzten Offline läuft die Erfassung weiter

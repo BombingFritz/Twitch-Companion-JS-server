@@ -6,7 +6,6 @@ const http = require('http');
 const readline = require('readline');
 const WebSocket = require('ws');
 const { wasRecentlyTriggered } = require('./lib/recent');
-const { reportWarnings, isReportId } = require('./lib/stream-reports');
 // Kern (ADR 0027): Konfiguration, Speichern, Log, HTTP-Zugriffsschutz
 const config = require('./core/config');
 const { writeJsonAtomic, writeTextAtomic } = require('./core/store');
@@ -34,6 +33,8 @@ const { createPredictionsModule } = require('./modules/predictions');
 const { createEffectsModule } = require('./modules/effects');
 const { createChatBridgeModule } = require('./modules/chat-bridge');
 const { createRaidModule } = require('./modules/raid');
+const { createStatsModule, ADMIN_STATS_PATH, ADMIN_REPORTS_PATH } = require('./modules/stats');
+const { isCountedChatter } = require('./lib/stats');
 
 const app = express();
 const {
@@ -111,17 +112,10 @@ const SERVER_SUPERVISED = process.env.TWITCH_COMPANION_SUPERVISED === '1';  // g
 const ADMIN_LOG_STREAM_PATH = '/api/admin/log/stream';
 const ADMIN_LOG_PING_MS = 30 * 1000;              // Lebenszeichen auf der Live-Log-Verbindung
 const ADMIN_ERROR_LOG_PATH = '/api/admin/log/errors';
-const ADMIN_STATS_PATH = '/api/admin/stats';
 // Schalter und Fristen der Statistik (STATS_ENABLED, STREAM_*): core/config.js und core/stats.js
-const ADMIN_REPORTS_PATH = '/api/admin/reports';
-const ADMIN_STREAM_CLOSE_PATH = '/api/admin/stream/close';
-const STREAM_VIEWERS_POLL_MS = 30 * 1000;         // Zuschauerzahl so oft bei Twitch abfragen, nur während der Stream läuft (ADR 0023)
-const STREAM_VIEWERS_PATH = '/api/twitch/stream'; // letzter bekannter Stand für Widgets, ohne eigene Twitch-Abfrage (ADR 0023)
-const STREAM_LUCKY_PATH = '/api/stream/lucky';    // Glückspilz des Abends aus der Stream-Statistik (Spec wetten-abstimmungen.md, Schritt 4)
-// Leseendpunkte, die Widgets im Takt abfragen: erfolgreiche Abrufe erscheinen nicht im HTTP-Protokoll (außer mit "http debug on").
-// /token bleibt sichtbar (Token-Ausgabe), ebenso jede Antwort ab 400.
-const HTTP_QUIET_WIDGET_PATHS = ['/api/twitch/stream', '/api/stream/lucky'];   // die der Module: Haken quiet
-const STATS_EXCLUDED_CHATTERS = ['nightbot', 'streamelements', 'derbdu'];   // zählen nicht als Chatnachricht; wird später im Reiter „Whitelist“ bearbeitbar
+// Statistik der Webkonsole, Berichte, Zuschauerzahl und Glückspilz: Modul modules/stats (ADR 0027), Konstanten dort
+// Leseendpunkte, die Widgets im Takt abfragen, melden die Module selbst an (Haken quiet). /token bleibt sichtbar, ebenso jede Antwort ab 400.
+// Chatter, die nicht zählen (STATS_EXCLUDED_CHATTERS): core/config.js
 const ADMIN_MODULES_PATH = '/api/admin/modules';
 const ADMIN_CHAT_SENDER_PATH = '/api/admin/chat/sender';   // Absender je Chat-Funktion (Spec bot-account.md)
 const ADMIN_JSON_LIMIT = '1kb';                   // Webkonsole-Aktionen senden nur kurze JSON-Objekte
@@ -163,7 +157,7 @@ const stats = createStatsService({
   isPrivate: isPrivateUser,
   anonName: PRIVACY_ANON_NAME,
 });
-const { session: streamSession, reports: streamReports } = stats;   // Übergang: server.js nutzt beide noch direkt
+const { session: streamSession } = stats;   // Übergang: Kategorie der Stream-Session und Abschluss beim Beenden (server.js)
 
 // Live-Log, Bereinigung, Fehlerprotokoll und logIfChanged (core/log.js); Fehler zählen in der Statistik mit.
 // Achtung: logIfChanged gibt es erst ab hier (const, keine hochgezogene Funktion mehr). Code, der beim Laden
@@ -194,7 +188,6 @@ function isQuietRequest(req, res) {
   // Die Webkonsole fragt alle paar Sekunden ab; erfolgreiche Abfragen würden die Konsole fluten.
   if (req.method === 'GET' && [ADMIN_OVERVIEW_PATH, ADMIN_STATS_PATH, ADMIN_REPORTS_PATH].includes(req.path) && res.statusCode === 200) return true;
   // Widgets fragen ihre Leseendpunkte alle 2–5 s ab: erfolgreiche Abrufe nur im Testmodus (http debug on). Fehler bleiben sichtbar.
-  if (req.method === 'GET' && HTTP_QUIET_WIDGET_PATHS.includes(req.path) && res.statusCode < 400 && !httpDebug) return true;
   // Stille Abrufe der Module (Haken quiet): Leseendpunkte wie oben, Intro-Topics mit eigenem Testmodus ("topics debug on")
   if (moduleHost.isQuiet(req, res, httpDebug)) return true;
   return false;
@@ -357,8 +350,8 @@ const chatBridgeModule = moduleHost.add(createChatBridgeModule({
   loadBotConfig,
   sendChat: sendChatMessage,
   senderOf: chat.senderOf,
-  excludedChatters: STATS_EXCLUDED_CHATTERS,
-  isCountedChatter,
+  excludedChatters: config.STATS_EXCLUDED_CHATTERS,
+  isCountedChatter: evt => isCountedChatter(evt, config.STATS_EXCLUDED_CHATTERS),   // Regel der Statistik (lib/stats.js)
   serverCommands: () => [...SERVER_CHAT_COMMANDS, ...moduleHost.chatCommandNames()],
 }));
 events.on('privacy.changed', 'privacy-names', ({ userId, login, name }) => privacyNames.remember(userId, login, name));
@@ -411,6 +404,19 @@ const raidModule = moduleHost.add(createRaidModule({
   writeJson: writeJsonAtomic,
   isMod: isModOrBroadcaster,
 }));
+// Statistik: Bedienteile des Kerndienstes core/stats.js (ADR 0019, 0023, ADR 0027 Schritt 4). Übergang, solange die Übersicht
+// hier steht: Feld stream über overviewStream().
+const statsModule = moduleHost.add(createStatsModule({
+  stats,
+  events,
+  twitch: { twitchApi, getValidAccessToken, loadTokens },
+  createSubscription: eventsub.createSubscription,
+  logIfChanged,
+  excludedChatters: config.STATS_EXCLUDED_CHATTERS,
+  reportShortSeconds: config.STREAM_REPORT_SHORT_SECONDS,
+  requireAdminWrite,
+  adminJsonLimit: ADMIN_JSON_LIMIT,
+}));
 
 // Textbausteine der Raid-Begrüßung: Modul modules/raid (ADR 0027)
 
@@ -437,46 +443,8 @@ moduleHost.mountRoutes(app, 'widget', 'privacy');
 // an der bisherigen Stelle
 moduleHost.mountRoutes(app, 'widget', 'predictions');
 
-// ── Zuschauerzahl (ADR 0023): Der Server fragt Twitch im festen Takt, Widgets bekommen nur den letzten Stand ──
-const streamViewers = { live: false, viewers: null, updatedAt: null };
-
-async function pollStreamViewers() {
-  // Nur während der Erfassung live fragen; ohne Statistik immer, damit Widgets trotzdem eine Zahl bekommen
-  if (stats.enabled && streamSession.snapshot().status !== 'live') {
-    if (streamViewers.live) Object.assign(streamViewers, { live: false, viewers: null, updatedAt: new Date().toISOString() });
-    return;
-  }
-  try {
-    await getValidAccessToken();
-    const tokens = loadTokens();
-    const res = await twitchApi.get(`/streams?user_id=${tokens.broadcaster_id}`);
-    const live = res.data?.data?.[0];
-    const isLive = Boolean(live && live.type === 'live');
-    Object.assign(streamViewers, { live: isLive, viewers: isLive ? live.viewer_count : null, updatedAt: new Date().toISOString() });
-    if (isLive) streamSession.noteViewers(live.viewer_count);
-    logIfChanged('stream-viewers', '[Zuschauer] Abfrage bei Twitch läuft');
-  } catch (err) {
-    logIfChanged('stream-viewers', `[Zuschauer] Abfrage bei Twitch gescheitert, letzter Stand bleibt: ${err.response?.data?.message || err.message}`, 'warn');
-  }
-}
-setInterval(pollStreamViewers, STREAM_VIEWERS_POLL_MS).unref();
-
-app.get(STREAM_VIEWERS_PATH, (req, res) => {
-  res.json({ live: streamViewers.live, viewers: streamViewers.viewers, updatedAt: streamViewers.updatedAt });
-});
-
-// Glückspilz des Abends (Spec wetten-abstimmungen.md, Schritt 4): Stand des erfassten Streams, ohne Twitch-Anfrage.
-// Nur Namen und Punkte, keine IDs; !privat erscheint als „anonymer Schlaumeier“.
-app.get(STREAM_LUCKY_PATH, (req, res) => {
-  const s = streamSession.snapshot();
-  res.json({
-    stream: s.status,
-    startedAt: s.started_at,
-    luckyBettors: s.lucky_bettors.map(b => ({ name: b.name, net: b.net, bets: b.bets })),
-    bettors: s.bettors,
-    predictions: (s.counters && s.counters.predictions) || 0,
-  });
-});
+// Zuschauerzahl (/api/twitch/stream, ADR 0023) und Glückspilz (/api/stream/lucky): modules/stats, an der bisherigen Stelle
+moduleHost.mountRoutes(app, 'widget', 'stats');
 
 moduleHost.mountRoutes(app, 'widget', 'subgoal');   // Sub-Goal (modules/subgoal): /api/twitch/subcounter, an seiner bisherigen Stelle
 
@@ -596,7 +564,7 @@ app.get(ADMIN_OVERVIEW_PATH, (req, res) => {
     category: state.category(),
     // Unbehandelte asynchrone Fehler seit Start (core/guard.js); nur hier, /status bekommt keine neuen Felder (ADR 0018)
     unhandled_errors: rejectionGuard.stats(),
-    stream: overviewStream(),
+    stream: statsModule.overviewStream(),   // modules/stats
     twitch_api: twitchApi.stats(),
     chat_senders: chatSenderList(),
     chat_results: predictionsModule.chatResultList(),   // Ergebniszeilen (modules/predictions)
@@ -636,57 +604,9 @@ app.get(ADMIN_ERROR_LOG_PATH, (req, res) => {
   res.json({ entries: [...errorLog].reverse(), limit: ERROR_LOG_MAX_ENTRIES });
 });
 
-// Wurde der Bericht des letzten Streams gelöscht, keinen toten Link anbieten
-function withReportState(s) {
-  if (!s || !s.report_id || streamReports.exists(s.report_id)) return s;
-  return { ...s, report_id: null, report_deleted: true };
-}
-
-function statsWithReportState() {
-  const snap = stats.snapshot();
-  return { ...snap, stream: withReportState(snap.stream) };
-}
-
-// Für die Hauptseite: Stand der Stream-Erfassung, Abschlussmeldung und Hinweise
-function overviewStream() {
-  const s = withReportState(streamSession.snapshot());
-  return {
-    status: s.status,
-    started_at: s.started_at,
-    ended_at: s.ended_at,
-    closes_at: s.closes_at,
-    close_reason: s.close_reason,
-    report_id: s.report_id,
-    report_deleted: Boolean(s.report_deleted),
-    warnings: s.status === 'closed' ? reportWarnings(s, config.STREAM_REPORT_SHORT_SECONDS) : [],
-    viewers: { current: streamViewers.live ? streamViewers.viewers : null, updated_at: streamViewers.updatedAt, peak: s.viewers.peak, average: s.viewers.average },
-  };
-}
-
-app.get(ADMIN_STATS_PATH, (req, res) => res.json(statsWithReportState()));
-
-app.get(ADMIN_REPORTS_PATH, (req, res) => res.json({ reports: streamReports.list(), totals: streamReports.totals() }));
-
-// Lesbarer Bericht, zum Öffnen im Browser
-app.get(`${ADMIN_REPORTS_PATH}/:id`, (req, res) => {
-  if (!isReportId(req.params.id)) return res.status(400).json({ error: 'Ungültige Bericht-ID' });
-  const text = streamReports.text(req.params.id);
-  if (text === null) return res.status(404).json({ error: 'Bericht nicht gefunden' });
-  res.set('X-Content-Type-Options', 'nosniff');
-  res.type('text/plain; charset=utf-8').send(text);
-});
-
-app.post(`${ADMIN_REPORTS_PATH}/delete`, requireAdminWrite, express.json({ limit: ADMIN_JSON_LIMIT }), (req, res) => {
-  const id = req.body && req.body.id;
-  if (!isReportId(id)) return res.status(400).json({ error: 'Ungültige Bericht-ID' });
-  if (!streamReports.remove(id)) return res.status(404).json({ error: 'Bericht nicht gefunden' });
-  res.json({ ok: true, id });
-});
-
-app.post(ADMIN_STREAM_CLOSE_PATH, requireAdminWrite, (req, res) => {
-  if (!streamSession.closeManually()) return res.status(409).json({ error: 'Es wird gerade kein Stream erfasst' });
-  res.json({ ok: true, stream: statsWithReportState().stream });
-});
+// Statistik und Berichte der Webkonsole (/api/admin/stats, /api/admin/reports…, /api/admin/stream/close): modules/stats,
+// an der bisherigen Stelle
+moduleHost.mountRoutes(app, 'admin', 'stats');
 
 // Ändernde Aktionen: Browser senden bei POST immer einen Origin-Header, er ist hier Pflicht.
 function requireAdminWrite(req, res, next) {
@@ -779,37 +699,28 @@ const createEventSubSubscription = (sessionId, type, version, condition) => even
 
 // Nach jedem frischen session_welcome
 moduleHost.mountEventSub(eventsub, 'welcome', 'raid');   // Abo channel.raid für eingehende Raids (modules/raid), an der bisherigen Stelle
-eventsub.afterWelcome('stats', subscribeToOutgoingRaid);
+moduleHost.mountEventSub(eventsub, 'welcome', 'stats', [0]);   // Abo ausgehende Raids (modules/stats)
 eventsub.afterWelcome('chat', subscribeToChat);
-eventsub.afterWelcome('stream', subscribeToStreamOnline);
-eventsub.afterWelcome('stats', subscribeToStreamOffline);
+moduleHost.mountEventSub(eventsub, 'welcome', 'stats', [1, 2]);   // Abos stream.online und stream.offline (modules/stats)
 moduleHost.mountEventSub(eventsub, 'welcome', 'predictions', [0, 1]);   // Abos channel.poll.* und channel.prediction.* (modules/predictions)
-eventsub.afterWelcome('stats', subscribeToShoutoutCreate);
+moduleHost.mountEventSub(eventsub, 'welcome', 'stats', [3]);   // Abo channel.shoutout.create (modules/stats)
 moduleHost.mountEventSub(eventsub, 'welcome', 'effects');   // Abos channel.subscribe…, channel.chat.notification, channel.follow (modules/effects)
 eventsub.afterWelcome('state', subscribeToChannelUpdate);
 moduleHost.mountEventSub(eventsub, 'welcome', 'subgoal');   // Goal-Abos und Ausgangsstand (modules/subgoal), an der bisherigen Stelle
 moduleHost.mountEventSub(eventsub, 'welcome', 'predictions', [2, 3]);   // ebenso Ausgangsstand von Wette und Abstimmung (modules/predictions)
 eventsub.afterWelcome('state', () => refreshChannelCategory());
-eventsub.afterWelcome('stats', () => syncStreamWithTwitch());
+moduleHost.mountEventSub(eventsub, 'welcome', 'stats', [4]);   // Abgleich des Stream-Status mit Twitch (modules/stats)
 moduleHost.mountEventSub(eventsub, 'welcome');   // Schritte der übrigen Module
 
 // Empfänger je Ereignistyp
 // Chat-Brücke (modules/chat-bridge) zuerst: eingehende Raids sofort an Verbraucher (die Begrüßung wartet womöglich in der
 // Warteschlange), Chat-Nachrichten weiterleiten und aktive Chatter merken, bevor die Chat-Befehle laufen
 moduleHost.mountEventSub(eventsub, 'handlers', 'chat-bridge');
-// Ausgehender Raid beendet die Stream-Erfassung (Statistik); eingehende begrüßt modules/raid (Empfänger direkt danach)
-eventsub.on('channel.raid', 'stats', evt => {
-  if (evt.from_broadcaster_user_id !== loadTokens()?.broadcaster_id) return;
-  console.log(`Ausgehender Raid zu @${evt.to_broadcaster_user_login}`);
-  streamSession.onRaidOut();
-});
+// Statistik (modules/stats): ausgehender Raid beendet die Erfassung, Chatnachrichten zählen; vor Raid-Begrüßung und Chat-Befehlen
+moduleHost.mountEventSub(eventsub, 'handlers', 'stats', ['channel.raid', 'channel.chat.message']);
 moduleHost.mountEventSub(eventsub, 'handlers', 'raid');
 
 eventsub.on('channel.chat.message', 'chat', async evt => {
-  if (isCountedChatter(evt)) {
-    stats.count('chat_messages');
-    streamSession.noteChatter(evt.chatter_user_id, evt.chatter_user_name || evt.chatter_user_login);
-  }
   await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }, 'raid');   // !raidstats (modules/raid), an der bisherigen Stelle
   await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }, 'privacy');   // !privat (modules/privacy), an der bisherigen Stelle
   await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }, 'bdu');   // !bdu (modules/bdu), an der bisherigen Stelle
@@ -823,26 +734,11 @@ eventsub.on('channel.update', 'state', evt => {
 });
 
 moduleHost.mountEventSub(eventsub, 'handlers', 'predictions');   // channel.poll.* und channel.prediction.* (modules/predictions), vor der Statistik
-eventsub.on('channel.poll.end', 'stats', evt => recordPollEnd(evt));
-eventsub.on('channel.prediction.end', 'stats', evt => recordPredictionEnd(evt));
-eventsub.on('channel.shoutout.create', 'stats', () => stats.count('shoutouts'));
-
-eventsub.on('stream.offline', 'stats', () => {
-  console.log('Twitch meldet: Stream ist offline');
-  streamSession.onOffline();
-});
-
-eventsub.on('stream.online', 'stream', async onlineEvent => {
-  if (!onlineEvent.type || onlineEvent.type === 'live') {
-    const startedBefore = streamSession.snapshot().started_at;
-    streamSession.onOnline({ id: onlineEvent.id, startedAt: onlineEvent.started_at });
-    pollStreamViewers();   // erster Wert gleich zu Beginn, danach im festen Takt
-    // Neue Stream-Session (nicht Wiederaufnahme nach Unterbrechung): Module beginnen von vorn, z. B. Intro-Topics
-    if (streamSession.snapshot().started_at !== startedBefore) events.emit('stream.new');
-  }
-  // danach setzt modules/whitelist die Shoutouts der Session zurück, modules/bdu hebt die Funkstille wegen Tageskontingent auf,
-  // den Sub-Goal-Stand holt modules/subgoal (eigene Empfänger)
-});
+// Statistik (modules/stats): Ende von Abstimmung und Wette, Shoutouts, Stream offline und online (Erfassung, stream.new),
+// nach den Empfängern von Wette und Abstimmung und vor denen von Whitelist, BdU und Sub-Goal
+moduleHost.mountEventSub(eventsub, 'handlers', 'stats', ['channel.poll.end', 'channel.prediction.end', 'channel.shoutout.create', 'stream.offline', 'stream.online']);
+// danach setzt modules/whitelist die Shoutouts der Session zurück, modules/bdu hebt die Funkstille wegen Tageskontingent auf,
+// den Sub-Goal-Stand holt modules/subgoal (eigene Empfänger)
 moduleHost.mountEventSub(eventsub, 'handlers', 'whitelist');   // channel.chat.message und stream.online (modules/whitelist), an der bisherigen Stelle
 moduleHost.mountEventSub(eventsub, 'handlers', 'bdu');   // stream.online (modules/bdu), an der bisherigen Stelle
 
@@ -851,75 +747,6 @@ moduleHost.mountEventSub(eventsub, 'handlers', 'effects');
 
 // Empfänger der Module (z. B. modules/subgoal: channel.goal.*, stream.online), jeweils nach denen von server.js
 moduleHost.mountEventSub(eventsub, 'handlers');
-
-// Twitch erlaubt je Abo nur from_ oder to_broadcaster_user_id, deshalb ein zweites Abo. Ein Raid beendet die Stream-Erfassung (ADR 0019).
-async function subscribeToOutgoingRaid(sessionId) {
-  try {
-    await getValidAccessToken();
-    const tokens = loadTokens();
-    await createEventSubSubscription(sessionId, 'channel.raid', '1', { from_broadcaster_user_id: tokens.broadcaster_id });
-    console.log('Subscription für ausgehende Raids aktiv');
-  } catch (err) {
-    console.error('Fehler beim Abonnieren der ausgehenden Raids:', err.response?.data || err.message);
-  }
-}
-
-async function subscribeToStreamOffline(sessionId) {
-  try {
-    await getValidAccessToken();
-    const tokens = loadTokens();
-    await createEventSubSubscription(sessionId, 'stream.offline', '1', { broadcaster_user_id: tokens.broadcaster_id });
-    console.log('Stream-Offline-Subscription aktiv (für die Statistik)');
-  } catch (err) {
-    console.error('Fehler beim Abonnieren von stream.offline:', err.response?.data || err.message);
-  }
-}
-
-// Nur für die Statistik: Fehlt ein Scope, steht das einmal im Fehlerprotokoll, der Rest läuft weiter.
-async function subscribeForStats(sessionId, type, condition) {
-  try {
-    await createEventSubSubscription(sessionId, type, '1', condition);
-    console.log(`${type}-Subscription aktiv (für die Statistik)`);
-  } catch (err) {
-    console.error(`Fehler beim Abonnieren von ${type}:`, err.response?.data || err.message);
-  }
-}
-
-async function subscribeToShoutoutCreate(sessionId) {
-  const { broadcaster_id: id } = loadTokens();
-  await subscribeForStats(sessionId, 'channel.shoutout.create', { broadcaster_user_id: id, moderator_user_id: id });
-}
-
-function recordPollEnd(evt) {
-  if (evt.status !== 'completed' && evt.status !== 'terminated') return;   // „archived“ meldet dieselbe Abstimmung noch einmal
-  const choices = evt.choices || [];
-  stats.count('polls');
-  stats.count('poll_votes', choices.reduce((sum, c) => sum + (c.votes || 0), 0));
-  const perVote = evt.channel_points_voting?.amount_per_vote || 0;
-  stats.count('channel_points', choices.reduce((sum, c) => sum + (c.channel_points_votes || 0), 0) * perVote);
-}
-
-function recordPredictionEnd(evt) {
-  if (evt.status !== 'resolved') return;   // bei „canceled“ gibt Twitch die Punkte zurück
-  const outcomes = evt.outcomes || [];
-  stats.count('predictions');
-  stats.count('prediction_users', outcomes.reduce((sum, o) => sum + (o.users || 0), 0));
-  stats.count('channel_points', outcomes.reduce((sum, o) => sum + (o.channel_points || 0), 0));
-  streamSession.notePrediction(evt);   // Glückspilz des Abends (Spec wetten-abstimmungen.md, Schritt 4)
-}
-
-// Beim Verbinden: Ereignisse während einer Lücke könnten fehlen (ADR 0019).
-async function syncStreamWithTwitch() {
-  try {
-    await getValidAccessToken();
-    const tokens = loadTokens();
-    const res = await twitchApi.get(`/streams?user_id=${tokens.broadcaster_id}`);
-    const live = res.data?.data?.[0];
-    streamSession.reconcile(live && live.type === 'live' ? { id: live.id, startedAt: live.started_at } : null);
-  } catch (err) {
-    console.warn('[Statistik] Abgleich des Stream-Status gescheitert:', err.response?.data || err.message);
-  }
-}
 
 async function subscribeToChat(sessionId) {
   try {
@@ -930,24 +757,6 @@ async function subscribeToChat(sessionId) {
   } catch (err) {
     console.error('Fehler beim Abonnieren von channel.chat.message:', err.response?.data || err.message);
   }
-}
-
-async function subscribeToStreamOnline(sessionId) {
-  try {
-    await getValidAccessToken();
-    const tokens = loadTokens();
-    await createEventSubSubscription(sessionId, 'stream.online', '1', { broadcaster_user_id: tokens.broadcaster_id });
-    console.log('Stream-Online-Subscription aktiv (für Whitelist-Reset & Sub-Goal-Refresh)');
-  } catch (err) {
-    console.error('Fehler beim Abonnieren von stream.online:', err.response?.data || err.message);
-  }
-}
-
-// Broadcaster, genutzte Chat-Bots und Nachrichten aus fremden Kanälen (Shared Chat) zählen nicht (ADR 0019)
-function isCountedChatter(evt) {
-  if (evt.source_broadcaster_user_id && evt.source_broadcaster_user_id !== evt.broadcaster_user_id) return false;
-  if (evt.chatter_user_id === evt.broadcaster_user_id) return false;
-  return !STATS_EXCLUDED_CHATTERS.includes(String(evt.chatter_user_login).toLowerCase());
 }
 
 function isModOrBroadcaster(evt) {
