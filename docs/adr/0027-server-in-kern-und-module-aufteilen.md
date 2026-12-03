@@ -487,3 +487,15 @@ Ergänzt „Während des Umbaus“:
   - Das zieht mit `admin` um.
 - **`HTTP_QUIET_WIDGET_PATHS` entfällt:** Die beiden letzten Leseendpunkte (`/api/twitch/stream`, `/api/stream/lucky`) meldet das Modul über `quiet` an.
 - **Z11:** Die Szenarien `statistik`, `zuschauer` und `glueckspilz` in `admin-test` warten auf Ergebnisse. Neu ist `settle()` für Zustellungen, die ein Szenario nicht einzeln abwartet. Auf die gebündelten Effekte wartet der Test über den Zähler statt 3,5 s fest.
+
+**Präzisiert beim Umzug von `admin` (04.12.2026), von Claude festgelegt:**
+- **Admin-Schutz im Kern:** `requireAdminApi`, `requireAdminWrite` und der Schutz der Seite liegen in `core/http.js`. Hinge der Schutz am Modul `admin`, stünden die Admin-Endpunkte der übrigen Module ohne dieses Modul offen.
+- **Neue Haken `statusFields` und `overviewFields`:** Sie ersetzen die Übergangslösungen, über die `server.js` Felder für `/status` und Übersicht aus sieben Modulen las. Die Felder bleiben an ihrer Stelle im Vertrag, also direkt in der Antwort statt unter dem Namen des Moduls.
+- **Fehler bleiben beim Modul:** Wirft `overview`, `overviewFields` oder `statusFields`, fehlt nur der Teil dieses Moduls. Die Webkonsole fragt alle paar Sekunden ab, deshalb erscheint derselbe Fehler nur einmal im Log.
+- **Routen in Teilen:** `routes.admin` darf eine Liste sein, `mountRoutes(app, phase, name, teile)` hängt einzelne Teile an ihrer alten Stelle ein. Das ist ein Übergang wie die übrigen Namen.
+- **Was in `server.js` bleibt:**
+  - Verdrahtung von Kern und Modulen, Start
+  - die Konsolenbefehle `help`, `http` und `bot`; sie kommen mit `core/console.js`
+  - Twitch-Kategorie und das Chat-Abo
+  - `/api/deck` und die Startanzeige
+- **Z11 abgeschlossen:** Auch die Szenarien der Webkonsole warten auf Ergebnisse. Fest sind nur noch echte Fristen und Prüfungen, dass etwas nicht oder genau einmal geschieht.

@@ -370,8 +370,8 @@ function createRaidModule(ctx) {
       afterWelcome: [subscribeToRaid],
       on: { 'channel.raid': onRaid },
     },
-    // Übergang, solange /status in server.js steht: Länge der Warteschlange (raid_queue_length)
-    queueLength: () => raidQueue.length,
+    // Für /status und die Webkonsole: Länge der Warteschlange
+    statusFields: () => ({ raid_queue_length: raidQueue.length }),
   };
 }
 

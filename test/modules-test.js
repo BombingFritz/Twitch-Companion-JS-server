@@ -232,6 +232,33 @@ check('M28 Empfänger einzelner Ereignistypen an der alten Stelle; ohne Namen da
   && typeAgain.includes('schon eingehängt') && typeMissing.includes('keinen Empfänger für x.fehlt') && typeLate.includes('kommt zu spät'),
   JSON.stringify({ handlerOrder, typeAgain, typeMissing, typeLate }));
 
+// Beiträge zu /status und Übersicht, Routen in Teilen, mehrere stille Regeln (Schritt 4, admin)
+{
+  const realError = console.error, errors = [];
+  console.error = (...a) => errors.push(a.join(' '));
+  const host = createModuleHost();
+  const mounted = [];
+  host.add({ name: 'eins', statusFields: () => ({ a_count: 1 }), overviewFields: () => ({ stream: 'live' }), overview: () => ({ x: 1 }),
+    routes: { admin: [() => mounted.push('eins-0'), () => mounted.push('eins-1'), () => mounted.push('eins-2')] },
+    quiet: [{ paths: ['/api/a'] }, { paths: ['/api/admin/b'], debug: () => false }] });
+  host.add({ name: 'kaputt', statusFields: () => { throw new Error('defekt'); }, overview: () => { throw new Error('defekt'); }, routes: { admin: () => mounted.push('kaputt') } });
+  host.add({ name: 'zwei', statusFields: () => ({ b_count: 2 }) });
+  const status = [host.statusFields(), host.statusFields()], ov = host.overview(), ovFields = host.overviewFields();
+  host.mountRoutes({}, 'admin', 'eins', [1]);
+  mounted.push('server');
+  let partAgain = ''; try { host.mountRoutes({}, 'admin', 'eins', [1]); } catch (err) { partAgain = err.message; }
+  let partMissing = ''; try { host.mountRoutes({}, 'admin', 'eins', [7]); } catch (err) { partMissing = err.message; }
+  host.mountRoutes({}, 'admin');   // ohne Namen: nur noch die übrigen Teile
+  console.error = realError;
+  const quietAt = (p, debug) => host.isQuiet({ method: 'GET', path: p }, { statusCode: 200 }, debug);
+  check('M29 statusFields und overviewFields zusammengeführt; Fehler eines Moduls lässt nur dessen Teil weg, Logzeile einmal',
+    JSON.stringify(status[1]) === '{"a_count":1,"b_count":2}' && JSON.stringify(ovFields) === '{"stream":"live"}' && JSON.stringify(ov) === '{"eins":{"x":1}}'
+    && errors.filter(e => e.includes('kaputt') && e.includes('statusFields')).length === 1, JSON.stringify({ status, ov, ovFields, errors }));
+  check('M30 Routen in Teilen an der alten Stelle, danach nicht doppelt; doppelt oder fehlend wirft; mehrere stille Regeln je Modul',
+    mounted.join() === 'eins-1,server,eins-0,eins-2,kaputt' && partAgain.includes('schon eingehängt') && partMissing.includes('keinen Routen-Teil 7')
+    && quietAt('/api/a', false) && !quietAt('/api/a', true) && quietAt('/api/admin/b', true) && !quietAt('/api/c', false), JSON.stringify({ mounted, partAgain, partMissing }));
+}
+
 // Lebenszyklus start/stop (Schritt 4, erstes Modul mit eigenem Timer): mit Namen an der alten Stelle, ohne Namen die übrigen,
 // danach geschlossen; stop für alle; Fehler mit Modulname, die übrigen laufen weiter
 const lifeChecks = async () => {

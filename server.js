@@ -1,11 +1,8 @@
 const express = require('express');
 const axios = require('axios');
-const fs = require('fs');
-const path = require('path');
 const http = require('http');
 const readline = require('readline');
 const WebSocket = require('ws');
-const { wasRecentlyTriggered } = require('./lib/recent');
 // Kern (ADR 0027): Konfiguration, Speichern, Log, HTTP-Zugriffsschutz
 const config = require('./core/config');
 const { writeJsonAtomic, writeTextAtomic } = require('./core/store');
@@ -33,7 +30,8 @@ const { createPredictionsModule } = require('./modules/predictions');
 const { createEffectsModule } = require('./modules/effects');
 const { createChatBridgeModule } = require('./modules/chat-bridge');
 const { createRaidModule } = require('./modules/raid');
-const { createStatsModule, ADMIN_STATS_PATH, ADMIN_REPORTS_PATH } = require('./modules/stats');
+const { createStatsModule } = require('./modules/stats');
+const { createAdminModule, ADMIN_PAGE_PATH } = require('./modules/admin');
 const { isCountedChatter } = require('./lib/stats');
 
 const app = express();
@@ -97,27 +95,8 @@ const SERVER_HOST_V6 = '::1';
 
 // EventSub-WebSocket: Adresse, Keepalive und Wiederverbindung in core/config.js und core/eventsub.js
 
-// Webkonsole (siehe ADR 0018 und docs/specs/webkonsole.md)
-const ADMIN_DIR = path.join(__dirname, 'public', 'admin');   // nur dieser Ordner wird ausgeliefert, nie der Server-Ordner
-const ADMIN_PAGE_PATH = '/TwitchCompanionAdmin';  // Adresse der Webkonsole im Browser (Groß-/Kleinschreibung egal)
-const ADMIN_OVERVIEW_PATH = '/api/admin/overview';
-const ADMIN_POLL_MS = 5000;                       // so oft holt die Hauptseite neue Werte
-const ADMIN_RECENT_EFFECTS = 5;                   // so viele letzte Effekte zeigt die Hauptseite
-const ADMIN_CSP = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
-const ADMIN_SHUTDOWN_PATH = '/api/admin/server/shutdown';
-const ADMIN_RESTART_PATH = '/api/admin/server/restart';
-const ADMIN_EXIT_DELAY_MS = 300;                  // Zeit für die Antwort an die Seite, bevor der Prozess endet
-const SERVER_RESTART_EXIT_CODE = 75;              // AuthServer.cmd startet den Server nur bei diesem Code neu
+// Webkonsole (ADR 0018, docs/specs/webkonsole.md): Modul modules/admin (ADR 0027), Konstanten dort; Schutz in core/http.js
 const SERVER_SUPERVISED = process.env.TWITCH_COMPANION_SUPERVISED === '1';  // gesetzt von AuthServer.cmd
-const ADMIN_LOG_STREAM_PATH = '/api/admin/log/stream';
-const ADMIN_LOG_PING_MS = 30 * 1000;              // Lebenszeichen auf der Live-Log-Verbindung
-const ADMIN_ERROR_LOG_PATH = '/api/admin/log/errors';
-// Schalter und Fristen der Statistik (STATS_ENABLED, STREAM_*): core/config.js und core/stats.js
-// Statistik der Webkonsole, Berichte, Zuschauerzahl und Glückspilz: Modul modules/stats (ADR 0027), Konstanten dort
-// Leseendpunkte, die Widgets im Takt abfragen, melden die Module selbst an (Haken quiet). /token bleibt sichtbar, ebenso jede Antwort ab 400.
-// Chatter, die nicht zählen (STATS_EXCLUDED_CHATTERS): core/config.js
-const ADMIN_MODULES_PATH = '/api/admin/modules';
-const ADMIN_CHAT_SENDER_PATH = '/api/admin/chat/sender';   // Absender je Chat-Funktion (Spec bot-account.md)
 const ADMIN_JSON_LIMIT = '1kb';                   // Webkonsole-Aktionen senden nur kurze JSON-Objekte
 
 // BdU-Chat (!BdU, ADR 0014, docs/specs/bdu-chat.md): Modul modules/bdu (ADR 0027), Konstanten dort
@@ -146,7 +125,7 @@ const state = createState({
   writeJson: writeJsonAtomic,
   isLive: () => stats.session.snapshot().status === 'live',   // stats entsteht erst danach, weil es die !privat-Liste braucht
 });
-const { isPrivateUser, switchModule, stateLabel: moduleStateLabel } = state;
+const { isPrivateUser, stateLabel: moduleStateLabel } = state;
 
 // Statistik als Kerndienst (core/stats.js): Zähler, Stream-Ablauf samt stream_stats.json, Berichte.
 // Vor dem Umhüllen von console, zählt die Fehler mit.
@@ -174,24 +153,15 @@ const log = createLog({
   onError: () => stats.count('errors'),
 });
 log.installConsole();
-const { buffer: logBuffer, clients: logClients, errorLog, writeEntry: writeLogEntry, logIfChanged } = log;
+const { logIfChanged } = log;
 
 // Unbehandelte asynchrone Fehler (core/guard.js, ADR 0027, Nachtrag, Abschnitt 10): loggen und zählen statt beenden
 const rejectionGuard = createRejectionGuard({ sanitize: log.sanitize });
 rejectionGuard.install();
 
 // HTTP-Protokoll und Zugriffsschutz (core/http.js, ADR 0013): Herkunft, CORS, no-store, nur lokale Aufrufe.
-// Welche erfolgreichen Abrufe still bleiben, legt diese Regel fest; sie zieht mit den Modulen um (ADR 0027).
+// Welche erfolgreichen Abrufe still bleiben, melden die Module an (Haken quiet).
 let httpDebug = false;   // Konsolenbefehl "http debug on": auch erfolgreiche Abrufe der Widget-Leseendpunkte protokollieren (bis Neustart)
-
-function isQuietRequest(req, res) {
-  // Die Webkonsole fragt alle paar Sekunden ab; erfolgreiche Abfragen würden die Konsole fluten.
-  if (req.method === 'GET' && [ADMIN_OVERVIEW_PATH, ADMIN_STATS_PATH, ADMIN_REPORTS_PATH].includes(req.path) && res.statusCode === 200) return true;
-  // Widgets fragen ihre Leseendpunkte alle 2–5 s ab: erfolgreiche Abrufe nur im Testmodus (http debug on). Fehler bleiben sichtbar.
-  // Stille Abrufe der Module (Haken quiet): Leseendpunkte wie oben, Intro-Topics mit eigenem Testmodus ("topics debug on")
-  if (moduleHost.isQuiet(req, res, httpDebug)) return true;
-  return false;
-}
 
 const access = createAccess({
   port: PORT,
@@ -201,9 +171,9 @@ const access = createAccess({
   loopbackHostnames: config.LOOPBACK_HOSTNAMES,
   logIfChanged,
 });
-app.use(access.requestLogger(isQuietRequest));
+app.use(access.requestLogger((req, res) => moduleHost.isQuiet(req, res, httpDebug)));
 access.install(app);
-const { corsAllowAll, allowedOrigins, isLoopbackRequest, hasLoopbackHost, requireLocalRequest, isLocalWidgetRequest } = access;
+const { corsAllowAll, allowedOrigins, isLocalWidgetRequest, requireAdminWrite } = access;
 
 // ═══════════════════════════════════════════════════════════════════
 // TOKENS, LOGIN, BOT-FREIGABE, TWITCH-ZUGRIFF (core/auth.js; ADR 0013, 0017, 0024, 0027)
@@ -234,7 +204,7 @@ const chat = createChat({
   auth,
   onBotMessageSent: () => stats.count('bot_messages'),
 });
-const { sendChatMessage, sendShoutout, setChatSender, chatSenderList, botFeatures, botFeatureLabels, printChatSenders, printBotStatus } = chat;
+const { sendChatMessage, sendShoutout, setChatSender, botFeatureLabels, printChatSenders, printBotStatus } = chat;
 
 // Ergebniszeilen für Wette und Abstimmung (Schalter, chat_results.json): modules/predictions
 
@@ -293,8 +263,8 @@ moduleHost.add(createSubgoalModule({
   writeJson: writeJsonAtomic,
   logIfChanged,
 }));
-// BdU-Chat (ADR 0027, Schritt 4); /status und die Webkonsole lesen widgetConnected() und silenceUntilText()
-const bduModule = moduleHost.add(createBduModule({
+// BdU-Chat (ADR 0027, Schritt 4)
+moduleHost.add(createBduModule({
   state,
   sendChat: sendChatMessage,
   stats,
@@ -307,8 +277,8 @@ const privacyNames = createPrivacyNames({
   cacheMs: config.PRIVACY_NAMES_CACHE_MS,
   logIfChanged,
 });
-// UBOAT-Soldbuch (ADR 0027, Schritt 4). Übergang, solange /status, Kategorie-Logzeile und Startzeile hier stehen: server.js liest
-// über uboatModule (statusFields, categoryNote, startLine). Neue Spielstände und Zuordnungen meldet das Modul als 'uboat.crew'.
+// UBOAT-Soldbuch (ADR 0027, Schritt 4). Übergang, solange Kategorie-Logzeile und Startzeile hier stehen: server.js liest
+// über uboatModule (categoryNote, startLine). Neue Spielstände und Zuordnungen meldet das Modul als 'uboat.crew'.
 const uboatModule = moduleHost.add(createUboatModule({
   state,
   sendChat: sendChatMessage,
@@ -319,7 +289,7 @@ const uboatModule = moduleHost.add(createUboatModule({
   isPrivateLogin: privacyNames.isPrivateLogin,
 }));
 // Whitelist (ADR 0015, ADR 0027 Schritt 4); den Merker der Shoutouts dieser Session teilt es mit der Raid-Begrüßung (core/state.js)
-const whitelistModule = moduleHost.add(createWhitelistModule({
+moduleHost.add(createWhitelistModule({
   state,
   sendChat: sendChatMessage,
   sendShoutout,
@@ -341,8 +311,8 @@ moduleHost.add(createPrivacyModule({
   privacyFile: config.PRIVACY_FILE,
 }));
 // Chat-Brücke (ADR 0025, ADR 0027 Schritt 4): hier angemeldet, damit sie 'privacy.changed' wie bisher als Erste bekommt.
-// Den Endstand einer Abstimmung bekommt sie als 'poll.result' von modules/predictions. Übergang: chat_bridge in der Übersicht über clientList().
-const chatBridgeModule = moduleHost.add(createChatBridgeModule({
+// Den Endstand einer Abstimmung bekommt sie als 'poll.result' von modules/predictions.
+moduleHost.add(createChatBridgeModule({
   state,
   isLocalWidgetRequest,
   version: APP_VERSION,
@@ -370,7 +340,7 @@ const karteiModule = moduleHost.add(createKarteiModule({
 }));
 // Wette und Abstimmung (Spec wetten-abstimmungen.md; Teil C der Chat-Brücke), ADR 0027 Schritt 4. Den Endstand einer Abstimmung
 // für einen Verbraucher meldet es als 'poll.result'; zustellen kann nur die Chat-Brücke (modules/chat-bridge).
-const predictionsModule = moduleHost.add(createPredictionsModule({
+moduleHost.add(createPredictionsModule({
   state,
   events,
   twitch: { twitchApi, getValidAccessToken, loadTokens },
@@ -393,8 +363,8 @@ moduleHost.add(createEffectsModule({
   adminJsonLimit: ADMIN_JSON_LIMIT,
 }));
 // Raid-Begrüßung, Shoutout nach dem Raid, Raid-Statistik und !raidstats (ADR 0012, ADR 0027 Schritt 4). Den Merker der Shoutouts
-// teilt es mit der Whitelist (core/state.js). Übergang, solange /status hier steht: raid_queue_length über queueLength().
-const raidModule = moduleHost.add(createRaidModule({
+// teilt es mit der Whitelist (core/state.js).
+moduleHost.add(createRaidModule({
   state,
   stats,
   twitch: { twitchApi, getValidAccessToken, loadTokens },
@@ -404,9 +374,8 @@ const raidModule = moduleHost.add(createRaidModule({
   writeJson: writeJsonAtomic,
   isMod: isModOrBroadcaster,
 }));
-// Statistik: Bedienteile des Kerndienstes core/stats.js (ADR 0019, 0023, ADR 0027 Schritt 4). Übergang, solange die Übersicht
-// hier steht: Feld stream über overviewStream().
-const statsModule = moduleHost.add(createStatsModule({
+// Statistik: Bedienteile des Kerndienstes core/stats.js (ADR 0019, 0023, ADR 0027 Schritt 4)
+moduleHost.add(createStatsModule({
   stats,
   events,
   twitch: { twitchApi, getValidAccessToken, loadTokens },
@@ -416,6 +385,26 @@ const statsModule = moduleHost.add(createStatsModule({
   reportShortSeconds: config.STREAM_REPORT_SHORT_SECONDS,
   requireAdminWrite,
   adminJsonLimit: ADMIN_JSON_LIMIT,
+}));
+// Webkonsole (ADR 0018, ADR 0027 Schritt 4): sammelt nur ein, was Kern und Module melden (parts)
+moduleHost.add(createAdminModule({
+  server: { version: APP_VERSION, port: PORT, startedAt: SERVER_STARTED_AT, supervised: SERVER_SUPERVISED, haConfigured: Boolean(HA_WEBHOOK_URL) },
+  access,
+  adminJsonLimit: ADMIN_JSON_LIMIT,
+  log,
+  errorLogMax: ERROR_LOG_MAX_ENTRIES,
+  state,
+  chat,
+  chatSenderValues: CHAT_SENDER_VALUES,
+  auth: { loadTokens, loadBotConfig, twitchApi },
+  eventsubConnected: () => eventsub.isConnected(),
+  unhandledErrors: () => rejectionGuard.stats(),
+  parts: { statusFields: moduleHost.statusFields, overviewFields: moduleHost.overviewFields, overview: moduleHost.overview },
+  beforeExit: () => {
+    streamSession.flush();
+    moduleHost.stop();   // Timer und Dateibeobachtung der Module beenden (ADR 0027, Abschnitt 7)
+    auth.stop();         // Prüftimer der Tokens
+  },
 }));
 
 // Textbausteine der Raid-Begrüßung: Modul modules/raid (ADR 0027)
@@ -474,171 +463,36 @@ app.get(DECK_PATH, (req, res) => {
 // UBOAT-Soldbuch (modules/uboat): /api/uboat/crew
 moduleHost.mountRoutes(app, 'widget', 'uboat');
 
-// Endpunkte der übrigen Module für Widgets und Stream Deck (heute keine; jedes umgezogene Modul hängt oben an seiner Stelle)
+// Stream-Kartei (modules/kartei): POST /api/kartei/rimworld; danach /status (modules/admin), an der bisherigen Stelle
+moduleHost.mountRoutes(app, 'widget', 'kartei');
+moduleHost.mountRoutes(app, 'widget', 'admin');
+
+// Endpunkte der übrigen Module für Widgets und Stream Deck (heute keine; jedes Modul hängt oben an seiner Stelle)
 moduleHost.mountRoutes(app, 'widget');
-
-// Anmeldestand für /status und die Webkonsole (setzt vorhandene Tokens voraus)
-function buildAuthStatus(tokens) {
-  const expiresAt = tokens.expires_at || (tokens.obtained_at + tokens.expires_in * 1000);
-  const remainingSeconds = Math.floor((expiresAt - Date.now()) / 1000);
-  return {
-    authenticated: true,
-    broadcaster_id: tokens.broadcaster_id,
-    broadcaster_name: tokens.broadcaster_name,
-    token_valid: remainingSeconds > 0,
-    expires_in_seconds: remainingSeconds,
-    expires_in_minutes: Math.floor(remainingSeconds / 60),
-    auto_refresh: true
-  };
-}
-
-// Laufzeitwerte für /status und die Webkonsole
-function buildRuntimeStatus() {
-  return {
-    eventsub_connected: eventsub.isConnected(),
-    raid_queue_length: raidModule.queueLength(),   // modules/raid
-    whitelist_count: whitelistModule.count(),
-    effect_mode: effects.mode(),
-    effect_queue_length: effects.queueLength(),
-    allowed_origins: corsAllowAll ? '*' : [...allowedOrigins],
-    modules: state.moduleSwitches(),
-    bot_configured: Boolean(loadBotConfig()),
-    bot_login: loadBotConfig()?.bot_login || null,
-    bot_features: botFeatures(),
-    bdu_widget_connected: bduModule.widgetConnected(),
-    bdu_silence_until: bduModule.silenceUntilText(),   // räumt eine abgelaufene Funkstille ab (K9)
-    ...uboatModule.statusFields(),   // uboat_enabled, uboat_active, uboat_save, uboat_saved_at
-    pid: process.pid,
-    started_at: SERVER_STARTED_AT
-  };
-}
-
-app.get('/status', (req, res) => {
-  const tokens = loadTokens();
-  if (!tokens) {
-    return res.json({ authenticated: false, message: 'Keine Tokens vorhanden. Bitte login durchführen.', pid: process.pid, started_at: SERVER_STARTED_AT });
-  }
-  res.json({ ...buildAuthStatus(tokens), ...buildRuntimeStatus() });
-});
 
 // ═══════════════════════════════════════════════════════════════════
 // WEBKONSOLE – nur am Streaming-PC (ADR 0018, docs/specs/webkonsole.md)
 // ═══════════════════════════════════════════════════════════════════
 
-// Strenger als die allgemeine Herkünfte-Liste (ADR 0013): "null" senden auch abgeschottete
-// iframes fremder Seiten, und CORS_ORIGINS=* darf die Konsole nicht öffnen.
-const adminOrigins = new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]);
+// Schutz für alles unter /api/admin (core/http.js), vor allen Endpunkten der Module
+app.use('/api/admin', access.requireAdminApi);
 
-function requireAdminApi(req, res, next) {
-  if (!requireLocalRequest(req, res, '/api/admin')) return;
-  const origin = req.headers.origin;
-  if (origin !== undefined && !adminOrigins.has(origin)) {
-    logIfChanged(`admin-origin-blocked:${origin}`, `[Zugriffsschutz] Webkonsole: Anfrage von Herkunft "${origin}" abgelehnt (${req.method} ${req.path}).`, 'warn');
-    return res.status(403).json({ error: 'Herkunft nicht erlaubt', origin });
-  }
-  next();
-}
-
-function requireAdminPage(req, res, next) {
-  if (!requireLocalRequest(req, res, ADMIN_PAGE_PATH)) return;
-  res.set('Content-Security-Policy', ADMIN_CSP);
-  res.set('X-Content-Type-Options', 'nosniff');
-  next();
-}
-
-app.use('/api/admin', requireAdminApi);
-app.use(ADMIN_PAGE_PATH, requireAdminPage, express.static(ADMIN_DIR, { dotfiles: 'ignore' }));
-
-app.get(ADMIN_OVERVIEW_PATH, (req, res) => {
-  const tokens = loadTokens();
-  const { broadcaster_id, ...auth } = tokens ? buildAuthStatus(tokens) : { authenticated: false };
-  const { allowed_origins, ...runtime } = buildRuntimeStatus();
-  res.json({
-    ...auth,
-    ...runtime,
-    version: APP_VERSION,
-    port: Number(PORT),
-    poll_ms: ADMIN_POLL_MS,
-    can_restart: SERVER_SUPERVISED,
-    ha_webhook_configured: Boolean(HA_WEBHOOK_URL),
-    category: state.category(),
-    // Unbehandelte asynchrone Fehler seit Start (core/guard.js); nur hier, /status bekommt keine neuen Felder (ADR 0018)
-    unhandled_errors: rejectionGuard.stats(),
-    stream: statsModule.overviewStream(),   // modules/stats
-    twitch_api: twitchApi.stats(),
-    chat_senders: chatSenderList(),
-    chat_results: predictionsModule.chatResultList(),   // Ergebniszeilen (modules/predictions)
-    // Chat-Brücke (ADR 0025): wer gerade verbunden ist, für das Licht in der Webkonsole (Name und Version folgen mit #70)
-    chat_bridge: { clients: chatBridgeModule.clientList() },   // modules/chat-bridge
-    recent_effects: effects.eventLog().slice(-ADMIN_RECENT_EFFECTS).reverse().map(e => ({
-      type: e.type,
-      count: e.count,
-      userName: e.userName || null,
-      giftCount: e.giftCount || null,
-      skipped: Boolean(e.skippedManualTimeout),
-      timestamp: e.timestamp
-    })),
-    ...moduleHost.overview(),   // je Modul unter seinem Namen, z. B. topics: {visible, step, total, complete, current, clients}, subgoal: {current, target, title, status, lastUpdated}
-  });
-});
-
-// Liefert zuerst den Puffer, danach jede neue Zeile. Die Seite erkennt Doppelte an der id.
-app.get(ADMIN_LOG_STREAM_PATH, (req, res) => {
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream; charset=utf-8',
-    'Cache-Control': 'no-store',
-    'Connection': 'keep-alive'
-  });
-  res.write('retry: 5000\n\n');
-  res.write(`event: hello\ndata: ${JSON.stringify({ pid: process.pid, started_at: SERVER_STARTED_AT })}\n\n`);
-  logBuffer.forEach(entry => writeLogEntry(res, entry));
-  const ping = setInterval(() => res.write(': ping\n\n'), ADMIN_LOG_PING_MS);
-  logClients.add(res);
-  req.on('close', () => {
-    clearInterval(ping);
-    logClients.delete(res);
-  });
-});
-
-app.get(ADMIN_ERROR_LOG_PATH, (req, res) => {
-  res.json({ entries: [...errorLog].reverse(), limit: ERROR_LOG_MAX_ENTRIES });
-});
+// Webkonsole (modules/admin): Seite, Übersicht, Live-Log, Fehlerprotokoll; die übrigen Teile unten an ihrer bisherigen Stelle
+moduleHost.mountRoutes(app, 'admin', 'admin', [0]);
 
 // Statistik und Berichte der Webkonsole (/api/admin/stats, /api/admin/reports…, /api/admin/stream/close): modules/stats,
 // an der bisherigen Stelle
 moduleHost.mountRoutes(app, 'admin', 'stats');
 
-// Ändernde Aktionen: Browser senden bei POST immer einen Origin-Header, er ist hier Pflicht.
-function requireAdminWrite(req, res, next) {
-  if (!adminOrigins.has(req.headers.origin)) {
-    logIfChanged(`admin-write-blocked:${req.headers.origin}`, `[Zugriffsschutz] Webkonsole: ${req.method} ${req.path} ohne eigene Herkunft abgelehnt.`, 'warn');
-    return res.status(403).json({ error: 'Herkunft fehlt oder ist nicht erlaubt' });
-  }
-  if (!req.is('application/json')) return res.status(415).json({ error: 'JSON erwartet' });
-  next();
-}
-
 // Whitelist (modules/whitelist): /api/admin/whitelist, …/add, …/remove, an der bisherigen Stelle
 moduleHost.mountRoutes(app, 'admin', 'whitelist');
 
-app.post(ADMIN_MODULES_PATH, requireAdminWrite, express.json({ limit: ADMIN_JSON_LIMIT }), (req, res) => {
-  const { module: key, enabled } = req.body || {};
-  if (typeof key !== 'string' || !state.hasModule(key)) return res.status(400).json({ error: 'Unbekanntes Modul' });
-  if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'enabled muss true oder false sein' });
-  const changed = switchModule(key, enabled);
-  res.json({ ok: true, changed, modules: state.moduleSwitches() });
-});
+moduleHost.mountRoutes(app, 'admin', 'admin', [1]);   // POST /api/admin/modules (modules/admin)
 
 // Stream-Kartei (modules/kartei): POST /api/admin/kartei/publish, an der bisherigen Stelle
 moduleHost.mountRoutes(app, 'admin', 'kartei');
 
-app.post(ADMIN_CHAT_SENDER_PATH, requireAdminWrite, express.json({ limit: ADMIN_JSON_LIMIT }), (req, res) => {
-  const { feature, sender } = req.body || {};
-  if (typeof feature !== 'string' || !chat.hasFeature(feature)) return res.status(400).json({ error: 'Unbekannte Chat-Funktion' });
-  if (!CHAT_SENDER_VALUES.includes(sender)) return res.status(400).json({ error: 'sender muss bot oder broadcaster sein' });
-  const changed = setChatSender(feature, sender, 'Webkonsole');
-  res.json({ ok: true, changed, chat_senders: chatSenderList() });
-});
+moduleHost.mountRoutes(app, 'admin', 'admin', [2]);   // POST /api/admin/chat/sender (modules/admin)
 
 // Ergebniszeilen an/aus (modules/predictions): POST /api/admin/chat/results, an der bisherigen Stelle
 moduleHost.mountRoutes(app, 'admin', 'predictions');
@@ -649,30 +503,8 @@ moduleHost.mountRoutes(app, 'admin', 'topics');
 // Effekte (modules/effects): POST /api/admin/effects/mode, an der bisherigen Stelle
 moduleHost.mountRoutes(app, 'admin', 'effects');
 
-// Endpunkte der übrigen Module für die Webkonsole (heute keine; jedes umgezogene Modul hängt oben an seiner Stelle)
+// Beenden und Neustart (modules/admin, letzter Teil) und Endpunkte der übrigen Module für die Webkonsole
 moduleHost.mountRoutes(app, 'admin');
-
-let adminExitRequested = false;
-
-function endServerFromAdmin(res, exitCode, message) {
-  if (adminExitRequested) return res.status(409).json({ error: 'Der Server wird bereits beendet' });
-  adminExitRequested = true;
-  console.log(`[Webkonsole] ${message} (PID ${process.pid}).`);
-  res.json({ ok: true, pid: process.pid, at: new Date().toISOString() });
-  streamSession.flush();
-  moduleHost.stop();   // Timer und Dateibeobachtung der Module beenden (ADR 0027, Abschnitt 7)
-  auth.stop();         // Prüftimer der Tokens
-  setTimeout(() => process.exit(exitCode), ADMIN_EXIT_DELAY_MS);
-}
-
-app.post(ADMIN_SHUTDOWN_PATH, requireAdminWrite, (req, res) => {
-  endServerFromAdmin(res, 0, 'Server wird beendet');
-});
-
-app.post(ADMIN_RESTART_PATH, requireAdminWrite, (req, res) => {
-  if (!SERVER_SUPERVISED) return res.status(409).json({ error: 'Neustart geht nur beim Start über AuthServer.cmd' });
-  endServerFromAdmin(res, SERVER_RESTART_EXIT_CODE, 'Server wird neu gestartet');
-});
 
 // ═══════════════════════════════════════════════════════════════════
 // EVENTSUB – RAID-BEGRÜSSUNG, SHOUTOUTS, FOLLOWS, SUBS & MOD-BEFEHL

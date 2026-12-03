@@ -248,8 +248,8 @@ function createPredictionsModule(ctx) {
         ...Object.fromEntries(PREDICTION_EVENT_TYPES.map(type => [type, evt => predictionTracker.handleEvent(type, evt)])),
       },
     },
-    // Für /api/admin/overview (Feld chat_results, unverändert an seiner Stelle)
-    chatResultList,
+    // Für /api/admin/overview: Ergebniszeilen an/aus
+    overviewFields: () => ({ chat_results: chatResultList() }),
   };
 }
 

@@ -19,6 +19,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
   - **Vertragstest:** prüft die Reihenfolge jetzt auch, wenn Einträge hinzukommen.
 
 ### Changed
+- Die Webkonsole ist ein Modul (`modules/admin/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens. Damit sind alle Funktionsbereiche aus `server.js` umgezogen:
+  - **Im Modul:** Seite, Übersicht, `/status`, Live-Log, Fehlerprotokoll, Modul-Schalter, Absender, Beenden und Neustart.
+  - **Im Kern:** Der Schutz von `/api/admin` liegt in `core/http.js` und gilt für alle Module.
+  - **Neue Haken `statusFields` und `overviewFields`:** Module liefern ihre Felder für `/status` und die Übersicht selbst. Ein Fehler in einem Modul lässt nur dessen Teil weg; bisher fiel die ganze Übersicht aus.
+  - **Tests:** M29, M30. Die Szenarien der Webkonsole warten auf Ergebnisse statt fester Pausen (Z11).
+  - **Vergleich mit `5e44516`:** Vertragstest und Golden Master ohne neue Abweichung.
 - Die Bedienteile der Statistik sind ein Modul (`modules/stats/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens:
   - **Im Modul:** Zuschauerzahl (`/api/twitch/stream`), Glückspilz (`/api/stream/lucky`), Statistik und Berichte der Webkonsole, Stream von Hand abschließen, Abos und Empfänger, die die Erfassung steuern.
   - **Unverändert im Kern:** Zähler, Stream-Ablauf und Berichte (`core/stats.js`).

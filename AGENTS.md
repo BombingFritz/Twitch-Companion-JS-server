@@ -39,10 +39,10 @@
 - Neuer Konsolenbefehl: `if (cmd === '…')`-Block im `rl.on('line')`-Handler plus Zeile in `printConsoleHelp()`.
 - Webkonsole: Die Einstellungen aller Module und Plugins (Widgets, Stream-Deck-Plugin) wandern in einen gemeinsamen Reiter (Nutzer, 13.11.2026); eigene Reiter je Modul wie „Topics“ sind ein Übergang. Vor jeder Änderung an Einstellungen oder Reitern den aktuellen Aufbau der Webkonsole auf GitHub prüfen und neue Einstellungen dort einordnen, statt einen weiteren Reiter anzulegen.
 - Aufteilung nach ADR 0027: Kern in `core/`, Funktionen ziehen nach und nach in `modules/<name>/`, reine Logik bleibt in `lib/`. Bis ein Bereich umgezogen ist, gelten für ihn die Konventionen oben; neue Funktionen warten, bis ihr Bereich umgezogen ist.
-- Umgezogene Bereiche (Stand: Intro-Topics, Sub-Goal, BdU-Chat, UBOAT-Soldbuch, Whitelist, !privat, Stream-Kartei, Wette und Abstimmung, Effekte, Chat-Brücke, Raid-Begrüßung, Statistik): Das Modul `modules/<name>/index.js` exportiert `create…Module(ctx)`; `server.js` meldet es mit `moduleHost.add(…)` an und gibt ihm nur, was es braucht, in `ctx`. Im Modul stehen, nicht in `server.js`:
+- Umgezogene Bereiche (Stand: Intro-Topics, Sub-Goal, BdU-Chat, UBOAT-Soldbuch, Whitelist, !privat, Stream-Kartei, Wette und Abstimmung, Effekte, Chat-Brücke, Raid-Begrüßung, Statistik, Webkonsole): Das Modul `modules/<name>/index.js` exportiert `create…Module(ctx)`; `server.js` meldet es mit `moduleHost.add(…)` an und gibt ihm nur, was es braucht, in `ctx`. Im Modul stehen, nicht in `server.js`:
   - Endpunkte (`routes.widget`/`routes.admin`) und still abgefragte Endpunkte (`quiet`)
   - Konsolenbefehle mit Hilfezeilen (`consoleCommands`); ein Befehl, den `server.js` noch selbst behandelt (`CONSOLE_COMMANDS_IN_SERVER`), ist gesperrt
-  - Teil der Übersicht (`overview`), Reaktionen auf interne Ereignisse (`on`)
+  - Teil der Übersicht (`overview`), Felder für `/status` und Übersicht (`statusFields`, `overviewFields`), Reaktionen auf interne Ereignisse (`on`)
   - EventSub-Abos, Ausgangsstand und Empfänger (`eventsub`)
   - Chat-Befehle (`chatCommands`); die Chat-Brücke leitet sie nicht an Verbraucher weiter
   - Modul-Schalter (`switchable`) und Chat-Funktionen für den Absender (`chatFeatures`); `server.js` legt in `MODULE_ORDER` und `CHAT_FEATURE_ORDER` nur die Reihenfolge fest

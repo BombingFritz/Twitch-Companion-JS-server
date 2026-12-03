@@ -320,9 +320,11 @@ function createBduModule(ctx) {
       },
     },
     // Für /status und die Webkonsole (Felder bdu_widget_connected, bdu_silence_until; Spec bdu-chat.md).
-    // silenceUntilText() räumt eine abgelaufene Funkstille ab, sonst stünde dort die alte Uhrzeit (K9).
-    widgetConnected: () => clients.length > 0,
-    silenceUntilText: () => (isSilenceActive() ? (silenceUntil === Infinity ? 'bis Streamstart' : new Date(silenceUntil).toISOString()) : null),
+    // isSilenceActive() räumt eine abgelaufene Funkstille ab, sonst stünde dort die alte Uhrzeit (K9).
+    statusFields: () => ({
+      bdu_widget_connected: clients.length > 0,
+      bdu_silence_until: isSilenceActive() ? (silenceUntil === Infinity ? 'bis Streamstart' : new Date(silenceUntil).toISOString()) : null,
+    }),
   };
 }
 

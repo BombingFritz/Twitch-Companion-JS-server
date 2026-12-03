@@ -13,6 +13,7 @@ const FOLLOW_DEDUPE_WINDOW_MS = 60 * 1000;        // Follow/Unfollow/Follow dess
 const SUB_TIER_LABELS = { 1000: 'Stufe 1', 2000: 'Stufe 2', 3000: 'Stufe 3' };
 const CHAT_NOTICES_HANDLED_ELSEWHERE = ['raid'];   // eingehende Raids kommen über channel.raid
 const SUB_EVENT_TYPES = ['channel.subscribe', 'channel.subscription.gift', 'channel.subscription.message'];
+const ADMIN_RECENT_EFFECTS = 5;                   // so viele letzte Effekte zeigt die Hauptseite der Webkonsole
 const ADMIN_EFFECT_MODE_PATH = '/api/admin/effects/mode';
 
 const subTierLabel = tier => SUB_TIER_LABELS[tier] || (tier ? `Stufe ${tier}` : null);
@@ -208,6 +209,18 @@ function createEffectsModule(ctx) {
       gift: { describe: meta => `@${meta.userName} verschenkt ${meta.giftCount || 1} Sub(s)` },
     },
     routes: { widget: widgetRoutes, admin: adminRoutes },
+    // Felder für /status und die Webkonsole; die letzten Effekte nur für deren Hauptseite
+    statusFields: () => ({ effect_mode: ctx.effects.mode(), effect_queue_length: ctx.effects.queueLength() }),
+    overviewFields: () => ({
+      recent_effects: ctx.effects.eventLog().slice(-ADMIN_RECENT_EFFECTS).reverse().map(e => ({
+        type: e.type,
+        count: e.count,
+        userName: e.userName || null,
+        giftCount: e.giftCount || null,
+        skipped: Boolean(e.skippedManualTimeout),
+        timestamp: e.timestamp
+      })),
+    }),
     consoleCommands: [
       { name: 'events', help: [' events show                - Letzte 10 Follow/Sub/Gift-Ereignisse anzeigen'], handle: handleEvents },
       {

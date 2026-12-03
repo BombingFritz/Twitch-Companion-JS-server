@@ -1,5 +1,6 @@
 // Kern: HTTP-Zugriffsschutz und HTTP-Protokoll (ADR 0027, ADR 0013). Prüft Browser-Herkunft (CORS), verhindert
 // Caching und erlaubt bestimmte Endpunkte nur vom eigenen Rechner. Welche Abrufe still bleiben, gibt server.js vor.
+// Dazu der Schutz der Webkonsole (ADR 0018): Er gehört in den Kern, weil auch andere Module Endpunkte unter /api/admin haben.
 'use strict';
 const cors = require('cors');
 
@@ -57,6 +58,41 @@ function createAccess({ port, corsOrigins, defaultOrigins, loopbackAddresses, lo
     return false;
   }
 
+  // ── Webkonsole (ADR 0018): strenger als die allgemeine Herkünfte-Liste (ADR 0013). "null" senden auch abgeschottete
+  // iframes fremder Seiten, und CORS_ORIGINS=* darf die Konsole nicht öffnen. ──
+  const adminOrigins = new Set([`http://localhost:${port}`, `http://127.0.0.1:${port}`]);
+
+  // Für alles unter /api/admin: nur lokal, keine fremde Herkunft
+  function requireAdminApi(req, res, next) {
+    if (!requireLocalRequest(req, res, '/api/admin')) return;
+    const origin = req.headers.origin;
+    if (origin !== undefined && !adminOrigins.has(origin)) {
+      logIfChanged(`admin-origin-blocked:${origin}`, `[Zugriffsschutz] Webkonsole: Anfrage von Herkunft "${origin}" abgelehnt (${req.method} ${req.path}).`, 'warn');
+      return res.status(403).json({ error: 'Herkunft nicht erlaubt', origin });
+    }
+    next();
+  }
+
+  // Ändernde Aktionen: Browser senden bei POST immer einen Origin-Header, er ist hier Pflicht.
+  function requireAdminWrite(req, res, next) {
+    if (!adminOrigins.has(req.headers.origin)) {
+      logIfChanged(`admin-write-blocked:${req.headers.origin}`, `[Zugriffsschutz] Webkonsole: ${req.method} ${req.path} ohne eigene Herkunft abgelehnt.`, 'warn');
+      return res.status(403).json({ error: 'Herkunft fehlt oder ist nicht erlaubt' });
+    }
+    if (!req.is('application/json')) return res.status(415).json({ error: 'JSON erwartet' });
+    next();
+  }
+
+  // Seite der Webkonsole: nur lokal, mit Schutz-Headern
+  function adminPageGuard(pagePath, csp) {
+    return (req, res, next) => {
+      if (!requireLocalRequest(req, res, pagePath)) return;
+      res.set('Content-Security-Policy', csp);
+      res.set('X-Content-Type-Options', 'nosniff');
+      next();
+    };
+  }
+
   // HTTP-Protokoll: loggt jede Anfrage, unterdrückt aber direkt aufeinanderfolgende identische Zeilen.
   // isQuiet(req, res) entscheidet, welche erfolgreichen Abrufe gar nicht erscheinen (Vorgabe aus server.js).
   function requestLogger(isQuiet = () => false) {
@@ -102,7 +138,8 @@ function createAccess({ port, corsOrigins, defaultOrigins, loopbackAddresses, lo
     });
   }
 
-  return { corsAllowAll, allowedOrigins, isAllowedOrigin, isLoopbackRequest, hasLoopbackHost, requireLocalRequest, isLocalWidgetRequest, requestLogger, install };
+  return { corsAllowAll, allowedOrigins, isAllowedOrigin, isLoopbackRequest, hasLoopbackHost, requireLocalRequest, isLocalWidgetRequest, requestLogger, install,
+    requireAdminApi, requireAdminWrite, adminPageGuard };
 }
 
 module.exports = { createAccess };

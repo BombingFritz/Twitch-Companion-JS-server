@@ -202,8 +202,10 @@ function createStatsModule(ctx) {
   return {
     name: 'stats',
     routes: { widget: widgetRoutes, admin: adminRoutes },
-    // Widgets fragen im Takt ab: erfolgreiche Abrufe nur mit "http debug on" im Protokoll
-    quiet: { paths: [STREAM_VIEWERS_PATH, STREAM_LUCKY_PATH] },
+    quiet: [
+      { paths: [STREAM_VIEWERS_PATH, STREAM_LUCKY_PATH] },   // Widgets fragen im Takt ab: nur mit "http debug on" im Protokoll
+      { paths: [ADMIN_STATS_PATH, ADMIN_REPORTS_PATH], debug: () => false },   // Webkonsole: immer still
+    ],
     eventsub: {
       // Index: 0 ausgehende Raids, 1 stream.online, 2 stream.offline, 3 Shoutouts, 4 Abgleich mit Twitch; server.js hängt sie einzeln ein
       afterWelcome: [subscribeToOutgoingRaid, subscribeToStreamOnline, subscribeToStreamOffline, subscribeToShoutoutCreate, syncStreamWithTwitch],
@@ -249,9 +251,8 @@ function createStatsModule(ctx) {
     stop() {
       if (viewersTimer) { clearInterval(viewersTimer); viewersTimer = null; }
     },
-    // Übergang, solange /api/admin/overview in server.js steht: Feld stream der Übersicht
-    overviewStream,
+    overviewFields: () => ({ stream: overviewStream() }),
   };
 }
 
-module.exports = { createStatsModule, ADMIN_STATS_PATH, ADMIN_REPORTS_PATH };
+module.exports = { createStatsModule };

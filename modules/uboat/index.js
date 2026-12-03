@@ -321,13 +321,14 @@ function createUboatModule(ctx) {
     start: () => { if (crew) crew.start(); },
     stop: () => { if (crew) crew.stop(); },
 
-    // Übergang für server.js, solange /status, die Kategorie-Logzeile und die Startzeile dort stehen
+    // Felder für /status und die Webkonsole
     statusFields: () => ({
       uboat_enabled: Boolean(crew),
       uboat_active: isCategoryActive(),
       uboat_save: crew ? crew.getState().source : null,
       uboat_saved_at: crew && crew.getState().savedAt ? new Date(crew.getState().savedAt).toISOString() : null,
     }),
+    // Übergang für server.js, solange die Kategorie-Logzeile und die Startzeile dort stehen
     categoryNote: () => (crew ? ` – UBOAT-Soldbuch ${!ctx.state.isEnabled(KEY) ? 'deaktiviert' : isCategoryActive() ? 'aktiv' : 'inaktiv'}` : ''),
     startLine: () => `UBOAT-Soldbuch: ${crew ? `an (Spielstände: ${savesDir})` : 'aus (UBOAT_SAVES_DIR in .env)'}${ctx.state.isEnabled(KEY) ? '' : ' – deaktiviert ("uboat activate" schaltet ein)'}`,
   };

@@ -1,0 +1,175 @@
+// Modul Webkonsole (ADR 0018, docs/specs/webkonsole.md): Seite, Übersicht, /status, Live-Log, Fehlerprotokoll, Modul-Schalter,
+// Absender je Chat-Funktion, Beenden und Neustart. Umgezogen nach ADR 0027, Schritt 4. Die Webkonsole sammelt nur ein: Felder und
+// Teile der übrigen Bereiche liefern die Module selbst (Haken statusFields, overviewFields, overview). Der Schutz von /api/admin
+// liegt im Kern (core/http.js), weil auch andere Module dort Endpunkte haben.
+'use strict';
+const express = require('express');
+const path = require('path');
+
+const ADMIN_DIR = path.join(__dirname, '..', '..', 'public', 'admin');   // nur dieser Ordner wird ausgeliefert, nie der Server-Ordner
+const ADMIN_PAGE_PATH = '/TwitchCompanionAdmin';  // Adresse der Webkonsole im Browser (Groß-/Kleinschreibung egal)
+const ADMIN_CSP = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+const ADMIN_OVERVIEW_PATH = '/api/admin/overview';
+const ADMIN_POLL_MS = 5000;                       // so oft holt die Hauptseite neue Werte
+const ADMIN_LOG_STREAM_PATH = '/api/admin/log/stream';
+const ADMIN_LOG_PING_MS = 30 * 1000;              // Lebenszeichen auf der Live-Log-Verbindung
+const ADMIN_ERROR_LOG_PATH = '/api/admin/log/errors';
+const ADMIN_MODULES_PATH = '/api/admin/modules';
+const ADMIN_CHAT_SENDER_PATH = '/api/admin/chat/sender';   // Absender je Chat-Funktion (Spec bot-account.md)
+const ADMIN_SHUTDOWN_PATH = '/api/admin/server/shutdown';
+const ADMIN_RESTART_PATH = '/api/admin/server/restart';
+const ADMIN_EXIT_DELAY_MS = 300;                  // Zeit für die Antwort an die Seite, bevor der Prozess endet
+const SERVER_RESTART_EXIT_CODE = 75;              // AuthServer.cmd startet den Server nur bei diesem Code neu
+
+// ctx: server { version, port, startedAt, supervised (gestartet über AuthServer.cmd), haConfigured },
+//      access (core/http.js: adminPageGuard, requireAdminWrite, corsAllowAll, allowedOrigins), adminJsonLimit,
+//      log (core/log.js: buffer, clients, errorLog, writeEntry), errorLogMax, state (core/state.js), chat (core/chat.js),
+//      chatSenderValues, auth (loadTokens, loadBotConfig, twitchApi), eventsubConnected(), unhandledErrors() (core/guard.js),
+//      parts { statusFields(), overviewFields(), overview() } (Beiträge aller Module, core/modules.js),
+//      beforeExit() (Dienste und Module geordnet beenden)
+function createAdminModule(ctx) {
+  const { server, access, log, state, chat, auth, parts } = ctx;
+  let exitRequested = false;
+
+  // Anmeldestand für /status und die Webkonsole (setzt vorhandene Tokens voraus)
+  function authStatus(tokens) {
+    const expiresAt = tokens.expires_at || (tokens.obtained_at + tokens.expires_in * 1000);
+    const remainingSeconds = Math.floor((expiresAt - Date.now()) / 1000);
+    return {
+      authenticated: true,
+      broadcaster_id: tokens.broadcaster_id,
+      broadcaster_name: tokens.broadcaster_name,
+      token_valid: remainingSeconds > 0,
+      expires_in_seconds: remainingSeconds,
+      expires_in_minutes: Math.floor(remainingSeconds / 60),
+      auto_refresh: true
+    };
+  }
+
+  // Laufzeitwerte für /status und die Webkonsole; die Felder der Module (statusFields) kommen dazu
+  function runtimeStatus() {
+    const bot = auth.loadBotConfig();
+    return {
+      eventsub_connected: ctx.eventsubConnected(),
+      allowed_origins: access.corsAllowAll ? '*' : [...access.allowedOrigins],
+      modules: state.moduleSwitches(),
+      bot_configured: Boolean(bot),
+      bot_login: bot?.bot_login || null,
+      bot_features: chat.botFeatures(),
+      ...parts.statusFields(),   // z. B. raid_queue_length, whitelist_count, effect_mode, uboat_save
+      pid: process.pid,
+      started_at: server.startedAt
+    };
+  }
+
+  function statusRoute(app) {
+    app.get('/status', (req, res) => {
+      const tokens = auth.loadTokens();
+      if (!tokens) {
+        return res.json({ authenticated: false, message: 'Keine Tokens vorhanden. Bitte login durchführen.', pid: process.pid, started_at: server.startedAt });
+      }
+      res.json({ ...authStatus(tokens), ...runtimeStatus() });
+    });
+  }
+
+  function pageAndLogRoutes(app) {
+    app.use(ADMIN_PAGE_PATH, access.adminPageGuard(ADMIN_PAGE_PATH, ADMIN_CSP), express.static(ADMIN_DIR, { dotfiles: 'ignore' }));
+
+    app.get(ADMIN_OVERVIEW_PATH, (req, res) => {
+      const tokens = auth.loadTokens();
+      const { broadcaster_id, ...login } = tokens ? authStatus(tokens) : { authenticated: false };
+      const { allowed_origins, ...runtime } = runtimeStatus();
+      res.json({
+        ...login,
+        ...runtime,
+        version: server.version,
+        port: Number(server.port),
+        poll_ms: ADMIN_POLL_MS,
+        can_restart: server.supervised,
+        ha_webhook_configured: server.haConfigured,
+        category: state.category(),
+        // Unbehandelte asynchrone Fehler seit Start (core/guard.js); nur hier, /status bekommt keine neuen Felder (ADR 0018)
+        unhandled_errors: ctx.unhandledErrors(),
+        twitch_api: auth.twitchApi.stats(),
+        chat_senders: chat.chatSenderList(),
+        ...parts.overviewFields(),   // z. B. stream, chat_results, chat_bridge, recent_effects
+        ...parts.overview(),         // je Modul unter seinem Namen, z. B. topics, subgoal, kartei
+      });
+    });
+
+    // Liefert zuerst den Puffer, danach jede neue Zeile. Die Seite erkennt Doppelte an der id.
+    app.get(ADMIN_LOG_STREAM_PATH, (req, res) => {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Connection': 'keep-alive'
+      });
+      res.write('retry: 5000\n\n');
+      res.write(`event: hello\ndata: ${JSON.stringify({ pid: process.pid, started_at: server.startedAt })}\n\n`);
+      log.buffer.forEach(entry => log.writeEntry(res, entry));
+      const ping = setInterval(() => res.write(': ping\n\n'), ADMIN_LOG_PING_MS);
+      log.clients.add(res);
+      req.on('close', () => {
+        clearInterval(ping);
+        log.clients.delete(res);
+      });
+    });
+
+    app.get(ADMIN_ERROR_LOG_PATH, (req, res) => {
+      res.json({ entries: [...log.errorLog].reverse(), limit: ctx.errorLogMax });
+    });
+  }
+
+  function moduleSwitchRoute(app) {
+    app.post(ADMIN_MODULES_PATH, access.requireAdminWrite, express.json({ limit: ctx.adminJsonLimit }), (req, res) => {
+      const { module: key, enabled } = req.body || {};
+      if (typeof key !== 'string' || !state.hasModule(key)) return res.status(400).json({ error: 'Unbekanntes Modul' });
+      if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'enabled muss true oder false sein' });
+      const changed = state.switchModule(key, enabled);
+      res.json({ ok: true, changed, modules: state.moduleSwitches() });
+    });
+  }
+
+  function chatSenderRoute(app) {
+    app.post(ADMIN_CHAT_SENDER_PATH, access.requireAdminWrite, express.json({ limit: ctx.adminJsonLimit }), (req, res) => {
+      const { feature, sender } = req.body || {};
+      if (typeof feature !== 'string' || !chat.hasFeature(feature)) return res.status(400).json({ error: 'Unbekannte Chat-Funktion' });
+      if (!ctx.chatSenderValues.includes(sender)) return res.status(400).json({ error: 'sender muss bot oder broadcaster sein' });
+      const changed = chat.setChatSender(feature, sender, 'Webkonsole');
+      res.json({ ok: true, changed, chat_senders: chat.chatSenderList() });
+    });
+  }
+
+  function endServer(res, exitCode, message) {
+    if (exitRequested) return res.status(409).json({ error: 'Der Server wird bereits beendet' });
+    exitRequested = true;
+    console.log(`[Webkonsole] ${message} (PID ${process.pid}).`);
+    res.json({ ok: true, pid: process.pid, at: new Date().toISOString() });
+    ctx.beforeExit();
+    setTimeout(() => process.exit(exitCode), ADMIN_EXIT_DELAY_MS);
+  }
+
+  function serverControlRoutes(app) {
+    app.post(ADMIN_SHUTDOWN_PATH, access.requireAdminWrite, (req, res) => {
+      endServer(res, 0, 'Server wird beendet');
+    });
+
+    app.post(ADMIN_RESTART_PATH, access.requireAdminWrite, (req, res) => {
+      if (!server.supervised) return res.status(409).json({ error: 'Neustart geht nur beim Start über AuthServer.cmd' });
+      endServer(res, SERVER_RESTART_EXIT_CODE, 'Server wird neu gestartet');
+    });
+  }
+
+  return {
+    name: 'admin',
+    routes: {
+      widget: statusRoute,
+      // Teile, die server.js einzeln an ihrer bisherigen Stelle einhängt: 0 Seite, Übersicht, Log; 1 Modul-Schalter; 2 Absender; 3 Beenden und Neustart
+      admin: [pageAndLogRoutes, moduleSwitchRoute, chatSenderRoute, serverControlRoutes],
+    },
+    // Die Webkonsole fragt alle paar Sekunden ab; erfolgreiche Abfragen würden die Konsole fluten (auch im Testmodus "http debug on")
+    quiet: { paths: [ADMIN_OVERVIEW_PATH], debug: () => false },
+  };
+}
+
+module.exports = { createAdminModule, ADMIN_PAGE_PATH };
