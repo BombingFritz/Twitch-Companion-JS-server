@@ -348,7 +348,7 @@ function createWhitelistModule(ctx) {
       },
     },
     // Für /status und die Webkonsole (Feld whitelist_count)
-    count: () => Object.keys(load()).length,
+    statusFields: () => ({ whitelist_count: Object.keys(load()).length }),
   };
 }
 

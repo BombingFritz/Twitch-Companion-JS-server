@@ -160,8 +160,8 @@ function createChatBridgeModule(ctx) {
         'channel.chat.message': evt => { forwardChat(evt); noteActiveChatter(evt); },
       },
     },
-    // Übergang, solange /api/admin/overview in server.js steht: wer gerade verbunden ist (Feld chat_bridge)
-    clientList: () => clients.map(c => ({ client: c.client, connectedAt: new Date(c.connectedAt).toISOString() })),
+    // Wer gerade verbunden ist, für das Licht in der Webkonsole (Name und Version folgen mit #70)
+    overviewFields: () => ({ chat_bridge: { clients: clients.map(c => ({ client: c.client, connectedAt: new Date(c.connectedAt).toISOString() })) } }),
   };
 }
 
