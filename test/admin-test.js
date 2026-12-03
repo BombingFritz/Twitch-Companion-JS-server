@@ -79,6 +79,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // gibt ein Promise zurück, das erst nach dem letzten Empfänger erfüllt ist. Was ein Empfänger nur anstößt (Chat-Versand im
 // Hintergrund, Timer, Ereignisstrom zum Verbraucher), erfasst das nicht; darauf wartet waitFor.
 const deliver = (ws, msg) => Promise.all(ws.listeners('message').map(fn => fn(JSON.stringify(msg))));
+// Zustellungen, die ein Szenario nicht einzeln abwartet: merken (track) und vor der Prüfung gemeinsam abwarten (settle)
+const pending = []; const track = p => { pending.push(p); return p; }; const settle = () => Promise.all(pending.splice(0));
 // EventSub-Verbindung aufbauen und warten, bis alle Abos und Abfragen danach durch sind; mit echter Drosselung
 // (ADR 0024) ist eine feste Wartezeit unzuverlässig. Letzter Schritt nach session_welcome ist der Stream-Abgleich über helix/streams.
 async function welcome() {
@@ -473,7 +475,7 @@ async function effekte() {
 async function statistik() {
   let n = 0;
   await welcome();
-  const send = (subType, event, id = `s${++n}`) => sockets[0].emit('message', JSON.stringify({ metadata: { message_type: 'notification', subscription_type: subType, message_id: id }, payload: { event } }));
+  const send = (subType, event, id = `s${++n}`) => track(deliver(sockets[0], { metadata: { message_type: 'notification', subscription_type: subType, message_id: id }, payload: { event } }));
   const chat = (login, id, extra = {}) => send('channel.chat.message', { chatter_user_id: id, chatter_user_login: login, chatter_user_name: login, broadcaster_user_id: '4711', message_id: `c${n}`, message: { text: 'hallo' }, badges: [], ...extra });
   const notice = (notice_type, extra) => send('channel.chat.notification', { notice_type, broadcaster_user_id: '4711', chatter_user_id: `u${n}`, chatter_user_login: `gast${n}`, chatter_user_name: `gast${n}`, ...extra });
   const values = async () => Object.fromEntries(JSON.parse((await request(STATS)).body).instance.metrics.map(m => [m.key, m.value]));
@@ -491,7 +493,7 @@ async function statistik() {
   send('channel.follow', { user_login: 'folgt', user_id: 'f1' }, 'doppelt');
   send('channel.follow', { user_login: 'folgt', user_id: 'f1' });
   send('channel.follow', { user_login: 'folgt2', user_id: 'f2' });
-  await sleep(50);
+  await settle();
   let v = await values();
   check('S5 Follows: doppelte Zustellung und Wiederholung zählen nicht', v.follows === 2, JSON.stringify(v));
 
@@ -502,7 +504,7 @@ async function statistik() {
   chat('streamelements', 'b2');
   chat('derbdu', 'b3');
   chat('gast_anderswo', 'z2', { source_broadcaster_user_id: '999' });
-  await sleep(100);
+  await settle();
   v = await values();
   check('S6 Chat: nur echte Zuschauer im eigenen Kanal', v.chat_messages === 2, JSON.stringify(v));
 
@@ -512,7 +514,7 @@ async function statistik() {
   notice('community_sub_gift', { community_sub_gift: { total: 5 } });
   notice('sub_gift', { sub_gift: { community_gift_id: 'x' } });
   notice('sub_gift', { sub_gift: {} });
-  await sleep(50);
+  await settle();
   v = await values();
   check('S7 Subs ohne Gift-Empfänger', v.subs === 2, JSON.stringify(v));
   check('S8 Gifts: Bomb nach Anzahl, Einzel-Gift dazu, Teil-Meldungen nicht', v.gifts === 6, JSON.stringify(v));
@@ -522,7 +524,7 @@ async function statistik() {
   v = await values();
   check('S9 Fehler zählen, Warnungen nicht', v.errors === 1, JSON.stringify(v));
 
-  await sleep(3500);
+  await waitForAsync(async () => (await values()).effects >= 1, 8000);   // Effekte gebündelt, mit Abstand (echte Zeit)
   v = await values();
   check('S10 Ausgelöste Effekte zählen', v.effects >= 1, JSON.stringify(v));
   check('S11 Erfolgreiche Abrufe fluten die Konsole nicht', !logs.some(l => /\[HTTP\] GET \/api\/admin\/stats -> 200/.test(l)));
@@ -533,16 +535,16 @@ async function statistik() {
   check('S13 Ohne Live-Ereignis kein Stream', (await stream()).status === 'none');
   check('S14 Abos für Offline und ausgehende Raids', subscribed.includes('stream.offline') && subscribed.some(s => s === 'channel.raid:from') && subscribed.some(s => s === 'channel.raid:to'), subscribed.join(','));
   send('stream.online', { id: 'st1', type: 'playlist', started_at: new Date().toISOString() });
-  await sleep(30);
+  await settle();
   check('S15 Nur echte Live-Streams starten die Erfassung', (await stream()).status === 'none');
   send('stream.online', { id: 'st1', type: 'live', started_at: new Date().toISOString() });
-  await sleep(50);
+  await settle();
   let st = await stream();
   check('S16 stream.online startet und schreibt sofort', st.status === 'live' && JSON.parse(fs.readFileSync(path.join(workDir, 'stream_stats.json'), 'utf8')).status === 'live', JSON.stringify(st));
   send('channel.follow', { user_login: 'folgt3', user_id: 'f3' });
   chat('zuschauer', 'z1');
   send('channel.raid', { from_broadcaster_user_id: '77', from_broadcaster_user_login: 'raider', from_broadcaster_user_name: 'raider', to_broadcaster_user_id: '4711', to_broadcaster_user_login: 'testkanal', viewers: 1 });
-  await sleep(100);
+  await settle();
   let sv = await streamValues();
   check('S17 Stream zählt Follows, Chat und eingehende Raids', sv.follows === 1 && sv.chat_messages === 1 && sv.raids === 1, JSON.stringify(sv));
   const instanceFollows = (await values()).follows;
@@ -553,7 +555,7 @@ async function statistik() {
   send('channel.prediction.end', { id: 'w1', status: 'resolved', outcomes: [{ users: 2, channel_points: 500 }, { users: 3, channel_points: 700 }] });
   send('channel.prediction.end', { id: 'w2', status: 'canceled', outcomes: [{ users: 9, channel_points: 9000 }] });
   send('channel.shoutout.create', { to_broadcaster_user_login: 'freund' });
-  await sleep(50);
+  await settle();
   sv = await streamValues();
   check('S17a Abstimmungen: archived zählt nicht doppelt', sv.polls === 2 && sv.poll_votes === 8, JSON.stringify(sv));
   check('S17b Wetten: abgebrochene zählen nicht', sv.predictions === 1 && sv.prediction_users === 5, JSON.stringify(sv));
@@ -564,12 +566,12 @@ async function statistik() {
   check('S17f Abos für Abstimmungen, Wetten und Shoutouts', ['channel.poll.end', 'channel.prediction.end', 'channel.shoutout.create'].every(t => subscribed.includes(t)), subscribed.join(','));
 
   send('stream.offline', { id: 'st1' });
-  await sleep(50);
+  await settle();
   st = await stream();
   check('S19 Offline: Frist läuft', st.status === 'offline' && !!st.closes_at, JSON.stringify(st));
   const greetingsBefore = logs.filter(l => l.includes('in Warteschlange eingereiht')).length;
   send('channel.raid', { from_broadcaster_user_id: '4711', from_broadcaster_user_login: 'testkanal', to_broadcaster_user_id: '88', to_broadcaster_user_login: 'freund', viewers: 5 });
-  await sleep(50);
+  await settle();
   st = await stream();
   check('S20 Ausgehender Raid schließt ab und begrüßt niemanden', st.status === 'closed' && st.close_reason === 'raid' && logs.filter(l => l.includes('in Warteschlange eingereiht')).length === greetingsBefore, JSON.stringify(st));
   sv = await streamValues();
@@ -601,7 +603,7 @@ async function statistik() {
   r = await request('/api/admin/stream/close', own, 'POST', '{}');
   check('S30 Knopf ohne laufenden Stream: 409', r.status === 409, String(r.status));
   send('stream.online', { id: 'st2', type: 'live', started_at: new Date().toISOString() });
-  await sleep(50);
+  await settle();
   r = await request('/api/admin/stream/close', JSON_TYPE, 'POST', '{}');
   check('S31 Knopf ohne Herkunft: 403', r.status === 403 && (await stream()).status === 'live', String(r.status));
   r = await request('/api/admin/stream/close', own, 'POST', '{}');
@@ -636,7 +638,7 @@ async function statistik() {
   notice('gift_paid_upgrade', { gift_paid_upgrade: { gifter_is_anonymous: true } });
   notice('raid', { raid: { viewer_count: 3 } });
   notice('shared_chat_sub', { source_broadcaster_user_id: '999', shared_chat_sub: { is_prime: false } });
-  await sleep(100);
+  await settle();
   const newLogs = logs.slice(logStart);
   const has = text => newLogs.some(l => l.includes(text));
   check('S39 Sub-Ereignisse mit Stufe und Geschenk-Angabe', has('Sub-Event (channel.subscribe): binneo_ – Stufe 1, nicht geschenkt') && has('Sub-Event (channel.subscribe): Vero0 – Stufe 1, geschenkt')
@@ -700,7 +702,7 @@ async function privat() {
 // Zuschauerzahl (ADR 0023): Der Server fragt Twitch, Widgets bekommen nur den letzten Stand
 async function zuschauer() {
   await welcome();
-  const send = (subType, event, id) => sockets[0].emit('message', JSON.stringify({ metadata: { message_type: 'notification', subscription_type: subType, message_id: id }, payload: { event } }));
+  const send = (subType, event, id) => track(deliver(sockets[0], { metadata: { message_type: 'notification', subscription_type: subType, message_id: id }, payload: { event } }));
   const VIEWERS = '/api/twitch/stream';
 
   let r = await request(VIEWERS);
@@ -709,7 +711,8 @@ async function zuschauer() {
   const startedAt = new Date().toISOString();
   fakeStream = { id: 'st1', type: 'live', viewer_count: 42, started_at: startedAt };
   send('stream.online', { id: 'st1', type: 'live', started_at: startedAt }, 'z1');
-  await sleep(150);
+  await settle();
+  await waitForAsync(async () => JSON.parse((await request(VIEWERS)).body).live === true);   // erste Abfrage läuft im Hintergrund
   r = await request(VIEWERS);
   let d = JSON.parse(r.body);
   check('Z-A2 Streamstart: erste Abfrage sofort', d.live === true && d.viewers === 42 && !Number.isNaN(Date.parse(d.updatedAt)), r.body);
@@ -730,7 +733,7 @@ async function zuschauer() {
   check('Z-A8 Keine Zeile je Abfrage in der Konsole', logs.filter(l => l.includes('[Zuschauer]')).length <= 1, logs.filter(l => l.includes('[Zuschauer]')).join(' | '));
 
   send('channel.raid', { from_broadcaster_user_id: '4711', from_broadcaster_user_login: 'testkanal', to_broadcaster_user_id: '88', to_broadcaster_user_login: 'freund', viewers: 5 }, 'z2');
-  await sleep(150);
+  await settle();
   const reportsDir = path.join(workDir, 'stream_reports');
   const txt = fs.readdirSync(reportsDir).filter(f => f.endsWith('.txt')).map(f => fs.readFileSync(path.join(reportsDir, f), 'utf8')).join('\n');
   check('Z-A9 Bericht nennt die Zuschauer', txt.includes('Zuschauer: höchstens 42, im Schnitt 42 (1 Minute erfasst)'), txt);
@@ -1122,7 +1125,7 @@ async function httpLog() {
 async function glueckspilz() {
   await welcome();
   let n = 0;
-  const send = (subType, event) => sockets[0].emit('message', JSON.stringify({ metadata: { message_type: 'notification', subscription_type: subType, message_id: `g${++n}` }, payload: { event } }));
+  const send = (subType, event) => track(deliver(sockets[0], { metadata: { message_type: 'notification', subscription_type: subType, message_id: `g${++n}` }, payload: { event } }));
   const LUCKY = '/api/stream/lucky';
   const lucky = async () => JSON.parse((await request(LUCKY)).body);
   const tp = (id, name, used, won) => ({ user_id: id, user_login: name.toLowerCase(), user_name: name, channel_points_used: used, channel_points_won: won });
@@ -1130,13 +1133,13 @@ async function glueckspilz() {
   let l = await lucky();
   check('L1 Vor dem Stream: keiner, keine Tipper', l.stream === 'none' && l.luckyBettors.length === 0 && l.bettors === 0, JSON.stringify(l));
   send('stream.online', { id: 'st1', type: 'live', started_at: new Date().toISOString() });
-  await sleep(50);
+  await settle();
   send('channel.prediction.end', { id: 'p1', status: 'resolved', winning_outcome_id: 'ja', outcomes: [
     { id: 'ja', title: 'Ja', users: 2, channel_points: 400, top_predictors: [tp('1', 'Anna', 300, 750), tp('2', 'Bert', 100, 250)] },
     { id: 'nein', title: 'Nein', users: 1, channel_points: 600, top_predictors: [tp('3', 'Cora', 600, 0)] },
   ] });
   send('channel.prediction.end', { id: 'p2', status: 'canceled', winning_outcome_id: null, outcomes: [{ id: 'x', channel_points: 9999, top_predictors: [tp('3', 'Cora', 9999, 0)] }] });
-  await sleep(100);
+  await settle();
   l = await lucky();
   check('L2 Aufgelöste Wette: Anna Glückspilz mit +450, Abbruch zählt nicht', l.stream === 'live' && JSON.stringify(l.luckyBettors) === '[{"name":"Anna","net":450,"bets":1}]' && l.bettors === 3 && l.predictions === 1, JSON.stringify(l));
   check('L3 Keine IDs im Endpunkt', !JSON.stringify(l).includes('"1"') && !('userId' in l.luckyBettors[0]));
@@ -1145,7 +1148,7 @@ async function glueckspilz() {
   const st = JSON.parse((await request(STATS)).body).stream;
   check('L5 Statistik der Webkonsole: Glückspilz und Zahl der Tipper', st.lucky_bettors[0].name === 'Anna' && st.bettors === 3, JSON.stringify(st.lucky_bettors));
   send('channel.raid', { from_broadcaster_user_id: '4711', from_broadcaster_user_login: 'testkanal', to_broadcaster_user_id: '88', to_broadcaster_user_login: 'freund', viewers: 5 });
-  await sleep(150);
+  await settle();
   const reportsDir = path.join(workDir, 'stream_reports');
   const txt = fs.readdirSync(reportsDir).filter(f => f.endsWith('.txt')).map(f => fs.readFileSync(path.join(reportsDir, f), 'utf8')).join('\n');
   check('L6 Bericht nach dem Raid nennt den Glückspilz', txt.includes('Glückspilz des Abends: Anna mit +450 Kanalpunkten Reingewinn aus 1 Wette'), txt);
