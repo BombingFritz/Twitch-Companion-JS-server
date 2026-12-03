@@ -5,6 +5,7 @@
 //   routes: { widget(app), admin(app) }
 //                             Endpunkte. 'widget' wird an der Stelle der Widget-Endpunkte eingehängt,
 //                             'admin' erst nach dem Schutz der Webkonsole (app.use('/api/admin', …)).
+//                             Auch als Liste von Funktionen: Teile, die server.js einzeln an ihrer Stelle einhängt (admin).
 //   consoleCommands: [{ name, help: [Zeilen], handle(parts) }]
 //                             Konsolenbefehle; die Hilfezeilen erscheinen in printConsoleHelp.
 //   quiet: { paths, prefixes, getOnly, ignoreCase, debug() }   (Zwischenprüfung Z9, ersetzt isQuiet und pollPaths)
@@ -12,8 +13,12 @@
 //                             paths: genaue Pfade; prefixes: Pfadanfänge; getOnly (Vorgabe true): nur GET;
 //                             ignoreCase: Pfad ohne Groß-/Kleinschreibung vergleichen; debug(): eigener Testmodus des
 //                             Moduls, dann doch im Protokoll; ohne debug gilt der Schalter "http debug on".
+//                             Auch als Liste mehrerer Regeln (stats: Widgets und Webkonsole).
 //   showsSilentEffects()      true: stille Effekte (z. B. Topics) erscheinen im Log (Testmodus)
 //   overview()                Beitrag zu /api/admin/overview, unter dem Namen des Moduls
+//   overviewFields()          ebenso, aber als Felder direkt in der Übersicht (z. B. stream, chat_results); seit Schritt 4, admin
+//   statusFields()            Felder direkt in /status und in der Übersicht (z. B. whitelist_count); seit Schritt 4, admin
+//                             Ein Fehler in einem dieser drei lässt nur den Teil des Moduls weg (Logzeile einmal je Text).
 //   on: { '<ereignis>': fn }  Reaktion auf interne Ereignisse (core/events.js), z. B. 'stream.new', 'module.switched';
 //                             beim Anmelden in den Ereignisbus eingetragen, Katalog in docs/ARCHITEKTUR.md
 //   chatCommands: [{ name: '!befehl', modOnly, cooldownMs, handle(evt, args) }]   (seit 3d)
@@ -59,6 +64,7 @@ function createModuleHost(options = {}) {
   const placed = new Set();   // '<teil>:<modul>' schon an eigener Stelle eingehängt
   const closed = new Set();   // Teile, die schon ohne Namen eingehängt sind (Zwischenprüfung Z5)
   const placedSteps = new Set();   // '<modul>#<index>': einzelne Schritte nach dem Welcome, schon an eigener Stelle eingehängt
+  const placedParts = new Set();   // '<phase>:<modul>#<index>': einzelne Teile der Routen, schon an eigener Stelle eingehängt
   const placedTypes = new Set();   // '<modul>@<typ>': Empfänger einzelner Ereignistypen, schon an eigener Stelle eingehängt
 
   // Module für einen Teil: mit Namen genau dieses (und merken), ohne Namen alle noch nicht eingehängten.
@@ -89,6 +95,23 @@ function createModuleHost(options = {}) {
       if (result && typeof result.then === 'function') result.then(undefined, err => report(m.name, hook, err));
     } catch (err) {
       report(m.name, hook, err);
+    }
+  }
+
+  // Beitrag eines Moduls zu Übersicht oder /status. Ein Fehler lässt nur diesen Teil weg; die Seite fragt alle paar Sekunden ab,
+  // deshalb erscheint derselbe Fehler nur einmal, bis er weg ist oder sich ändert.
+  const failedHooks = new Map();   // '<modul>:<haken>' -> letzter Fehlertext
+  function contribution(m, hook) {
+    if (typeof m[hook] !== 'function') return undefined;
+    const key = `${m.name}:${hook}`;
+    try {
+      const value = m[hook]();
+      failedHooks.delete(key);
+      return value;
+    } catch (err) {
+      const text = err && err.message !== undefined ? err.message : String(err);
+      if (failedHooks.get(key) !== text) { failedHooks.set(key, text); report(m.name, hook, err); }
+      return undefined;
     }
   }
 
@@ -151,8 +174,8 @@ function createModuleHost(options = {}) {
       for (const [type, fn] of Object.entries(es.on || {})) if (typeof fn !== 'function') throw new Error(`Modul ${mod.name}: Empfänger für EventSub ${type} ist keine Funktion`);
       for (const hook of ['start', 'stop']) if (mod[hook] !== undefined && typeof mod[hook] !== 'function') throw new Error(`Modul ${mod.name}: ${hook} ist keine Funktion`);
       for (const old of ['isQuiet', 'pollPaths']) if (mod[old] !== undefined) throw new Error(`Modul ${mod.name}: ${old} gibt es nicht mehr, stattdessen quiet (Z9)`);
-      if (mod.quiet !== undefined) {
-        const q = mod.quiet;
+      for (const hook of ['overview', 'overviewFields', 'statusFields']) if (mod[hook] !== undefined && typeof mod[hook] !== 'function') throw new Error(`Modul ${mod.name}: ${hook} ist keine Funktion`);
+      for (const q of mod.quiet === undefined ? [] : [].concat(mod.quiet)) {
         const listOk = v => v === undefined || (Array.isArray(v) && v.every(x => typeof x === 'string'));
         if (!q || typeof q !== 'object' || !listOk(q.paths) || !listOk(q.prefixes) || (q.debug !== undefined && typeof q.debug !== 'function')) {
           throw new Error(`Modul ${mod.name}: quiet braucht paths/prefixes als Liste von Pfaden und debug als Funktion`);
@@ -180,8 +203,26 @@ function createModuleHost(options = {}) {
       for (const [event, fn] of Object.entries(mod.on || {})) events.on(event, mod.name, fn);
       return mod;
     },
-    mountRoutes(app, phase, name) {
-      for (const m of pick(`routes-${phase}`, name, true)) if (m.routes && typeof m.routes[phase] === 'function') m.routes[phase](guardedApp(app, m.name));
+    // parts (nur mit Namen): nur diese Teile der Routen (Index in der Liste), an ihrer bisherigen Stelle; die übrigen hängt ein
+    // späterer Aufruf ein, wie bei den Schritten nach dem Welcome
+    mountRoutes(app, phase, name, parts) {
+      const partsOf = m => [].concat((m.routes || {})[phase] || []);
+      if (name && parts) {
+        if (closed.has(`routes-${phase}`)) throw new Error(`routes-${phase} ist schon eingehängt – Modul ${name} kommt zu spät`);
+        const m = modules.find(x => x.name === name);
+        if (!m) throw new Error(`Modul ${name} ist nicht angemeldet`);
+        for (const i of parts) {
+          const fn = partsOf(m)[i], key = `${phase}:${name}#${i}`;
+          if (typeof fn !== 'function') throw new Error(`Modul ${name} hat keinen Routen-Teil ${i} (${phase})`);
+          if (placedParts.has(key)) throw new Error(`routes-${phase}: Teil ${i} von Modul ${name} ist schon eingehängt`);
+          placedParts.add(key);
+          fn(guardedApp(app, m.name));
+        }
+        return;
+      }
+      for (const m of pick(`routes-${phase}`, name, true)) {
+        partsOf(m).forEach((fn, i) => { if (typeof fn === 'function' && !placedParts.has(`${phase}:${m.name}#${i}`)) fn(guardedApp(app, m.name)); });
+      }
     },
     // phase 'welcome': Schritte nach dem Welcome; 'handlers': Empfänger je Ereignistyp.
     // steps (nur mit Namen): bei 'welcome' nur diese Schritte des Moduls (Index in afterWelcome), bei 'handlers' nur die
@@ -286,9 +327,7 @@ function createModuleHost(options = {}) {
     // true: erfolgreicher Abruf erscheint nicht im HTTP-Protokoll (Haken quiet); httpDebug: Schalter "http debug on"
     isQuiet(req, res, httpDebug = false) {
       if (res.statusCode >= 400) return false;
-      return modules.some(m => {
-        const q = m.quiet;
-        if (!q) return false;
+      return modules.flatMap(m => (m.quiet === undefined ? [] : [].concat(m.quiet))).some(q => {
         if (q.getOnly !== false && req.method !== 'GET') return false;
         const p = q.ignoreCase ? String(req.path).toLowerCase() : req.path;
         const hit = (q.paths || []).includes(p) || (q.prefixes || []).some(x => p.startsWith(x));
@@ -310,9 +349,12 @@ function createModuleHost(options = {}) {
     },
     overview() {
       const out = {};
-      for (const m of modules) if (typeof m.overview === 'function') out[m.name] = m.overview();
+      for (const m of modules) { const part = contribution(m, 'overview'); if (part !== undefined) out[m.name] = part; }
       return out;
     },
+    // Felder direkt in der Übersicht bzw. in /status und Übersicht, alle Module zusammen
+    overviewFields: () => Object.assign({}, ...modules.map(m => contribution(m, 'overviewFields'))),
+    statusFields: () => Object.assign({}, ...modules.map(m => contribution(m, 'statusFields'))),
   };
 }
 
