@@ -87,6 +87,7 @@ const runs = [
   ['kartei-test.js', ['an']],
   ['kartei-test.js', ['ohne']],
   ['kartei-test.js', ['rimworld']],
+  ['kartei-test.js', ['texte']],
 ];
 
 let ok = 0, fail = 0;

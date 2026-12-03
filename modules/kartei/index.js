@@ -53,6 +53,8 @@ function createKarteiModule(ctx) {
 
   async function buildData() {
     if (!crew || !crew.hasData) return { skip: 'noch kein UBOAT-Spielstand gelesen' };
+    // Ohne Spieltexte wären die Bezeichnungen englisch; die Website soll nicht zwischen den Sprachen springen
+    if (crew.crew && crew.crew.textsMissing) return { skip: 'UBOAT-Spieltexte fehlen (Data Sheets, UBOAT - Locales.dat) – weiter nach dem nächsten Speichern im Spiel' };
     const privateNames = await ctx.privacyNames.privateNames();
     if (!privateNames) return { skip: 'Namen der !privat-Zuschauer nicht ermittelbar' };
     const hidden = hiddenNames(privateNames);

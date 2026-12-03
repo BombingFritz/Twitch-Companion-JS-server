@@ -64,6 +64,8 @@ Website (GitHub Pages, Zweig „main“) ──fetch──> raw.githubuserconten
   - Beim Start einmal: Der Server liest den veröffentlichten Stand und vergleicht ihn.
 - **Abstand:** Mindestens `STREAM_KARTEI_MIN_GAP_MS` (10 min) zwischen zwei Veröffentlichungen. Ändert sich der Inhalt in der Zeit, geht der neueste Stand nach Ablauf raus.
 - **Ausnahme `!privat`:** Ein Ausblenden nach `!privat` geht sofort raus, ohne auf den Abstand zu warten.
+- **Ohne UBOAT-Spieltexte nicht veröffentlichen** (03.12.2026): Fehlte beim Einlesen `UBOAT - Locales.dat`, wären die Bezeichnungen englisch. Die Website soll nicht zwischen den Sprachen springen. Der Server lässt die Veröffentlichung deshalb aus, mit Grund in Log und `kartei show`. Mit dem nächsten Spielstand samt Spieltexten geht es weiter.
+- **Auslassen zählt nicht für den Abstand:** Lässt der Server eine Veröffentlichung aus (Spieltexte fehlen, Namen der `!privat`-Zuschauer nicht ermittelbar, noch kein Stand), versucht er es nach 10 min erneut. Kommt vorher ein neuer Auslöser, wirkt er gleich; der Abstand gilt nur zwischen echten Veröffentlichungen.
 - **Unabhängig vom Stream:** Es läuft, solange der Server läuft und das Modul an ist, auch offline. Die Kategorie spielt keine Rolle; die Website zeigt immer den letzten Spielstand.
 
 ### Wie (GitHub-API, je Veröffentlichung etwa 5 Anfragen)

@@ -272,7 +272,7 @@ Personenbezug, Zweck und empfohlene Aufbewahrung je Feld: `docs/DATENKATALOG.md`
 | `privacy_optouts.json` | `{ "<userId>": "<ISO-Zeitpunkt>" }` der Zuschauer mit `!privat` (ADR 0022); fehlt die Datei oder ist sie ungültig: leer. Geschrieben über `privacy_optouts.json.tmp` |
 | `error_log.json` | Array, max. 1000 Einträge, älteste zuerst: `{at, pid, text}`, Text bereinigt (ADR 0018); fehlt die Datei oder ist sie ungültig: leer. Geschrieben über `error_log.json.tmp` |
 
-Gelesen, nie geschrieben: der neueste `*.save` in `UBOAT_SAVES_DIR` und `..\Data Sheets\UBOAT - Locales.dat` (deutsche Namen).
+Gelesen, nie geschrieben: der neueste `*.save` in `UBOAT_SAVES_DIR` und `..\Data Sheets\UBOAT - Locales.dat` (deutsche Namen). Das Spiel löscht „Data Sheets“ beim Start und legt es beim Speichern neu an; fehlen die Spieltexte, liest der Server sie bei jedem neuen Spielstand erneut (`state.textsMissing`, die Stream-Kartei veröffentlicht dann nicht).
 
 Außerhalb des PCs (Stream-Kartei, ADR 0026): Zweig `data` von `STREAM_KARTEI_REPO` mit `index.json`, `uboat/crew.json` und seit Stufe 2 `rimworld/pawns.json`, `rimworld/colony.json` (Format: Spec `stream-kartei.md`), genau ein Commit, bei jeder Veröffentlichung ersetzt. Keine lokale Datei dafür.
 

@@ -180,6 +180,14 @@ const results = []; const check = (name, cond, info = '') => results.push({ name
   const labelled = kartei.createKarteiScheduler({ minGapMs: 1000, label: 'RimWorld', build: async () => ({ skip: 'noch kein RimWorld-Stand empfangen' }), publish: async () => {},
     log: (lvl, msg) => { logged = msg; }, setTimer: () => null, clearTimer: () => {} });
   await labelled.request();
+  // Auslassen zählt nicht für den Abstand: Ist der Grund weg, wirkt der nächste Auslöser gleich (Spieltexte, 03.12.2026)
+  let skipNow = 'UBOAT-Spieltexte fehlen'; const out = []; let clock = 0;
+  const skipper = kartei.createKarteiScheduler({ minGapMs: 600000, build: async () => (skipNow ? { skip: skipNow } : { data: { v: 1 } }), publish: async d => { out.push(d); },
+    now: () => clock, setTimer: () => ({}), clearTimer: () => {} });
+  await skipper.request();
+  skipNow = null; clock += 1000;
+  await skipper.request();
+  check('R10 Nach einem Auslassen veröffentlicht der nächste Auslöser sofort, ohne 10 min Abstand', out.length === 1 && skipper.snapshot().lastSkip === null, JSON.stringify(skipper.snapshot()));
   check('R9 Takt mit Namen des Spiels im Log', logged.startsWith('[Kartei] RimWorld: Nicht veröffentlicht: noch kein RimWorld-Stand empfangen'), logged);
   }
 
