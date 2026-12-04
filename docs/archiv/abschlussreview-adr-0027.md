@@ -62,7 +62,7 @@ Nicht erreicht:
 | Z13 | Modul optional, Grundfunktion läuft ohne Module (AGENTS.md, Produktausrichtung) | Ohne die Anmeldung eines Moduls startet der Server bei keinem der 13 Module: Er wirft „Modul X ist nicht angemeldet“. Abschaltbar zur Laufzeit sind nur 4 Module. | Abschnitt 5.5 | **nicht erfüllt** |
 | Z14 | `start()`/`stop()` für Timer und Verbindungen (ADR 0027 §7) | Nur `stats` und `uboat`. SSE-Pings in topics, bdu, chat-bridge und admin sowie der Takt in `core/stats.js:54` laufen außerhalb. | Abschnitt 5.5 | **teilweise erfüllt** |
 | Z15 | Doku passt zum Code (AGENTS.md, ADR 0027 §8) | Mehrere veraltete Stellen: ARCHITEKTUR, OFFEN, `modules/uboat/AGENTS.md`, `core/config.js` | Befunde W4–W6 | **teilweise erfüllt** |
-| Z16 | Abdeckung nicht schlechter | Funktionsabdeckung vorher 93,5 % (749/801). Nachher: Nachtrag folgt. | Abschnitt 4.4 | **nicht verifiziert** (Nachtrag folgt) |
+| Z16 | Abdeckung nicht schlechter | Funktionsabdeckung 93,5 % (749/801) → 95,1 % (1055/1109) | Abschnitt 4.4 | **erfüllt** |
 
 ### 1.2 Was bis Release 1.3.0 aussteht
 
@@ -324,7 +324,10 @@ Beide Stände liefen auf derselben Maschine, nacheinander.
 - **1037 statt 1063:** Der Auftrag nennt 1063 Prüfungen. Die Differenz von 26 entspricht vermutlich `authserver-test`, das nur unter Windows prüft. Gemessen wurde das nicht. **[UNGEKLÄRT]**
 - **CI:** Workflow „Tests“ auf `main` `0801de2`: `success`, gestartet 04.12.2026 01:15 UTC. Gelesen mit `gh api repos/…/actions/runs?branch=main`. Der Auftrag vermutete keinen Lauf wegen der Actions-Störung.
 - **Abhängigkeitsprüfung in der CI:** ja, als `test/architektur-test.js` innerhalb von `npm test`. Workflow: `npm ci`, `npm run check`, `npm test` mit Node 24.
-- **Abdeckung:** Funktionsabdeckung der projekteigenen Dateien, die die Tests laden, ohne `test/` und `scripts/`. Vorher: 749/801 = 93,5 % in 18 Dateien (`server.js` 325/353 = 92,1 %). Nachher: **Messung lief beim Commit noch, Nachtrag folgt.** Zeilen- und Zweigabdeckung: nicht gemessen.
+- **Abdeckung:** Funktionsabdeckung der projekteigenen Dateien, die die Tests laden, ohne `test/` und `scripts/`. Vorher: 749/801 = 93,5 % in 18 Dateien (`server.js` 325/353 = 92,1 %). Nachher: 1055/1109 = 95,1 % in 47 Dateien. Die Tests waren in beiden Läufen grün (1037 bzw. 1192 OK).
+  - Niedrigste Werte nachher: `modules/raid/index.js` 27/33 = 81,8 %, `lib/twitch-api.js` 26/31 = 83,9 % (unverändert), `lib/topics.js` 86,2 %, `modules/topics/index.js` 87,1 %, `modules/uboat/index.js` 87,2 %, `core/effects.js` und `modules/subgoal/index.js` je 87,5 %.
+  - Die Werte sind nur grob vergleichbar: Durch das Aufteilen gibt es mehr und kleinere Funktionen (801 → 1109).
+  - Zeilen- und Zweigabdeckung: nicht gemessen.
 - **Verhaltenstest je Eintrag in `docs/BUGS.md`:** Die Datei hat 12 Einträge.
   - Für fünf habe ich den Fehler nachgebaut, und jedes Mal wurde ein Test rot (Abschnitt 7.3): Raid-Shoutout, Grammatik, Reconnect, zweiter Server bzw. belegter Port, Entdopplung der Sub-Effekte.
   - Fünf sind mittelbar abgedeckt, nur gelesen: Shoutout über Helix (Golden), Abo-Typnamen (Vertrag), Konsolenbefehle (`admin-test`), Log-Spam (`logIfChanged` in `kern-dienste-test`), Effektmodus `manual` → `off` (`admin-test`).
