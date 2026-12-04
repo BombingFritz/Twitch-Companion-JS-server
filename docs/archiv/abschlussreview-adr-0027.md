@@ -261,6 +261,8 @@ Jeder der 30 Unterschiede je Szenario mit vollem Ablauf gehört zu genau einer U
 
 **B1 im Einzelnen.**
 
+_Nachtrag: behoben in PR #147. Die verschobene Verschränkung stand bereits in `docs/ARCHITEKTUR.md`, Abschnitt 6, aber ohne diese Folge; siehe Befund B1._
+
 Ablauf im Szenario: Der Vergleich sendet im selben Takt drei Raids, ohne Pause dazwischen:
 1. einen eingehenden Raid
 2. dessen doppelte Zustellung
@@ -621,6 +623,8 @@ Format: Kennung, Einstufung, Ort, Beleg.
     voll.dateien.stream_reports/<bericht>.json.summary.counters.raids: fehlt (vorher "number")
     ```
   - Ursache und Gegenprobe: Abschnitt 4.3.
+  - **Korrektur (nach Abgabe des Berichts):** `docs/ARCHITEKTUR.md` (Abschnitt 6, „Bekannte Eigenschaften“) und ADR 0027 (Nachtrag 29.11.2026, Z2) hielten bereits fest, dass sich die Verschränkung gleichzeitig eintreffender Nachrichten seit Schritt 3d verschoben hatte. Damals hieß es: „nur Schlüsselreihenfolge, gleiche Werte“. Das habe ich im Review übersehen. Neu ist also nicht die Verschiebung selbst, sondern ihre Folge: der verlorene Raid.
+  - **Stand:** behoben in PR #147. Danach zeigt der Vergleich 117 statt 129 Unterschiede, alle gewollt.
   - Einstufung nach der Entscheidungsregel: Die Ursache ist geklärt. Die Änderung ist aber nicht beabsichtigt und steht weder in `ERLAUBT` noch im CHANGELOG. Ihre Folgen für `channel.chat.message` und `stream.online` sind nicht vollständig untersucht. Deshalb **Blocker, bis der Nutzer entscheidet.**
   - **Vorschlag:** In `dispatch` jeden Empfänger synchron starten und nur auf echte Promises warten. Alternativ Nachrichten je Verbindung nacheinander abarbeiten, also eine Warteschlange: Nachricht n+1 erst nach allen Empfängern von n. Dazu ein Test, der eingehenden und ausgehenden Raid im selben Takt sendet und `counters.raids` prüft.
   - Sonst: B1 ausdrücklich als bekannte Abweichung in CHANGELOG und `docs/BUGS.md` aufnehmen.
