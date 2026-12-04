@@ -499,3 +499,7 @@ Ergänzt „Während des Umbaus“:
   - Twitch-Kategorie und das Chat-Abo
   - `/api/deck` und die Startanzeige
 - **Z11 abgeschlossen:** Auch die Szenarien der Webkonsole warten auf Ergebnisse. Fest sind nur noch echte Fristen und Prüfungen, dass etwas nicht oder genau einmal geschieht.
+
+**`core/console.js` umgesetzt (04.12.2026), von Claude festgelegt:** Dort stehen das Verteilen der Eingaben, die Hilfe und die Kernbefehle `help`, `http` und `bot`.
+- **Sperrliste:** `CORE_COMMANDS` geht an den Modul-Host. Passt sie nicht zu den Befehlen, startet der Server nicht. Das ersetzt den bisherigen Abgleich im Architekturtest (R10).
+- **Fehler:** Ein Fehler in einem Kernbefehl steht im Log und beendet den Server nicht (Test M31).

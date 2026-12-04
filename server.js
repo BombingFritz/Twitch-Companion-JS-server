@@ -1,7 +1,6 @@
 const express = require('express');
 const axios = require('axios');
 const http = require('http');
-const readline = require('readline');
 const WebSocket = require('ws');
 // Kern (ADR 0027): Konfiguration, Speichern, Log, HTTP-Zugriffsschutz
 const config = require('./core/config');
@@ -11,6 +10,7 @@ const { createAccess } = require('./core/http');
 const { createAuth } = require('./core/auth');
 const { createChat } = require('./core/chat');
 const { createModuleHost } = require('./core/modules');
+const { createConsole, CORE_COMMANDS } = require('./core/console');
 const { createEvents } = require('./core/events');
 const { createState } = require('./core/state');
 const { createRejectionGuard } = require('./core/guard');
@@ -53,8 +53,6 @@ const {
 
 // raids.json: Modul modules/raid (ADR 0027), Konstanten dort
 // events.json, effect_mode.json, stream_stats.json und stream_reports/: Dateinamen in core/config.js (core/effects.js, core/stats.js)
-// Konsolenbefehle, die der rl.on('line')-Handler unten selbst behandelt; Module dürfen sie nicht noch einmal anmelden (core/modules.js)
-const CONSOLE_COMMANDS_IN_SERVER = ['bot', 'help', 'http'];
 // modules.json und privacy_optouts.json: Dateinamen in core/config.js, Stand in core/state.js
 // Per Konsole und Webkonsole schaltbare Bereiche, die noch hier stehen, Standard: an. Umgezogene Module melden ihren Schalter
 // selbst an (Haken switchable). MODULE_ORDER legt nur die Reihenfolge der Anzeige fest (Konsole, Webkonsole, modules.json).
@@ -161,8 +159,6 @@ rejectionGuard.install();
 
 // HTTP-Protokoll und Zugriffsschutz (core/http.js, ADR 0013): Herkunft, CORS, no-store, nur lokale Aufrufe.
 // Welche erfolgreichen Abrufe still bleiben, melden die Module an (Haken quiet).
-let httpDebug = false;   // Konsolenbefehl "http debug on": auch erfolgreiche Abrufe der Widget-Leseendpunkte protokollieren (bis Neustart)
-
 const access = createAccess({
   port: PORT,
   corsOrigins: CORS_ORIGINS,
@@ -171,7 +167,7 @@ const access = createAccess({
   loopbackHostnames: config.LOOPBACK_HOSTNAMES,
   logIfChanged,
 });
-app.use(access.requestLogger((req, res) => moduleHost.isQuiet(req, res, httpDebug)));
+app.use(access.requestLogger((req, res) => moduleHost.isQuiet(req, res, serverConsole.httpDebug())));
 access.install(app);
 const { corsAllowAll, allowedOrigins, isLocalWidgetRequest, requireAdminWrite } = access;
 
@@ -193,7 +189,7 @@ const auth = createAuth({
   onBotAuthorized: () => chat.clearBotLastError(),
   botFeatureLabels: () => chat.botFeatureLabels(),
 });
-const { tokenStore, twitchApi, loadTokens, getValidAccessToken, loadBotConfig, removeBotConfig } = auth;
+const { twitchApi, loadTokens, getValidAccessToken, loadBotConfig } = auth;
 
 // Chat-Versand und Absender je Chat-Funktion (core/chat.js; ADR 0017, 0027): die Funktionen und Vorgaben kommen von hier
 const chat = createChat({
@@ -204,7 +200,7 @@ const chat = createChat({
   auth,
   onBotMessageSent: () => stats.count('bot_messages'),
 });
-const { sendChatMessage, sendShoutout, setChatSender, botFeatureLabels, printChatSenders, printBotStatus } = chat;
+const { sendChatMessage, sendShoutout, botFeatureLabels } = chat;
 
 // Ergebniszeilen für Wette und Abstimmung (Schalter, chat_results.json): modules/predictions
 
@@ -217,11 +213,11 @@ const { sendChatMessage, sendShoutout, setChatSender, botFeatureLabels, printCha
 // Modul-Schalter (modules.json) und Umschalten liegen in core/state.js.
 // ═══════════════════════════════════════════════════════════════════
 
-// builtInCommands: die Konsolenbefehle, die server.js im rl.on('line')-Handler noch selbst behandelt (Liste schrumpft beim Umzug)
+// builtInCommands: die Konsolenbefehle des Kerns (core/console.js)
 // onSwitchable, onChatFeature: Schalter und Chat-Funktionen der Module (Haken switchable, chatFeatures) an Stand und Chat-Versand
 const moduleHost = createModuleHost({
   events,
-  builtInCommands: CONSOLE_COMMANDS_IN_SERVER,
+  builtInCommands: CORE_COMMANDS,
   builtInChatCommands: SERVER_CHAT_COMMANDS,
   onSwitchable: (key, { name, offText }) => state.addModule(key, name, offText),
   onChatFeature: (key, feature) => chat.addFeature(key, feature),
@@ -636,92 +632,17 @@ async function subscribeToChannelUpdate(sessionId) {
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// KONSOLEN-BEFEHLE (readline) – Übersicht mit "help" (printConsoleHelp)
+// KONSOLE (core/console.js): Befehle der Module und des Kerns (help, http, bot)
 // ═══════════════════════════════════════════════════════════════════
 
-const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-
-function printConsoleHelp() {
-  console.log('');
-  console.log('Verfügbare Konsolenbefehle:');
-  moduleHost.helpLines('whitelist').forEach(line => console.log(line)); // modules/whitelist, an der bisherigen Stelle
-  moduleHost.helpLines('subgoal').forEach(line => console.log(line));   // modules/subgoal, an der bisherigen Stelle
-  moduleHost.helpLines('effects').forEach(line => console.log(line));   // modules/effects, an der bisherigen Stelle
-  moduleHost.helpLines('bdu').forEach(line => console.log(line));       // modules/bdu, an der bisherigen Stelle
-  moduleHost.helpLines('uboat').forEach(line => console.log(line));     // modules/uboat, an der bisherigen Stelle
-  moduleHost.helpLines('kartei').forEach(line => console.log(line));    // modules/kartei, an der bisherigen Stelle
-  moduleHost.helpLines('topics').forEach(line => console.log(line));    // modules/topics, an der bisherigen Stelle
-  console.log(' http debug on|off          - Testmodus: auch erfolgreiche Widget-Abrufe im HTTP-Protokoll zeigen (bis Neustart)');
-  console.log(' bot show                   - Bot-Account DerBdu: eingerichtet?, was er sendet, letzter Fehler');
-  console.log(' bot remove                 - Bot-Account vergessen (danach sendet wieder der Broadcaster)');
-  console.log(' bot sender [<f> bot|broadcaster] - Absender je Chat-Funktion zeigen bzw. umstellen');
-  moduleHost.helpLines('predictions').forEach(line => console.log(line));   // modules/predictions, an der bisherigen Stelle
-  // Befehle der übrigen Module (heute keine; jedes umgezogene Modul steht oben an seiner Stelle). Mit Namen eingehängte fehlen hier,
-  // deshalb erst nach allen benannten Aufrufen
-  moduleHost.helpLines().forEach(line => console.log(line));
-  console.log(' help                      - Diese Hilfe anzeigen');
-  console.log('');
-}
-
-rl.on('line', async (input) => {
-  const trimmed = input.trim();
-  if (!trimmed) return;
-
-  const parts = trimmed.split(/\s+/);
-  const cmd = parts[0].toLowerCase();
-
-  if (cmd === 'help') {
-    printConsoleHelp();
-    return;
-  }
-
-  if (cmd === 'http') {
-    const sub = (parts[1] || '').toLowerCase();
-    const value = (parts[2] || '').toLowerCase();
-    if (sub === 'debug' && (value === 'on' || value === 'off')) {
-      httpDebug = value === 'on';
-      console.log(`[HTTP] Testmodus ${httpDebug ? 'an – auch erfolgreiche Widget-Abrufe erscheinen im Protokoll (bis "http debug off" oder Neustart)' : 'aus – erfolgreiche Widget-Abrufe erscheinen nicht im Protokoll, Fehler weiterhin'}`);
-      return;
-    }
-    console.log('Nutzung: http debug on|off');
-    return;
-  }
-
-  // Befehle der Module (ADR 0027), z. B. "topics …"
-  if (moduleHost.handleConsole(cmd, parts)) return;
-
-  if (cmd === 'bot') {
-    const sub = (parts[1] || '').toLowerCase();
-    if (sub === 'show') {
-      printBotStatus();
-      return;
-    }
-    if (sub === 'remove') {
-      if (!loadBotConfig()) { console.log('[Bot] Es ist kein Bot-Account eingerichtet'); return; }
-      removeBotConfig();
-      console.log('[Bot] Bot-Account vergessen – alle Nachrichten kommen wieder vom Broadcaster. Die Freigabe bei Twitch entziehst du als DerBdu unter twitch.tv → Einstellungen → Verbindungen.');
-      return;
-    }
-    if (sub === 'sender') {
-      const feature = (parts[2] || '').toLowerCase();
-      const sender = (parts[3] || '').toLowerCase();
-      if (!feature) {
-        console.log('[Bot] Absender je Chat-Funktion:');
-        printChatSenders();
-        return;
-      }
-      if (!chat.hasFeature(feature) || !CHAT_SENDER_VALUES.includes(sender)) {
-        console.log(`Nutzung: bot sender <funktion> bot|broadcaster – Funktionen: ${chat.featureKeys().join(', ')}`);
-        return;
-      }
-      if (!setChatSender(feature, sender, 'Konsole')) console.log(`[Bot] ${chat.featureName(feature)} sendet schon ${sender === 'bot' ? 'der Bot' : 'der Broadcaster'}`);
-      return;
-    }
-    console.log('Nutzung: bot show | bot remove | bot sender [<funktion> bot|broadcaster]');
-    return;
-  }
-
-  console.log(`Unbekannter Befehl "${trimmed}". Tippe "help" für eine Übersicht.`);
+// helpBefore, helpAfter: Reihenfolge der Hilfe wie bisher, solange der Vertragstest sie festhält
+const serverConsole = createConsole({
+  moduleHost,
+  helpBefore: ['whitelist', 'subgoal', 'effects', 'bdu', 'uboat', 'kartei', 'topics'],
+  helpAfter: ['predictions'],
+  chat,
+  chatSenderValues: CHAT_SENDER_VALUES,
+  auth,
 });
 
 // ═══════════════════════════════════════════════════════════════════
@@ -790,5 +711,5 @@ app.listen(PORT_NUM, SERVER_HOST, (err) => {
   }
 
   console.log('═════════════════════════════════════════════');
-  printConsoleHelp();
+  serverConsole.printHelp();
 });

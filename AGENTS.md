@@ -36,12 +36,12 @@
 - Neue persistente Daten: eigene JSON-Datei mit `load…()`/`save…()`-Paar; Felder und Zweck im docs/DATENKATALOG.md eintragen.
 - Twitch-Anfragen per EventSub oder im festen Takt, und zwar nur über `twitchApi` (`lib/twitch-api.js`, ADR 0024: Drosselung, Token, 401/429), nie direkt mit `axios`. Neue EventSub-Abos über `createEventSubSubscription`. Ein neuer Widget- oder Plugin-Leseendpunkt ist ein GET, der den letzten bekannten Stand des Servers mit Zeitstempel ausgibt und dabei Twitch nicht selbst fragt (Muster `/api/twitch/stream`, ereignisgetrieben `/api/twitch/prediction/current`).
 - Home-Assistant-Effekte nur über den Effektdienst `effects.schedule(type, meta)` (`core/effects.js`, in Modulen `ctx.effects`), nie direkt `axios.post` an `HA_WEBHOOK_URL`. Zählen nur über `stats.count(name)` (`core/stats.js`, in Modulen `ctx.stats`).
-- Neuer Konsolenbefehl: `if (cmd === '…')`-Block im `rl.on('line')`-Handler plus Zeile in `printConsoleHelp()`.
+- Neuer Konsolenbefehl: als `consoleCommands` des Moduls, mit Hilfezeile. Nur Befehle des Kerns stehen in `core/console.js`.
 - Webkonsole: Die Einstellungen aller Module und Plugins (Widgets, Stream-Deck-Plugin) wandern in einen gemeinsamen Reiter (Nutzer, 13.11.2026); eigene Reiter je Modul wie „Topics“ sind ein Übergang. Vor jeder Änderung an Einstellungen oder Reitern den aktuellen Aufbau der Webkonsole auf GitHub prüfen und neue Einstellungen dort einordnen, statt einen weiteren Reiter anzulegen.
 - Aufteilung nach ADR 0027: Kern in `core/`, Funktionen ziehen nach und nach in `modules/<name>/`, reine Logik bleibt in `lib/`. Bis ein Bereich umgezogen ist, gelten für ihn die Konventionen oben; neue Funktionen warten, bis ihr Bereich umgezogen ist.
 - Umgezogene Bereiche (Stand: Intro-Topics, Sub-Goal, BdU-Chat, UBOAT-Soldbuch, Whitelist, !privat, Stream-Kartei, Wette und Abstimmung, Effekte, Chat-Brücke, Raid-Begrüßung, Statistik, Webkonsole): Das Modul `modules/<name>/index.js` exportiert `create…Module(ctx)`; `server.js` meldet es mit `moduleHost.add(…)` an und gibt ihm nur, was es braucht, in `ctx`. Im Modul stehen, nicht in `server.js`:
   - Endpunkte (`routes.widget`/`routes.admin`) und still abgefragte Endpunkte (`quiet`)
-  - Konsolenbefehle mit Hilfezeilen (`consoleCommands`); ein Befehl, den `server.js` noch selbst behandelt (`CONSOLE_COMMANDS_IN_SERVER`), ist gesperrt
+  - Konsolenbefehle mit Hilfezeilen (`consoleCommands`); die Befehle des Kerns (`CORE_COMMANDS` in `core/console.js`) sind gesperrt
   - Teil der Übersicht (`overview`), Felder für `/status` und Übersicht (`statusFields`, `overviewFields`), Reaktionen auf interne Ereignisse (`on`)
   - EventSub-Abos, Ausgangsstand und Empfänger (`eventsub`)
   - Chat-Befehle (`chatCommands`); die Chat-Brücke leitet sie nicht an Verbraucher weiter

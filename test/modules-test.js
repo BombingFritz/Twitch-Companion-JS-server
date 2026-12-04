@@ -259,6 +259,26 @@ check('M28 Empfänger einzelner Ereignistypen an der alten Stelle; ohne Namen da
     && quietAt('/api/a', false) && !quietAt('/api/a', true) && quietAt('/api/admin/b', true) && !quietAt('/api/c', false), JSON.stringify({ mounted, partAgain, partMissing }));
 }
 
+// Konsole des Kerns (core/console.js): Befehle der Module, gesperrte Namen, Fehler beenden den Server nicht
+{
+  const readline = require('readline'), { EventEmitter } = require('events');
+  const { createConsole, CORE_COMMANDS } = require(path.join(__dirname, '..', 'core', 'console'));
+  const realCreate = readline.createInterface, realLog = console.log, realError = console.error, out = [], errors = [], rl = new EventEmitter();
+  readline.createInterface = () => rl;
+  const host = createModuleHost({ builtInCommands: CORE_COMMANDS });
+  let moduleGot = null, blocked = '';
+  host.add({ name: 'm', consoleCommands: [{ name: 'mein', help: [' mein show'], handle: parts => { moduleGot = parts.join(' '); } }] });
+  try { host.add({ name: 'n', consoleCommands: [{ name: 'bot', handle() {} }] }); } catch (err) { blocked = err.message; }
+  const con = createConsole({ moduleHost: host, chat: {}, chatSenderValues: [], auth: { loadBotConfig: () => ({}), removeBotConfig: () => { throw new Error('Datei gesperrt'); } } });
+  console.log = (...a) => out.push(a.join(' ')); console.error = (...a) => errors.push(a.join(' '));
+  let crashed = false;
+  try { for (const line of ['mein show', 'bot remove', 'http debug on', 'help', 'quatsch', '  ']) rl.emit('line', line); } catch { crashed = true; }
+  console.log = realLog; console.error = realError; readline.createInterface = realCreate;
+  check('M31 Konsole: Befehl ans Modul, Kernbefehle gesperrt, Fehler im Kernbefehl nur im Log, Testmodus, Hilfe, unbekannter Befehl',
+    !crashed && moduleGot === 'mein show' && blocked.includes('bot') && errors.join().includes('Fehler bei "bot": Datei gesperrt') && con.httpDebug() === true
+    && out.includes(' mein show') && out.some(l => l.startsWith('Unbekannter Befehl "quatsch"')), JSON.stringify({ crashed, moduleGot, blocked, errors }));
+}
+
 // Lebenszyklus start/stop (Schritt 4, erstes Modul mit eigenem Timer): mit Namen an der alten Stelle, ohne Namen die übrigen,
 // danach geschlossen; stop für alle; Fehler mit Modulname, die übrigen laufen weiter
 const lifeChecks = async () => {
