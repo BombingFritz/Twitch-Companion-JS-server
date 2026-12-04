@@ -1,5 +1,5 @@
 // Kern: Konfiguration aus der .env und Konstanten des Kerns (ADR 0027), auch der Kerndienste Statistik und Effekte.
-// Funktionsbezogene Konstanten stehen noch in server.js und ziehen mit ihrem Modul um.
+// Konstanten eines Moduls stehen in dessen Datei.
 'use strict';
 require('dotenv').config();
 

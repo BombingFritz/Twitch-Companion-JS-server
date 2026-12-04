@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 
 ## [Unreleased]
 
+### Security
+- `ws` auf 8.23.1 aktualisiert (GHSA-37g9-w4hg-h9qr). Der Server nutzt `ws` nur für die Verbindung zu Twitch.
+
 ### Fixed
 - EventSub: Synchrone Empfänger einer Nachricht laufen wieder ohne Unterbrechung, wie vor dem Umbau nach ADR 0027 (Befund B1 des Abschlussreviews).
   - **Bisher:** Der Verteiler in `core/eventsub.js` wartete nach jedem Empfänger, auch nach einem synchronen. Kamen zwei Nachrichten im selben Takt an, geriet die zweite zwischen die Empfänger der ersten. Folge: Ein eingehender Raid fehlte in der Stream-Statistik (`counters.raids`), wenn direkt danach ein ausgehender Raid kam. Betroffen waren nur Ereignistypen mit mehreren Empfängern: `channel.raid`, `channel.chat.message`, `stream.online`, `channel.poll.end`, `channel.prediction.end`.

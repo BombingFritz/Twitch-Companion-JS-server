@@ -21,10 +21,7 @@ Ergänzt die zentrale `AGENTS.md` im Hauptordner (ADR 0027, Nachtrag, Abschnitt 
 ## Grenzen
 - `!privat`-Zuschauer sind nicht verknüpfbar (`uboat map` prüft das, Nutzer 21.11.2026). Frühere Namen aus dem Verlauf gehen nicht auf die Website, nur in die Konsole (`uboat verlauf`).
 - Ausgeschaltet heißt nur: `!soldbuch` wird ignoriert. Der Spielstand wird weiter gelesen, die Stream-Kartei bleibt aktuell.
-- Übergang, solange die Stream-Kartei in `server.js` steht:
-  - Das Modul meldet neue Spielstände und Zuordnungen über `ctx.onCrewChanged`.
-  - `server.js` liest den Stand über `crewState()` und `crewMap()`.
-  - Zieht die Kartei um (ADR 0027, Schritt 4, nach `privacy`), wird das neu entschieden: Ereignis oder `ctx.state`, denn Module rufen einander nicht auf.
+- Neue Spielstände und Zuordnungen meldet das Modul über das Ereignis `uboat.crew`. Die Stream-Kartei (`modules/kartei`) merkt sich diesen Stand.
 
 ## Stolperfallen
 - **Einlesen blockiert die Ereignisschleife:** Parser und Auswertung laufen synchron, etwa 0,4 bis 1 s je Spielstand. Mindestabstand von 3 min, Prüfung nach dem Lesen und Messung sind offen in Issue #92. Ändern am Einlesen nur nach diesem Issue.

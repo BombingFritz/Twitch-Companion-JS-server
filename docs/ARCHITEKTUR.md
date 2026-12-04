@@ -131,10 +131,9 @@ Aufteilung nach ADR 0027: Kern in `core/`, Funktionen ziehen nach und nach in `m
 - Home-Assistant-Payloads für `follow`, `sub`, `gift` und `topic_active`
 - das Startlog, mit normalisierten Zahlen, IDs und dem wechselnden Hinweis von dotenv
 
-Eine Abweichung ist nur erlaubt, wenn sie in `ERLAUBT` im Test mit ihrem PR steht. Eine erlaubte Abweichung, die nicht mehr auftritt, macht den Test ebenfalls rot. Eine geänderte Reihenfolge meldet der Test seit Schritt 4 je vertauschtem Paar („`<a>` jetzt vor `<b>`“), damit eine erlaubte Vertauschung keine späteren verdeckt. Erlaubt sind Stand 29.11.2026:
-- `unhandled_errors` (PR #113)
-- `POST /api/bdu/answer` jetzt vor `GET /api/privacy/optouts` (PR #124): Das Modul BdU-Chat hängt beide Routen an einer Stelle ein, die Pfade überschneiden sich nicht
-- **Neu aufnehmen:** `node test/vertrag-test.js <alter-stand>/server.js aufnehmen <datei>`, zum Beispiel in einem Arbeitsbaum von `5e44516`.
+Eine Abweichung ist nur erlaubt, wenn sie in `ERLAUBT` im Test mit ihrem PR steht. Eine erlaubte Abweichung, die nicht mehr auftritt, macht den Test ebenfalls rot. Eine geänderte Reihenfolge meldet der Test seit Schritt 4 je vertauschtem Paar („`<a>` jetzt vor `<b>`“), damit eine erlaubte Vertauschung keine späteren verdeckt.
+
+**Neu aufnehmen:** `node test/vertrag-test.js <alter-stand>/server.js aufnehmen <datei>`, zum Beispiel in einem Arbeitsbaum von `5e44516`.
 
 **Golden Master (ADR 0027, zweiter Nachtrag, Befund Z1):** `test/golden-test.js` prüft die Inhalte, nicht nur die Form. Er spielt einen festen Ablauf ab:
 - Stream beginnt, Kategorie wechselt
@@ -151,7 +150,7 @@ Dabei vergleicht er mit `test/vertrag/golden-5e44516.json`:
 - alle Logzeilen außer `[HTTP]`
 - grob den Abstand der Effekte: mindestens 3,5 s
 
-Verglichen wird als Menge, weil gleichzeitige Abläufe je Lauf leicht anders verschränkt sind; die Reihenfolge prüft der Vertragstest. Zeitstempel, Dauern, Prozess-ID, Port, die eigene Version und Zeiträume (Quartal, Jahr) sind normalisiert, `Math.random` steht fest auf 0. Erlaubte Abweichungen stehen in `ERLAUBT` im Test, Stand 29.11.2026 nur `unhandled_errors` (PR #113).
+Verglichen wird als Menge, weil gleichzeitige Abläufe je Lauf leicht anders verschränkt sind; die Reihenfolge prüft der Vertragstest. Zeitstempel, Dauern, Prozess-ID, Port, die eigene Version und Zeiträume (Quartal, Jahr) sind normalisiert, `Math.random` steht fest auf 0. Erlaubte Abweichungen stehen mit Grund in `ERLAUBT` im Test.
 
 Gegenprobe beim Einführen: Ein geänderter Ranglistentext, ein Effekt-Abstand von 1 statt 4 s, ein umbenanntes Feld in `/api/privacy/optouts` und ein geänderter Begrüßungstext werden je erkannt.
 

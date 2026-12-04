@@ -35,7 +35,12 @@ Issues: Sicherheitsprüfung #57, Datenschutz #58.
 
 ## 3. Technische Schuld
 
-- **`server.js` aufteilen:** rund 4100 Zeilen (24.11.2026). Die Größe kostet keine Rechenleistung (Nutzer, 14.11.2026: 0 % CPU, 27 MB Arbeitsspeicher kurz nach dem Start), erschwert aber Übersicht, Fehlersuche und parallele Arbeit. Erkennbare Bereiche: Kern (Speichern, Log, Zugriffsschutz, Token, EventSub, Chat-Versand, Konsole), Webkonsole, Statistik, Widget-Schnittstelle, Chat-Brücke, Wetten und Abstimmungen, Raid mit Whitelist und Shoutouts, Effekte, Sub-Goal, Topics, BdU-Chat, UBOAT mit Stream-Kartei. Beschlossen in ADR 0027 (27.11.2026): Kern in `core/`, Module in `modules/<name>/`, je Bereich ein PR, nur verschieben, ohne das Verhalten zu ändern. Zuerst die Kern-Grundlagen, dann die Anmeldung mit Topics als erstem Modul. Neue Funktionen warten, bis ihr Bereich umgezogen ist.
+- **Umbau nach ADR 0027:** Alle Funktionsbereiche sind in Modulen (04.12.2026). Offen laut [Abschlussreview](archiv/abschlussreview-adr-0027.md), Abschnitt 9, nach Release 1.3.0:
+  - benanntes Einhängen der Module in `server.js` abbauen, damit Module weggelassen werden können
+  - Vergleichstests je Modul statt gegen `5e44516`, damit eine neue Funktion keine zentralen Testdaten ändert
+  - Modultests ohne Server
+  - `server.js` von 715 auf unter 200 Zeilen: Kategorie, Chat-Abo, `/api/deck`, Startanzeige
+  - Timer und SSE-Pings aller Module zwischen `start()` und `stop()`
 - **Zwischenstände der Abstimmung** (Stream 20.11.2026): SpargelPoll zeigte zeitweise andere Stände als Twitch, das Endergebnis stimmte. Möglich sind Verzögerung von Twitch und Widget oder ein älteres `channel.poll.progress`, das der Server für dieselbe Abstimmung ohne Prüfung der Reihenfolge übernimmt (`lib/live-state.js`, `accept`) [UNGEKLÄRT]. Im Teststream beobachten (#96); Schutz und Diagnose vorgeschlagen.
 - **`events.json`:** wird bei jedem Effekt geschrieben, die Übersicht der Webkonsole liest die Datei alle 5 s. Im Arbeitsspeicher halten und gebündelt schreiben (Projektordner in der Cloud).
 - **`widget-log`-Anfragen:** Das Wetten-Widget schickt Testmeldungen an `/widget-log/…`, im Live-Log erscheinen sie als 404. Entweder nimmt der Server sie als `[Widget] …` an, oder das Widget lässt sie weg, sobald der Server die Wetten auswertet (#50).
