@@ -19,6 +19,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
   - **Vertragstest:** prüft die Reihenfolge jetzt auch, wenn Einträge hinzukommen.
 
 ### Changed
+- Die Konsole ist Teil des Kerns (`core/console.js`, ADR 0027), ohne Änderung der Befehle. `server.js` verdrahtet nur noch Kern und Module.
 - Die Webkonsole ist ein Modul (`modules/admin/`, ADR 0027, Schritt 4), ohne Änderung des Verhaltens. Damit sind alle Funktionsbereiche aus `server.js` umgezogen:
   - **Im Modul:** Seite, Übersicht, `/status`, Live-Log, Fehlerprotokoll, Modul-Schalter, Absender, Beenden und Neustart.
   - **Im Kern:** Der Schutz von `/api/admin` liegt in `core/http.js` und gilt für alle Module.

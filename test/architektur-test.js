@@ -223,13 +223,11 @@ const stale = catalog ? [...catalog].filter(e => !usage.emitted.has(e)) : [];
 check('R8 Jedes gesendete und gehörte Ereignis steht im Katalog (ARCHITEKTUR.md, „Interne Ereignisse“)', catalog && usage.emitted.size > 0 && missing.length === 0, `fehlt: ${missing.join(', ')}`);
 check('R9 Jedes Ereignis im Katalog wird auch gesendet', catalog && stale.length === 0, `nie gesendet: ${stale.join(', ')}`);
 
-// Konsolenbefehle in server.js (ADR 0027, Nachtrag, Abschnitt 2): Die Liste für den Modul-Host stimmt mit dem rl-Handler überein,
-// sonst könnte ein Modul einen eingebauten Befehl anmelden, der dann still tot wäre
+// Konsolenbefehle (ADR 0027, Nachtrag, Abschnitt 2): Seit core/console.js behandelt server.js keinen Befehl mehr selbst. Dass die
+// Sperrliste für Module zu den Befehlen des Kerns passt, prüft core/console.js beim Start.
 const serverSrc = stripComments(files['server.js']);
 const handled = [...new Set([...serverSrc.matchAll(/^\s*if \(cmd === '([\w-]+)'\)/gm)].map(m => m[1]))].sort();
-const listMatch = serverSrc.match(/const CONSOLE_COMMANDS_IN_SERVER = \[([^\]]*)\]/);
-const listed = listMatch ? [...listMatch[1].matchAll(/'([\w-]+)'/g)].map(m => m[1]).sort() : null;
-check('R10 CONSOLE_COMMANDS_IN_SERVER nennt genau die Befehle, die server.js selbst behandelt', listed && JSON.stringify(listed) === JSON.stringify(handled), JSON.stringify({ handled, listed }));
+check('R10 server.js behandelt keinen Konsolenbefehl selbst; der Modul-Host bekommt die Sperrliste des Kerns', handled.length === 0 && /builtInCommands: CORE_COMMANDS/.test(serverSrc) && !/\breadline\b/.test(serverSrc), JSON.stringify(handled));
 
 // Chat-Befehle in server.js (Zwischenprüfung Z8): SERVER_CHAT_COMMANDS sperrt sie für Module und schließt sie von der
 // Chat-Brücke aus. Fehlt einer, könnte ein Modul ihn doppelt belegen und die Brücke ihn an Verbraucher weitergeben.

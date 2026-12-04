@@ -7,7 +7,7 @@
 //                             'admin' erst nach dem Schutz der Webkonsole (app.use('/api/admin', …)).
 //                             Auch als Liste von Funktionen: Teile, die server.js einzeln an ihrer Stelle einhängt (admin).
 //   consoleCommands: [{ name, help: [Zeilen], handle(parts) }]
-//                             Konsolenbefehle; die Hilfezeilen erscheinen in printConsoleHelp.
+//                             Konsolenbefehle; die Hilfezeilen erscheinen in der Hilfe (core/console.js).
 //   quiet: { paths, prefixes, getOnly, ignoreCase, debug() }   (Zwischenprüfung Z9, ersetzt isQuiet und pollPaths)
 //                             Erfolgreiche Abrufe (Status unter 400) dieser Pfade erscheinen nicht im HTTP-Protokoll.
 //                             paths: genaue Pfade; prefixes: Pfadanfänge; getOnly (Vorgabe true): nur GET;
