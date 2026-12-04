@@ -503,3 +503,5 @@ Ergänzt „Während des Umbaus“:
 **`core/console.js` umgesetzt (04.12.2026), von Claude festgelegt:** Dort stehen das Verteilen der Eingaben, die Hilfe und die Kernbefehle `help`, `http` und `bot`.
 - **Sperrliste:** `CORE_COMMANDS` geht an den Modul-Host. Passt sie nicht zu den Befehlen, startet der Server nicht. Das ersetzt den bisherigen Abgleich im Architekturtest (R10).
 - **Fehler:** Ein Fehler in einem Kernbefehl steht im Log und beendet den Server nicht (Test M31).
+
+**Release 1.3.0 (Nutzer, 04.12.2026):** Statt eines weiteren Teststreams genügt ein Offline-Test, weil seit dem letzten Stream wenig hinzugekommen ist.

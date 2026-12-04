@@ -4,6 +4,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 
 ## [Unreleased]
 
+## [1.3.0] – 2026-12-04
+
+**Umbau nach ADR 0027:** Der Server ist in einen Kern (`core/`) und 13 Module (`modules/`) aufgeteilt. Neu ist außerdem die Stream-Kartei für RimWorld (#98).
+- **Für Verbraucher unverändert:** Endpunkte, Felder, Chat-Texte und Home-Assistant-Payloads bleiben gleich, neue kommen nur hinzu.
+- **Geprüft:** unabhängiges [Abschlussreview](docs/archiv/abschlussreview-adr-0027.md) gegen den Stand vor dem Umbau, Streams am 01. und 02.12.2026.
+- **Nach diesen Streams geändert:** Module für Statistik und Webkonsole, Konsole im Kern, UBOAT-Spieltexte, Reihenfolge im EventSub-Verteiler, `ws` 8.23.1.
+
+### Update von 1.2.0
+- Tag `1.3.0` holen, `npm ci`, Server neu starten. Keine Änderung an `.env`, keine neue Anmeldung bei Twitch.
+- Zurück auf 1.2.0: Tag `1.2.0` holen, `npm ci`, Server neu starten. Die Laufzeitdateien passen zu beiden Ständen.
+
 ### Security
 - `ws` auf 8.23.1 aktualisiert (GHSA-37g9-w4hg-h9qr). Der Server nutzt `ws` nur für die Verbindung zu Twitch.
 
