@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 
 ## [Unreleased]
 
+### Documentation
+- Spec `verbraucher-kennung.md`: Widgets und Plugins melden Name und Version (Issue #70). Noch nicht umgesetzt.
+
 ## [1.3.0] – 2026-12-04
 
 **Umbau nach ADR 0027:** Der Server ist in einen Kern (`core/`) und 13 Module (`modules/`) aufgeteilt. Neu ist außerdem die Stream-Kartei für RimWorld (#98).

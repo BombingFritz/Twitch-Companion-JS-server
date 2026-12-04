@@ -50,3 +50,5 @@ Von Claude festgelegt, vom Nutzer als Gesamtkonzept gebilligt, aber nicht einzel
 **Nachtrag (09.11.2026, Stufe 4, Effekt-Modus):** Der Nutzer hat den Wegfall der GET-Endpoints und damit der Stream-Deck-Tasten ausdrücklich freigegeben. Umgesetzt wie oben unter „Effekt-Modus“; die Lücke aus OFFEN.md (Priorität 2) ist damit geschlossen. Von Claude festgelegt, nicht einzeln zur Wahl gestellt: keine Rückfrage beim Umschalten; Bestätigung ohne wartenden Effekt antwortet 409; `GET /api/effects/mode` bleibt ohne Änderung. Die Bot-Zuordnung folgt als eigener Schritt.
 
 **Nachtrag (09.11.2026, Nutzer):** Der Modus „Manuell“ und damit `POST /api/admin/effects/confirm` entfallen, der Reiter „Einstellungen“ hat für die Effekte nur noch einen Schalter An/Aus (ADR 0010, Nachtrag).
+
+**Nachtrag (04.12.2026, Nutzer):** `/status` bekommt das Feld `version` (Spec [verbraucher-kennung.md](../specs/verbraucher-kennung.md), E5). Der Grund gegen neue Felder ist entfallen: Seit 1.2.0 ist der Server nur noch auf dem eigenen PC erreichbar.
