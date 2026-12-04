@@ -4,6 +4,7 @@
 const fs = require('fs');
 const crypto = require('crypto');
 const { createTokenStore, createRateLimiter, createTwitchApi } = require('../lib/twitch-api');
+const { identify, knownClient } = require('../lib/clients');
 
 // ctx: config, http (axios), writeJson, logIfChanged, access (isLoopbackRequest, hasLoopbackHost, requireLocalRequest),
 //      onBroadcasterLogin() nach gespeichertem Broadcaster-Login, onBotAuthorized() nach gespeicherter Bot-Freigabe,
@@ -263,8 +264,9 @@ function createAuth(ctx) {
       try {
         const accessToken = await getValidAccessToken();
         const tokens = loadTokens();
-        // Einmal je Herkunft loggen, damit sichtbar wird, welche Origin die Widgets tatsächlich senden.
-        ctx.logIfChanged(`token-origin:${req.headers.origin || '-'}`, `[Token] Ausgabe an Widget-Herkunft: ${req.headers.origin || '(keine Origin)'}`);
+        // Einmal je Herkunft und bekanntem Verbraucher loggen, damit sichtbar wird, wer den Token holt.
+        const widget = knownClient(identify(req.query).client);
+        ctx.logIfChanged(`token-origin:${req.headers.origin || '-'}${widget ? `|${widget.client}` : ''}`, `[Token] Ausgabe an Widget-Herkunft: ${req.headers.origin || '(keine Origin)'}${widget ? ` (${widget.client})` : ''}`);
         // expires_at: Widgets holen sich rechtzeitig einen neuen Token (der Server erneuert TOKEN_PROACTIVE_REFRESH_MS vor Ablauf)
         res.json({
           access_token: accessToken,

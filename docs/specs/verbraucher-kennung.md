@@ -1,6 +1,6 @@
 # Spec: Name und Version der Verbraucher
 
-Stand: 05.12.2026, vereinbart, noch nicht umgesetzt. Issue: #70. Bezug: #57 (Widget-Schlüssel), #50 (Widgets über den Server), [ADR 0013](../adr/0013-zugriffsschutz-token-und-herkunft.md), [ADR 0018](../adr/0018-webkonsole-nur-lokal-mit-reitern.md), [ADR 0023](../adr/0023-nur-der-server-fragt-twitch.md), [chat-bruecke.md](chat-bruecke.md), [webkonsole.md](webkonsole.md).
+Stand: 05.12.2026. Schritt 1 umgesetzt, Schritt 2 (erwartete Widgets) offen. Issue: #70. Bezug: #57 (Widget-Schlüssel), #50 (Widgets über den Server), [ADR 0013](../adr/0013-zugriffsschutz-token-und-herkunft.md), [ADR 0018](../adr/0018-webkonsole-nur-lokal-mit-reitern.md), [ADR 0023](../adr/0023-nur-der-server-fragt-twitch.md), [chat-bruecke.md](chat-bruecke.md), [webkonsole.md](webkonsole.md).
 
 ## Ziel
 Der Server weiß, welche Widgets und Plugins ihn gerade nutzen und in welcher Version. Die Webkonsole zeigt das an. Heute kommen alle OBS-Widgets mit Herkunft `null`, im Protokoll ist nicht zu erkennen, wer `/token` geholt hat.
@@ -62,7 +62,7 @@ POST /api/topics/next?client=streamdeck&client_version=1.0.0
 - **Ungültige Werte** erscheinen weder im Protokoll noch in der Webkonsole. Auch die Zeile `[HTTP] …` ersetzt sie durch `…`, wie heute `code` und `state`.
 - **Ohne gültige Angabe** gilt der Verbraucher als „unbekannt“, unterschieden nach Herkunft.
 - **Erfassung** je Paar aus `client` und `client_version`: erste und letzte Meldung, Zahl der offenen SSE-Ströme. Abgelehnte Anfragen fremder Herkunft zählen nicht. Höchstens `CLIENT_MAX_ENTRIES` (50) Einträge; darüber fällt der am längsten nicht gesehene heraus, zuerst solche mit Namen außerhalb der Liste und ohne offenen Strom.
-- **Protokoll:** eine Zeile, wenn ein Paar zum ersten Mal seit dem Start auftaucht: `[Verbraucher] spargelpoll 1.1.0 meldet sich (Herkunft null)`. Die Zeile `[Token] Ausgabe an Widget-Herkunft: …` nennt zusätzlich den Namen, falls angegeben.
+- **Protokoll:** eine Zeile, wenn ein Paar zum ersten Mal seit dem Start auftaucht: `[Verbraucher] spargelpoll 1.1.0 meldet sich (Herkunft null)`. Die Zeile `[Token] Ausgabe an Widget-Herkunft: …` nennt zusätzlich den Namen, falls er in der Liste steht.
 - **Datenschutz:** nur Name, Version, Art der Herkunft und Zeitpunkte. Keine Adressen, keine Daten über Zuschauer.
 
 ### `GET /status`
@@ -96,7 +96,7 @@ ADR 0018 schloss neue Felder in `/status` aus, weil der Server damals aus dem He
 Gelb gibt es nur für Namen aus der Liste, die den Server laufend nutzen, also nicht für das Stream-Deck-Plugin.
 
 ### Webkonsole
-- Je Eintrag in `widgets` ein Licht mit Version, letzte Meldung als Tooltip. Die Stelle in der Übersicht stimmt die Umsetzung mit dem Nutzer ab, ohne bestehende Karten umzubauen.
+- Leiste „Widgets und Plugins“ in der Übersicht, zwischen den Karten und „Optionale Module“: je Eintrag in `widgets` ein Licht mit Name und Version, letzte Meldung als Tooltip.
 - Die vorhandenen Lichter (BdU-Chat, Intro-Topics, Chat-Brücke) behalten ihre Bedeutung.
 
 ## Schritt 2: erwartete Widgets
@@ -132,9 +132,8 @@ Beginnt, wenn die Widgets ihre Kennung senden.
 10. Erwartet und nicht gemeldet: rot, aber nicht in der ersten Minute. Bei „bei Kategorie …“ nur in der passenden Kategorie.
 11. Die Einstellung übersteht einen Neustart.
 
-## Umsetzung (Hinweise)
-- Eigenes Modul nach ADR 0027, Regeln und Lichter als reine Logik in `lib/`. Die Erfassung läuft nach der Herkunftsprüfung in `core/http.js`.
-- Mit Schritt 1 anzupassen: `webkonsole.md` (dort steht, dass `/status` unverändert bleibt) und `docs/ARCHITEKTUR.md`.
+## Umsetzung
+Modul `modules/clients`, Regeln und Lichter in `lib/clients.js`, Test `test/clients-test.js`.
 
 ## Ausblick
 Die Übersicht soll später nach Modulen geordnet sein (Nutzer, 04.12.2026). Das ist nicht Teil dieser Spec.

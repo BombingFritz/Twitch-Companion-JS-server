@@ -44,6 +44,11 @@ if (section) {
     && level('Stream-Kartei', k({ last_published_at: null })) === 'off');
   check('L1a Chat-Brücke: ohne Verbraucher nur nicht aktiv, mit Verbraucher grün', level('Chat-Brücke', {}) === 'off' && level('Chat-Brücke', { chat_bridge: { clients: [] } }) === 'off'
     && level('Chat-Brücke', { chat_bridge: { clients: [{ client: 'rimworld', connectedAt: '2026-11-20T20:00:00Z' }] } }) === 'ok');
+  context.w = null;
+  const hint = w => { context.w = w; return vm.runInContext('clientHint(w)', context); };
+  const seen = at(2026, 10, 8, 9, 5);
+  check('L15 Widgets: Text je Licht', hint({ level: 'off' }) === 'seit dem Serverstart nicht gemeldet' && hint({ level: 'warn', last_seen: seen }).startsWith('seit 09:05 Uhr still')
+    && hint({ level: 'ok', last_seen: seen, open_streams: 0 }) === 'zuletzt gemeldet 09:05 Uhr' && hint({ level: 'ok', last_seen: seen, open_streams: 1 }) === 'verbunden');
   check('L2 Alles eingerichtet: grün', ['HA-Effekte', 'UBOAT-Soldbuch', 'BdU-Chat', 'Intro-Topics'].every(n => level(n, {}) === 'ok'));
   check('L3 Sub-Goal hat kein Licht', level('Sub-Goal', {}) === null);
   check('L4 HA-Effekte: kein Webhook ist ein Fehler', level('HA-Effekte', { ha_webhook_configured: false }) === 'bad');

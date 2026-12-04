@@ -23,6 +23,7 @@ const ERLAUBT = {
   // Stream-Kartei Stufe 2 (RimWorld, #98): neuer Endpunkt für die Mod und Stand je Spiel in der Übersicht
   'routes: neu POST /api/kartei/rimworld': 'Stream-Kartei Stufe 2, RimWorld (Issue #98, Spec stream-kartei.md)',
   'overview: neues Feld kartei.rimworld': 'Stream-Kartei Stufe 2, RimWorld (Issue #98, Spec stream-kartei.md)',
+  'overview: neues Feld clients': 'Name und Version der Verbraucher (Issue #70, Spec verbraucher-kennung.md)',
 };
 
 const PORT = 40600 + Math.floor(Math.random() * 250);
