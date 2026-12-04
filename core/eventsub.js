@@ -50,25 +50,42 @@ function createEventSub(ctx) {
 
   // Ein Fehler eines Empfängers oder Schritts hält die folgenden nicht auf (wie im Ereignisbus, core/events.js).
   // Bis Schritt 3d brach er die restlichen Empfänger derselben Nachricht bzw. die restlichen Abos ab.
-  async function runIsolated(owner, what, fn) {
-    try {
-      await fn();
-    } catch (err) {
+  // Endet fn synchron, endet auch runIsolated synchron und gibt nichts zurück; nur wenn fn ein Promise liefert,
+  // gibt runIsolated eines zurück. So bleibt die Reihenfolge wie vor dem Umbau (Befund B1, Abschlussreview ADR 0027).
+  function runIsolated(owner, what, fn) {
+    const fail = err => {
       let text;
       if (err && err.message !== undefined) text = err.message;
       else if (err && typeof err === 'object') { try { text = JSON.stringify(err); } catch { text = String(err); } }
       else text = String(err);
       console.error(`[EventSub] ${owner || '?'}: Fehler ${what}: ${text}`);
+    };
+    let result;
+    try {
+      result = fn();
+    } catch (err) {
+      fail(err);
+      return undefined;
     }
+    if (result && typeof result.then === 'function') return Promise.resolve(result).then(undefined, fail);
+    return undefined;
   }
 
+  // Empfänger einer Nachricht laufen nacheinander. Gewartet wird nur auf einen Empfänger, der ein Promise liefert.
+  // Synchrone Empfänger laufen ohne Unterbrechung hintereinander, eine im selben Takt eintreffende Nachricht kann
+  // also nicht zwischen sie geraten (B1). Beispiel: Ein eingehender Raid wird gezählt, bevor ein direkt folgender
+  // ausgehender Raid die Stream-Erfassung schließt. Eine Warteschlange für ganze Nachrichten gibt es weiterhin nicht
+  // (Entscheidung des Nutzers vom 29.11.2026, docs/ARCHITEKTUR.md, Abschnitt 6).
   async function dispatch(msg) {
     const subType = msg.metadata.subscription_type;
     if (isDuplicateMessage(msg.metadata.message_id)) {
       console.log(`Doppelt zugestellte EventSub-Nachricht ignoriert (${subType}, ID: ${msg.metadata.message_id})`);
       return;
     }
-    for (const h of handlers.get(subType) || []) await runIsolated(h.owner, `bei ${subType}`, () => h.fn(msg.payload.event, msg));
+    for (const h of handlers.get(subType) || []) {
+      const pending = runIsolated(h.owner, `bei ${subType}`, () => h.fn(msg.payload.event, msg));
+      if (pending) await pending;
+    }
   }
 
   // Baut eine EventSub-Verbindung auf.

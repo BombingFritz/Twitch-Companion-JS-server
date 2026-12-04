@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Fixed
+- EventSub: Synchrone Empfänger einer Nachricht laufen wieder ohne Unterbrechung, wie vor dem Umbau nach ADR 0027 (Befund B1 des Abschlussreviews).
+  - **Bisher:** Der Verteiler in `core/eventsub.js` wartete nach jedem Empfänger, auch nach einem synchronen. Kamen zwei Nachrichten im selben Takt an, geriet die zweite zwischen die Empfänger der ersten. Folge: Ein eingehender Raid fehlte in der Stream-Statistik (`counters.raids`), wenn direkt danach ein ausgehender Raid kam. Betroffen waren nur Ereignistypen mit mehreren Empfängern: `channel.raid`, `channel.chat.message`, `stream.online`, `channel.poll.end`, `channel.prediction.end`.
+  - **Jetzt:** Gewartet wird nur auf einen Empfänger, der ein Promise liefert. Eine Warteschlange für ganze Nachrichten gibt es weiterhin nicht (Entscheidung vom 29.11.2026).
+  - **Tests:** `core-test` E5 (zwei Nachrichten im selben Takt) und E6 (Warten auf ein Promise bleibt).
 - UBOAT-Spieltexte: Das Spiel löscht `Data Sheets\UBOAT - Locales.dat` beim Start und legt die Datei erst beim Speichern wieder an.
   - **Bisher:** Fehlte sie beim Serverstart, blieben die Bezeichnungen für den ganzen Lauf englisch. Die Stream-Kartei hätte sie so veröffentlicht.
   - **Jetzt:** Der Server versucht es bei jedem neuen Spielstand erneut. Solange die Spieltexte fehlen, veröffentlicht die Kartei die UBOAT-Crew nicht. Sind sie zurück, geht es sofort weiter.

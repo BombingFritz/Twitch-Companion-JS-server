@@ -269,6 +269,35 @@ check('H5 Eigene Liste ersetzt die Standard-Herkünfte', listed.isAllowedOrigin(
     && errs2.includes('[EventSub] kaputt: Fehler nach dem Welcome: Abo gescheitert') && errs2.includes('[EventSub] sync: Fehler bei x.zwei: sofort')
     && errs2.includes('[EventSub] async: Fehler bei x.zwei: später'), JSON.stringify({ trail2, errs2 }));
 
+  // Befund B1 (Abschlussreview ADR 0027): Zwei Nachrichten im selben Takt (ws liefert sie dann synchron hintereinander).
+  // Synchrone Empfänger der ersten laufen ohne Unterbrechung, bevor die zweite drankommt; vorher geriet die zweite
+  // zwischen sie, und ein eingehender Raid fehlte in der Statistik, wenn direkt danach ein ausgehender folgte.
+  // Ein Empfänger, der ein Promise liefert, unterbricht wie bisher (E2); ein synchroner Fehler ebenfalls nicht.
+  const ws3 = []; class FakeWS3 extends FakeWS { constructor(u) { super(u); ws3.push(this); } }
+  const es3 = createEventSub({ config: cfg, WebSocket: FakeWS3, getValidAccessToken: async () => 'tok', twitchApi: { post: async () => ({}) } });
+  const trail3 = [];
+  es3.on('x.drei', 'erster', evt => { trail3.push(`erster:${evt.n}`); });
+  es3.on('x.drei', 'kaputt', () => { throw new Error('sofort'); });
+  es3.on('x.drei', 'dritter', evt => { trail3.push(`dritter:${evt.n}`); });
+  es3.on('x.vier', 'warten', async evt => { trail3.push(`warten:${evt.n}`); await new Promise(r => setImmediate(r)); trail3.push(`gewartet:${evt.n}`); });
+  es3.on('x.vier', 'danach', evt => { trail3.push(`danach:${evt.n}`); });
+  console.error = () => {}; console.log = () => {};
+  es3.connect();
+  sendWs(ws3[0], 'session_welcome', { session: { id: 'u1', keepalive_timeout_seconds: 3600 } }, 'w');
+  await untilEs(() => es3.isConnected());
+  sendWs(ws3[0], 'notification', { event: { n: 1 } }, 'd1', 'x.drei');
+  sendWs(ws3[0], 'notification', { event: { n: 2 } }, 'd2', 'x.drei');
+  const syncTrail = trail3.slice();   // ohne await: alles, was im selben Takt geschah
+  sendWs(ws3[0], 'notification', { event: { n: 1 } }, 'v1', 'x.vier');
+  sendWs(ws3[0], 'notification', { event: { n: 2 } }, 'v2', 'x.vier');
+  await untilEs(() => trail3.filter(x => x.startsWith('danach')).length === 2);
+  console.error = keepErr; console.log = keepEsLog;
+  for (const t of ws3) t.removeAllListeners('close');
+  check('E5 Zwei Nachrichten im selben Takt: synchrone Empfänger der ersten laufen ohne Unterbrechung, auch nach einem Fehler (B1)',
+    JSON.stringify(syncTrail) === '["erster:1","dritter:1","erster:2","dritter:2"]', JSON.stringify(syncTrail));
+  check('E6 Ein Empfänger mit Promise unterbricht weiterhin: Der nächste Empfänger derselben Nachricht wartet auf ihn (wie E2)',
+    trail3.indexOf('gewartet:1') < trail3.indexOf('danach:1') && trail3.indexOf('gewartet:2') < trail3.indexOf('danach:2'), JSON.stringify(trail3));
+
   for (const x of results) realLog(`${x.ok ? 'OK  ' : 'FAIL'} ${x.name}${x.ok ? '' : `  -> ${x.info}`}`);
   process.chdir(os.tmpdir());
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* egal */ }
