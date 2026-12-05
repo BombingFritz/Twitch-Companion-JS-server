@@ -63,7 +63,7 @@ Widget-Prinzipien laut Kontext:
 - Twitch-Credentials liegen nie im Widget-Frontend.
 - Flüchtiger Zustand darf im Widget liegen. Daten, die über einen Stream hinaus gelten oder korrigierbar sein sollen, kommen später persistent in den Server oder gezielt in den Browser-Speicher.
 
-Welche Widgets welche Endpoints nutzen, ist hier nicht vollständig dokumentiert [UNGEKLÄRT]; Ansätze im Datenkatalog.
+Welche Widgets welche Endpoints nutzen, steht in [VERBRAUCHER.md](VERBRAUCHER.md).
 
 Weitere Verbraucher (keine OBS-Widgets):
 - RimWorld-Mod: `BombingFritz/TwitchCompanion_RimWorld`, Stand 0.1.0; über die Chat-Brücke (ADR 0025).
