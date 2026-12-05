@@ -66,9 +66,9 @@ function createAdminModule(ctx) {
     app.get('/status', (req, res) => {
       const tokens = auth.loadTokens();
       if (!tokens) {
-        return res.json({ authenticated: false, message: 'Keine Tokens vorhanden. Bitte login durchführen.', pid: process.pid, started_at: server.startedAt });
+        return res.json({ authenticated: false, message: 'Keine Tokens vorhanden. Bitte login durchführen.', pid: process.pid, started_at: server.startedAt, version: server.version });
       }
-      res.json({ ...authStatus(tokens), ...runtimeStatus() });
+      res.json({ ...authStatus(tokens), ...runtimeStatus(), version: server.version });
     });
   }
 

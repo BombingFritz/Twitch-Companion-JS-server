@@ -19,6 +19,7 @@ setTimeout(() => http.get({ host: '127.0.0.1', port: PORT, path: '/status' }, r 
     [`/status (${tag}) liefert pid = process.pid`, s.pid === process.pid],
     [`/status (${tag}) liefert started_at als Startzeit`, typeof s.started_at === 'string' && Math.abs(Date.parse(s.started_at) - t0) < 2000],
     [`/status (${tag}) bisherige Felder unverändert`, withTokens ? s.authenticated === true && 'effect_mode' in s && 'bdu_widget_connected' in s : s.authenticated === false && !!s.message],
+    [`/status (${tag}) nennt die Serverversion`, s.version === require(path.join(path.dirname(serverPath), 'package.json')).version],
     ['Startanzeige nennt Prozess-ID', logs.some(l => l.includes(`Prozess-ID: ${process.pid}`))],
   ];
   for (const [n, ok] of res) real(`${ok ? 'OK  ' : 'FAIL'} ${n}`);

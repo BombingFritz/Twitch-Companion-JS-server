@@ -27,6 +27,8 @@ try { ownVersion = JSON.parse(fs.readFileSync(path.join(path.dirname(serverPath)
 const ERLAUBT = [
   { muster: /^http: neu GET \/api\/admin\/overview unhandled_errors\./, grund: 'PR #113, unbehandelte asynchrone Fehler (Spec Webkonsole)' },
   { muster: /^http: neu GET \/api\/admin\/overview kartei\.rimworld\./, grund: 'Stream-Kartei Stufe 2, RimWorld (Issue #98): Stand je Spiel in der Übersicht' },
+  { muster: /^http: neu GET \/api\/admin\/overview clients\./, grund: 'Name und Version der Verbraucher (Issue #70)' },
+  { muster: /^http: neu GET \/status version=/, grund: 'Serverversion in /status (Issue #70, E5)' },
 ];
 
 const PORT = 41000 + Math.floor(Math.random() * 400);

@@ -3,6 +3,7 @@
 // Dazu der Schutz der Webkonsole (ADR 0018): Er gehört in den Kern, weil auch andere Module Endpunkte unter /api/admin haben.
 'use strict';
 const cors = require('cors');
+const { maskInvalid } = require('../lib/clients');
 
 function createAccess({ port, corsOrigins, defaultOrigins, loopbackAddresses, loopbackHostnames, logIfChanged }) {
   // CORS_ORIGINS leer: Standard-Herkünfte. '*': jede Herkunft (altes Verhalten,
@@ -102,8 +103,8 @@ function createAccess({ port, corsOrigins, defaultOrigins, loopbackAddresses, lo
       res.on('finish', () => {
         if (isQuiet(req, res)) return;
         const durationMs = Date.now() - startedAt;
-        // OAuth-Code und state aus /callback nicht ins Protokoll schreiben
-        const url = req.originalUrl.replace(/([?&](?:code|state)=)[^&]*/g, '$1…');
+        // OAuth-Code und state aus /callback und ungültige Angaben von Verbrauchern nicht ins Protokoll schreiben
+        const url = maskInvalid(req.originalUrl.replace(/([?&](?:code|state)=)[^&]*/g, '$1…'));
         const line = `[HTTP] ${req.method} ${url} -> ${res.statusCode} (${durationMs}ms)`;
         if (line !== lastLine) {
           console.log(line);

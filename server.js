@@ -32,6 +32,7 @@ const { createChatBridgeModule } = require('./modules/chat-bridge');
 const { createRaidModule } = require('./modules/raid');
 const { createStatsModule } = require('./modules/stats');
 const { createAdminModule, ADMIN_PAGE_PATH } = require('./modules/admin');
+const { createClientsModule } = require('./modules/clients');
 const { isCountedChatter } = require('./lib/stats');
 
 const app = express();
@@ -402,12 +403,16 @@ moduleHost.add(createAdminModule({
     auth.stop();         // Prüftimer der Tokens
   },
 }));
+// Name und Version der Widgets und Plugins (docs/specs/verbraucher-kennung.md)
+moduleHost.add(createClientsModule());
 
 // Textbausteine der Raid-Begrüßung: Modul modules/raid (ADR 0027)
 
 // ═══════════════════════════════════════════════════════════════════
 // ENDPOINTS
 // ═══════════════════════════════════════════════════════════════════
+
+moduleHost.mountRoutes(app, 'widget', 'clients');   // hört bei allen Endpunkten mit, deshalb zuerst
 
 // Login, Bot-Freigabe, Rückkehr von Twitch und Token für Widgets: /login, /login-bot, /callback, /token (core/auth.js)
 auth.routes(app);

@@ -207,6 +207,13 @@ function karteiLight(d) {
   return { level: 'ok', hint: 'veröffentlicht' };
 }
 
+// Widgets und Plugins (Spec verbraucher-kennung.md): Das Licht berechnet der Server, hier steht nur der Text dazu
+function clientHint(w) {
+  if (w.level === 'off') return 'seit dem Serverstart nicht gemeldet';
+  if (w.level === 'warn') return `seit ${clock(w.last_seen)} Uhr still – ausgefallen oder in OBS ausgeblendet`;
+  return w.open_streams ? 'verbunden' : `zuletzt gemeldet ${clock(w.last_seen)} Uhr`;
+}
+
 function moduleLights(d) {
   return [
     { name: 'HA-Effekte', ...effectsLight(d) },
@@ -1467,10 +1474,21 @@ function optionalModules(d) {
     : el('div', { class: 'grid' }, effectsCard(d), uboatCard(d), bduCard(d), topicsCard(d), chatBridgeCard(d), karteiCard(d), subgoalCard(d)));
 }
 
+function clientLights(d) {
+  if (!d.clients) return null;
+  return el('section', { class: 'group' }, el('h2', { text: 'Widgets und Plugins' }), el('ul', { class: 'module-lights' },
+    ...d.clients.widgets.map(w => el('li', { title: clientHint(w) },
+      el('span', { class: `dot ${w.level}`, role: 'img', 'aria-label': LIGHT_LABELS[w.level] }),
+      w.name,
+      w.version ? el('span', { class: 'version', text: w.version }) : null))));
+}
+
 function renderOverview(content, d) {
-  content.replaceChildren(
+  content.replaceChildren(...[
     el('div', { class: 'grid' }, serverCard(d), streamCard(d), twitchCard(d), botCard(d)),
-    optionalModules(d));
+    clientLights(d),
+    optionalModules(d),
+  ].filter(Boolean));
 }
 
 // ── Verbindung und Abfrage ──────────────────────────────────────────

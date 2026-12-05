@@ -4,8 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 
 ## [Unreleased]
 
-### Documentation
-- Spec `verbraucher-kennung.md`: Widgets und Plugins melden Name und Version (Issue #70). Noch nicht umgesetzt.
+### Added
+- Widgets und Plugins melden Name und Version (Issue #70, Spec `verbraucher-kennung.md`, Schritt 1):
+  - **Angabe:** freiwillige Abfrageparameter `client` und `client_version` an jeder Anfrage. Ohne Angabe ändert sich nichts.
+  - **Webkonsole:** Die Leiste „Widgets und Plugins“ zeigt je Widget ein Licht und die Version. Gelb heißt: seit einer Minute still.
+  - **`GET /status`** nennt die Serverversion im Feld `version`.
 
 ## [1.3.0] – 2026-12-04
 
