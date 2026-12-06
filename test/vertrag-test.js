@@ -24,6 +24,9 @@ const ERLAUBT = {
   'routes: neu POST /api/kartei/rimworld': 'Stream-Kartei Stufe 2, RimWorld (Issue #98, Spec stream-kartei.md)',
   'overview: neues Feld kartei.rimworld': 'Stream-Kartei Stufe 2, RimWorld (Issue #98, Spec stream-kartei.md)',
   'overview: neues Feld clients': 'Name und Version der Verbraucher (Issue #70, Spec verbraucher-kennung.md)',
+  'overview: neues Feld clock': 'Zeitversatz zu Twitch (Issue #77, Spec wetten-abstimmungen.md)',
+  'help: neu  clock show|sync            - Zeitversatz der PC-Uhr zu Twitch zeigen bzw. sofort neu messen': 'Konsolenbefehl clock (Issue #77)',
+  'startlog: neu  clock show|sync            - Zeitversatz der PC-Uhr zu Twitch zeigen bzw. sofort neu messen': 'Konsolenbefehl clock in der Hilfe beim Start (Issue #77)',
 };
 
 const PORT = 40600 + Math.floor(Math.random() * 250);

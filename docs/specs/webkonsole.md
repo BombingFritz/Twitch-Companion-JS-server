@@ -32,7 +32,7 @@ Der Knopf „Streamlog beenden“ sitzt auf der Hauptseite in der Karte „Strea
 |---|---|---|
 | Server | Prozess-ID, läuft seit, Port, unbehandelte asynchrone Fehler seit Start (grün „keine“, sonst gelb mit Anzahl, Uhrzeit und Text des letzten; der Server läuft dabei weiter, Details im Fehlerprotokoll) | `pid`, `started_at`, `unhandled_errors` |
 | Stream | Streamlog läuft / offline mit Frist / abgeschlossen (Uhrzeit, Grund), Link zum Bericht oder „gelöscht“, Hinweise, Knopf „Streamlog beenden“ mit Rückfrage (Statistik Stufe 3) | `stream` |
-| Twitch | Konto, Token gültig, EventSub verbunden, aktuelle Kategorie | Status, Kategorie aus `core/state.js` |
+| Twitch | Konto, Token gültig, EventSub verbunden, aktuelle Kategorie, Zeitversatz der PC-Uhr („Uhr“, gelb über 3 s, rot über 20 s, Spec `wetten-abstimmungen.md`) | Status, Kategorie aus `core/state.js`, `clock` |
 | Bot | DerBdu eingerichtet, Funktionen über den Bot | `bot_*` |
 | *Leiste „Widgets und Plugins“* | je Widget Licht, Name und Version, Grund als Tooltip | `clients` (Spec [verbraucher-kennung.md](verbraucher-kennung.md)) |
 | *Gruppe „Optionale Module“:* | | |

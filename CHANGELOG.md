@@ -4,6 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 
 ## [Unreleased]
 
+### Added
+- Zeitversatz der PC-Uhr gegenüber Twitch (Issue #77, Spec `wetten-abstimmungen.md`):
+  - **Messung** an der Twitch-Zeit der EventSub-Nachrichten: beim Start mit der ersten Nachricht, danach alle 10 min.
+  - **Für die Widgets:** `clockOffsetMs` und `clockOffsetAt` in `/api/twitch/prediction/current` und `/api/twitch/poll/current`. Positiv heißt: Die PC-Uhr geht nach.
+  - **Hinweise:** über 3 s eine Fehlerzeile, über 20 s eine deutliche Warnung, je einmal je Serverlauf. Die Webkonsole zeigt den Versatz in der Karte Twitch.
+  - **Konsole:** `clock show`, `clock sync`.
+
 ### Changed
 - UBOAT-Spielstände einlesen (Issue #92):
   - **Rückfall beim Start:** Ist der neueste Spielstand nicht lesbar, gilt der nächstältere, bis ein neuer lesbarer kommt. Bisher hatte `!soldbuch` dann bis zum nächsten Autosave keine Daten.

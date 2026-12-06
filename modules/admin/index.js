@@ -25,6 +25,7 @@ const SERVER_RESTART_EXIT_CODE = 75;              // AuthServer.cmd startet den 
 //      access (core/http.js: adminPageGuard, requireAdminWrite, corsAllowAll, allowedOrigins), adminJsonLimit,
 //      log (core/log.js: buffer, clients, errorLog, writeEntry), errorLogMax, state (core/state.js), chat (core/chat.js),
 //      chatSenderValues, auth (loadTokens, loadBotConfig, twitchApi), eventsubConnected(), unhandledErrors() (core/guard.js),
+//      clock (core/clock.js: current, level),
 //      parts { statusFields(), overviewFields(), overview() } (Beiträge aller Module, core/modules.js),
 //      beforeExit() (Dienste und Module geordnet beenden)
 function createAdminModule(ctx) {
@@ -62,6 +63,12 @@ function createAdminModule(ctx) {
     };
   }
 
+  // Zeitversatz zu Twitch (Issue #77): offset_ms positiv = PC-Uhr geht nach; level ok, warn (> 3 s), bad (> 20 s)
+  function clockStatus() {
+    const v = ctx.clock ? ctx.clock.current() : null;
+    return v ? { offset_ms: v.offsetMs, measured_at: v.measuredAt, level: ctx.clock.level(v.offsetMs) } : null;
+  }
+
   function statusRoute(app) {
     app.get('/status', (req, res) => {
       const tokens = auth.loadTokens();
@@ -91,6 +98,7 @@ function createAdminModule(ctx) {
         // Unbehandelte asynchrone Fehler seit Start (core/guard.js); nur hier, /status bekommt keine neuen Felder (ADR 0018)
         unhandled_errors: ctx.unhandledErrors(),
         twitch_api: auth.twitchApi.stats(),
+        clock: clockStatus(),
         chat_senders: chat.chatSenderList(),
         ...parts.overviewFields(),   // z. B. stream, chat_results, chat_bridge, recent_effects
         ...parts.overview(),         // je Modul unter seinem Namen, z. B. topics, subgoal, kartei

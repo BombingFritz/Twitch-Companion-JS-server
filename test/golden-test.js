@@ -29,6 +29,9 @@ const ERLAUBT = [
   { muster: /^http: neu GET \/api\/admin\/overview kartei\.rimworld\./, grund: 'Stream-Kartei Stufe 2, RimWorld (Issue #98): Stand je Spiel in der Übersicht' },
   { muster: /^http: neu GET \/api\/admin\/overview clients\./, grund: 'Name und Version der Verbraucher (Issue #70)' },
   { muster: /^http: neu GET \/status version=/, grund: 'Serverversion in /status (Issue #70, E5)' },
+  { muster: /^http: neu GET \/api\/twitch\/(prediction|poll)\/current clockOffset(Ms|At)=/, grund: 'Zeitversatz für die Timer der Widgets (Issue #77)' },
+  { muster: /^http: neu GET \/api\/admin\/overview clock=/, grund: 'Zeitversatz in der Webkonsole (Issue #77)' },
+  { muster: /^logs: neu  clock show\|sync /, grund: 'Konsolenbefehl clock (Issue #77)' },
 ];
 
 const PORT = 41000 + Math.floor(Math.random() * 400);

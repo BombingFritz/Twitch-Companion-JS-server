@@ -1,11 +1,12 @@
 // Kern: Konsole des Servers (ADR 0027): nimmt Eingaben an, zeigt die Hilfe und verteilt die Befehle. Die meisten Befehle melden die
 // Module an (Haken consoleCommands, core/modules.js); hier stehen nur die des Kerns: help, http (Testmodus des HTTP-Protokolls)
-// und bot (Bot-Account und Absender je Chat-Funktion, Spec bot-account.md).
+// und bot (Bot-Account und Absender je Chat-Funktion, Spec bot-account.md) sowie clock (Zeitversatz zu Twitch, Issue #77).
 'use strict';
 const readline = require('readline');
+const { describe } = require('./clock');
 
 // Befehle des Kerns; Module dürfen sie nicht noch einmal anmelden (createModuleHost, builtInCommands)
-const CORE_COMMANDS = Object.freeze(['bot', 'help', 'http']);
+const CORE_COMMANDS = Object.freeze(['bot', 'clock', 'help', 'http']);
 
 // ctx: moduleHost (handleConsole, helpLines), helpBefore und helpAfter (Module, deren Hilfezeilen vor bzw. nach denen des Kerns
 //      stehen; die übrigen folgen danach), chat (core/chat.js), chatSenderValues, auth (loadBotConfig, removeBotConfig)
@@ -21,6 +22,7 @@ function createConsole(ctx) {
     console.log(' bot show                   - Bot-Account DerBdu: eingerichtet?, was er sendet, letzter Fehler');
     console.log(' bot remove                 - Bot-Account vergessen (danach sendet wieder der Broadcaster)');
     console.log(' bot sender [<f> bot|broadcaster] - Absender je Chat-Funktion zeigen bzw. umstellen');
+    console.log(' clock show|sync            - Zeitversatz der PC-Uhr zu Twitch zeigen bzw. sofort neu messen');
     for (const name of ctx.helpAfter || []) moduleHost.helpLines(name).forEach(line => console.log(line));
     moduleHost.helpLines().forEach(line => console.log(line));   // übrige Module; mit Namen aufgerufene fehlen hier
     console.log(' help                      - Diese Hilfe anzeigen');
@@ -68,7 +70,21 @@ function createConsole(ctx) {
     console.log('Nutzung: bot show | bot remove | bot sender [<funktion> bot|broadcaster]');
   }
 
-  const commands = new Map([['bot', handleBot], ['help', printHelp], ['http', handleHttp]]);
+  // Zeitversatz (core/clock.js): sync misst aus den nächsten Nachrichten von Twitch neu, z. B. nach dem Stellen der Windows-Uhr
+  function handleClock(parts) {
+    const sub = (parts[1] || '').toLowerCase();
+    const clock = ctx.clock;
+    const show = v => (v ? `${describe(v.offsetMs)} (${v.offsetMs} ms, gemessen ${new Date(v.measuredAt).toLocaleTimeString('de-DE')})` : 'noch nicht gemessen (keine Nachricht von Twitch)');
+    if (sub === 'show') { console.log(`[Uhr] Versatz zu Twitch: ${show(clock.current())}`); return; }
+    if (sub === 'sync') {
+      console.log('[Uhr] Messe neu aus den nächsten Nachrichten von Twitch (bis zu 30 s) …');
+      clock.measure().then(v => console.log(v ? `[Uhr] Neu gemessen: ${show(v)}` : '[Uhr] Keine Nachricht von Twitch – nicht gemessen, der bisherige Wert bleibt'));
+      return;
+    }
+    console.log('Nutzung: clock show | clock sync');
+  }
+
+  const commands = new Map([['bot', handleBot], ['clock', handleClock], ['help', printHelp], ['http', handleHttp]]);
   // Die Sperrliste für Module und die Befehle hier dürfen nicht auseinanderlaufen, sonst wäre ein Befehl still tot
   if ([...commands.keys()].join() !== CORE_COMMANDS.join()) throw new Error('core/console.js: CORE_COMMANDS passt nicht zu den Befehlen');
 

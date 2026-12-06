@@ -1305,6 +1305,37 @@ async function unbehandelt() {
     && logs.slice(before).filter(l => l.includes('Unbehandelter asynchroner Fehler')).length === 2 && status.pid === process.pid && !('unhandled_errors' in status), JSON.stringify({ o: d.unhandled_errors, s: Object.keys(status) }));
 }
 
+// Zeitversatz zu Twitch (Issue #77, Spec wetten-abstimmungen.md): Messung aus message_timestamp, Felder für die Widgets,
+// Hinweise je Serverlauf einmal, Konsole clock show|sync
+async function uhr() {
+  const stamp = (type, offsetMs) => ({ message_type: type, message_id: `uhr-${type}-${offsetMs}-${Math.random()}`, message_timestamp: new Date(Date.now() + offsetMs).toISOString() });
+  const near = (v, ms) => typeof v === 'number' && Math.abs(v - ms) < 500;
+  const errors = re => logs.filter(l => re.test(l)).length;
+  let d = JSON.parse((await request(OVERVIEW)).body), pred = JSON.parse((await request('/api/twitch/prediction/current')).body);
+  check('U1 Vor der ersten Nachricht: kein Wert statt 0', d.clock === null && pred.clockOffsetMs === null && pred.clockOffsetAt === null, JSON.stringify({ clock: d.clock, pred: pred.clockOffsetMs }));
+  await deliver(sockets[0], { metadata: stamp('session_welcome', 8600), payload: { session: { id: 's', keepalive_timeout_seconds: 3600 } } });
+  d = JSON.parse((await request(OVERVIEW)).body);
+  pred = JSON.parse((await request('/api/twitch/prediction/current')).body);
+  const poll = JSON.parse((await request('/api/twitch/poll/current')).body);
+  check('U2 Erste Messung mit dem Welcome: PC-Uhr geht 8,6 s nach, für Wette, Abstimmung und Webkonsole', near(d.clock && d.clock.offset_ms, 8600) && d.clock.level === 'warn'
+    && near(pred.clockOffsetMs, 8600) && near(poll.clockOffsetMs, 8600) && !Number.isNaN(Date.parse(pred.clockOffsetAt)), JSON.stringify({ clock: d.clock, pred: pred.clockOffsetMs, poll: poll.clockOffsetMs }));
+  check('U3 Logzeile zur Messung und Hinweis über 3 s, einmal', logs.some(l => /^\[Uhr\] Versatz zu Twitch: PC-Uhr geht 8,\d s nach$/.test(l)) && errors(/^\[Uhr\] Zeitversatz hoch, System-Uhrzeit synchronisieren/) === 1, logs.filter(l => l.startsWith('[Uhr]')).join(' | '));
+  rl.emit('line', 'clock sync');
+  for (const ms of [24000, 25200, 24500]) await deliver(sockets[0], { metadata: stamp('session_keepalive', ms), payload: {} });
+  await waitFor(() => logs.some(l => l.startsWith('[Uhr] Neu gemessen')));
+  d = JSON.parse((await request(OVERVIEW)).body);
+  check('U4 clock sync: drei Nachrichten, der größte Wert gilt; über 20 s rot und deutliche Warnung', near(d.clock.offset_ms, 25200) && d.clock.level === 'bad'
+    && errors(/^\[Uhr\] Warnung! Systemzeit weicht stark von Twitch-Serverzeit ab\. Timer können dadurch asynchron laufen\. Bitte Systemzeit synchronisieren!/) === 1, JSON.stringify(d.clock));
+  rl.emit('line', 'clock sync');
+  for (const ms of [9000, 9100, 9050]) await deliver(sockets[0], { metadata: stamp('session_keepalive', ms), payload: {} });
+  await waitFor(() => logs.filter(l => l.startsWith('[Uhr] Neu gemessen')).length === 2);
+  for (const ms of [30000, 30000, 30000]) await deliver(sockets[0], { metadata: stamp('session_keepalive', ms), payload: {} });   // ohne Messung: zählt nicht
+  rl.emit('line', 'clock show');
+  await waitFor(() => logs.some(l => /^\[Uhr\] Versatz zu Twitch: PC-Uhr geht 9,1 s nach \(\d+ ms, gemessen/.test(l)));
+  check('U5 Keine Wiederholung der Hinweise je Serverlauf; Nachrichten ohne laufende Messung ändern nichts; clock show', errors(/Zeitversatz hoch/) === 1 && errors(/Warnung! Systemzeit/) === 1
+    && near(JSON.parse((await request(OVERVIEW)).body).clock.offset_ms, 9100), logs.filter(l => l.startsWith('[Uhr]')).join(' | '));
+}
+
 async function ohneTokens() {
   let r = await request(OVERVIEW);
   const d = JSON.parse(r.body);
@@ -1339,6 +1370,7 @@ async function ohneTokens() {
   else if (scenario === 'chat-bruecke') await chatBruecke();
   else if (scenario === 'abstimmung-start') await abstimmungStart();
   else if (scenario === 'unbehandelt') await unbehandelt();
+  else if (scenario === 'uhr') await uhr();
   else await ablauf();
 
   console.log = realLog;

@@ -29,7 +29,7 @@ const LOCAL_ONLY = 'Nur für lokale Aufrufe über localhost oder 127.0.0.1';
 // ctx: state (isPrivateUser), events (sendet 'poll.result', hört 'broadcaster.login'),
 //      twitch (twitchApi, getValidAccessToken, loadTokens), createSubscription (core/eventsub.js),
 //      sendChat (core/chat.js: sendChatMessage), senderOf (core/chat.js), writeJson (writeJsonAtomic), logIfChanged,
-//      isLocalWidgetRequest, requireAdminWrite, adminJsonLimit
+//      isLocalWidgetRequest, requireAdminWrite, adminJsonLimit, clockOffset() (core/clock.js: letzte Messung oder null)
 function createPredictionsModule(ctx) {
   // ── Ergebniszeilen: Schalter je Zeile; fehlende oder defekte Datei, fehlender Eintrag: an ──
   function loadChatResults() {
@@ -146,13 +146,19 @@ function createPredictionsModule(ctx) {
   }
 
   // Widgets und lokale Verbraucher; die Leseendpunkte fragen Twitch nicht (ADR 0023)
+  // Zeitversatz für die Timer der Widgets (Issue #77): Twitch-Zeit minus PC-Zeit in ms, positiv: die PC-Uhr geht nach
+  function withClock(snapshot) {
+    const clock = ctx.clockOffset ? ctx.clockOffset() : null;
+    return { ...snapshot, clockOffsetMs: clock ? clock.offsetMs : null, clockOffsetAt: clock ? clock.measuredAt : null };
+  }
+
   function widgetRoutes(app) {
     app.get(PREDICTION_PATH, (req, res) => {
-      res.json(predictionTracker.snapshot());
+      res.json(withClock(predictionTracker.snapshot()));
     });
 
     app.get(POLL_PATH, (req, res) => {
-      res.json(pollTracker.snapshot());
+      res.json(withClock(pollTracker.snapshot()));
     });
 
     app.post(POLL_START_PATH, express.json({ limit: POLL_START_JSON_LIMIT }), async (req, res) => {

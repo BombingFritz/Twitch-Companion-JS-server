@@ -1319,7 +1319,16 @@ function twitchCard(d) {
     row('EventSub', d.eventsub_connected ? indicator('ok', 'verbunden') : indicator('bad', 'getrennt')),
     row('Kategorie', el('span', { text: d.category || 'unbekannt' })),
     ...(d.twitch_api ? [row('API-Anfragen', twitchApiStatus(d.twitch_api))] : []),
+    ...(d.clock ? [row('Uhr', clockStatus(d.clock))] : []),
   ));
+}
+
+// Zeitversatz der PC-Uhr zu Twitch (Issue #77): gelb über 3 s, rot über 20 s
+function clockStatus(c) {
+  const s = (Math.abs(c.offset_ms) / 1000).toFixed(1).replace('.', ',');
+  const text = Math.abs(c.offset_ms) < 100 ? 'stimmt mit Twitch überein' : `geht ${s} s ${c.offset_ms > 0 ? 'nach' : 'vor'}`;
+  const hint = { ok: '', warn: ' – Timer gleichen aus, vor dem nächsten Stream synchronisieren', bad: ' – Windows-Uhr synchronisieren, Timer laufen falsch' }[c.level];
+  return indicator(c.level, text + hint);
 }
 
 // Anfragen des Servers in der letzten Minute gegen die eigene Grenze, dazu das Kontingent laut Twitch (ADR 0024)
