@@ -60,6 +60,13 @@ module.exports = {
   EVENTSUB_KEEPALIVE_GRACE_MS: 5000,          // Zuschlag auf das Keepalive-Intervall, bevor die Verbindung als tot gilt
   EVENT_MESSAGE_ID_TTL_MS: 10 * 60 * 1000,    // Twitch-Wiederzustellungen derselben Nachricht
 
+  // Zeitversatz der PC-Uhr gegenüber Twitch (core/clock.js, Issue #77; Werte vom Nutzer, 19.11.2026)
+  CLOCK_MEASURE_INTERVAL_MS: 10 * 60 * 1000,  // so oft neu messen
+  CLOCK_SAMPLES: 3,                           // Nachrichten je Messung (Keepalive etwa alle 10 s); der größte Versatz gilt
+  CLOCK_SYNC_TIMEOUT_MS: 60 * 1000,           // so lange wartet eine Messung auf Nachrichten von Twitch
+  CLOCK_WARN_MS: 3000,                        // darüber: Fehlerzeile einmal je Serverlauf, Licht gelb
+  CLOCK_IMPLAUSIBLE_MS: 20 * 1000,            // darüber: deutliche Warnung, Licht rot; Widgets gleichen nicht mehr aus
+
   // Gemeinsamer Stand (ADR 0027, core/state.js)
   MODULES_FILE: './modules.json',             // Modul-Schalter (… activate|deactivate), überdauert Neustarts
   PRIVACY_FILE: './privacy_optouts.json',     // !privat: User-IDs mit Zeitpunkt (docs/DATENKATALOG.md)

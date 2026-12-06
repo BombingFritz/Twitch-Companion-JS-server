@@ -15,6 +15,7 @@ const { createEvents } = require('./core/events');
 const { createState } = require('./core/state');
 const { createRejectionGuard } = require('./core/guard');
 const { createEventSub } = require('./core/eventsub');
+const { createClock } = require('./core/clock');
 const { createStatsService } = require('./core/stats');
 const { createEffects } = require('./core/effects');
 const { createPrivacyNames } = require('./core/privacy-names');
@@ -241,7 +242,9 @@ const effects = createEffects({
 
 // EventSub-Verbindung (core/eventsub.js); hier schon erzeugt, damit Module createSubscription direkt bekommen.
 // Verbunden wird erst beim Start (eventsub.connect()), Abos und Empfänger meldet der Abschnitt EVENTSUB unten an.
-const eventsub = createEventSub({ config, WebSocket, twitchApi, getValidAccessToken });
+// Zeitversatz der PC-Uhr gegenüber Twitch (core/clock.js, Issue #77): misst an der Twitch-Zeit jeder EventSub-Nachricht
+const clock = createClock({ config });
+const eventsub = createEventSub({ config, WebSocket, twitchApi, getValidAccessToken, onMessageTime: clock.sample });
 
 moduleHost.add(createTopicsModule({
   state,
@@ -349,6 +352,7 @@ moduleHost.add(createPredictionsModule({
   isLocalWidgetRequest,
   requireAdminWrite,
   adminJsonLimit: ADMIN_JSON_LIMIT,
+  clockOffset: clock.current,   // Zeitversatz für die Timer der Widgets (core/clock.js, Issue #77)
 }));
 // Follow-, Sub- und Gift-Effekte und die Bedienteile des Effektdienstes (ADR 0027 Schritt 4); der Dienst selbst ist core/effects.js
 moduleHost.add(createEffectsModule({
@@ -396,11 +400,13 @@ moduleHost.add(createAdminModule({
   auth: { loadTokens, loadBotConfig, twitchApi },
   eventsubConnected: () => eventsub.isConnected(),
   unhandledErrors: () => rejectionGuard.stats(),
+  clock,
   parts: { statusFields: moduleHost.statusFields, overviewFields: moduleHost.overviewFields, overview: moduleHost.overview },
   beforeExit: () => {
     streamSession.flush();
     moduleHost.stop();   // Timer und Dateibeobachtung der Module beenden (ADR 0027, Abschnitt 7)
     auth.stop();         // Prüftimer der Tokens
+    clock.stop();        // Messtakt des Zeitversatzes
   },
 }));
 // Name und Version der Widgets und Plugins (docs/specs/verbraucher-kennung.md)
@@ -648,6 +654,7 @@ const serverConsole = createConsole({
   chat,
   chatSenderValues: CHAT_SENDER_VALUES,
   auth,
+  clock,
 });
 
 // ═══════════════════════════════════════════════════════════════════
@@ -695,7 +702,8 @@ app.listen(PORT_NUM, SERVER_HOST, (err) => {
   console.log(uboatModule.startLine());
   karteiModule.printStart();
   console.log('═════════════════════════════════════════════');
-  auth.start();                // Prüftimer der Tokens: rechtzeitig vor Ablauf erneuern (core/auth.js, ADR 0027, Abschnitt 7)
+  clock.start();               // Zeitversatz alle 10 min neu messen (core/clock.js)
+auth.start();                // Prüftimer der Tokens: rechtzeitig vor Ablauf erneuern (core/auth.js, ADR 0027, Abschnitt 7)
   moduleHost.start('uboat');   // Spielstand lesen und beobachten (modules/uboat), an der bisherigen Stelle nach der Startanzeige
   moduleHost.start();          // übrige Module (ADR 0027, Abschnitt 7)
 

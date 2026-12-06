@@ -8,7 +8,8 @@
 'use strict';
 
 // ctx: config (EVENTSUB_WS_URL, EVENTSUB_RECONNECT_DELAY_MS, EVENTSUB_KEEPALIVE_DEFAULT_S, EVENTSUB_KEEPALIVE_GRACE_MS,
-//      EVENT_MESSAGE_ID_TTL_MS), WebSocket (Klasse aus 'ws'), twitchApi, getValidAccessToken
+//      EVENT_MESSAGE_ID_TTL_MS), WebSocket (Klasse aus 'ws'), twitchApi, getValidAccessToken,
+//      onMessageTime(twitchIso, receivedAt) (optional: Twitch-Zeit jeder Nachricht, core/clock.js)
 function createEventSub(ctx) {
   const c = ctx.config;
   const WebSocket = ctx.WebSocket;
@@ -127,8 +128,10 @@ function createEventSub(ctx) {
     }
 
     ws.on('message', async (data) => {
+      const receivedAt = Date.now();   // vor dem Auswerten, für den Zeitversatz
       const msg = JSON.parse(data);
       const msgType = msg.metadata.message_type;
+      if (ctx.onMessageTime && msg.metadata.message_timestamp) ctx.onMessageTime(msg.metadata.message_timestamp, receivedAt);
 
       if (msgType === 'session_welcome') {
         const keepaliveSeconds = msg.payload.session.keepalive_timeout_seconds || c.EVENTSUB_KEEPALIVE_DEFAULT_S;

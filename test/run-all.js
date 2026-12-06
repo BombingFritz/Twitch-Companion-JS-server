@@ -62,6 +62,7 @@ const runs = [
   ['admin-test.js', ['chat-bruecke']],
   ['admin-test.js', ['abstimmung-start']],
   ['admin-test.js', ['unbehandelt']],
+  ['admin-test.js', ['uhr']],
   ['stats-test.js', []],
   ['topics-lib-test.js', []],
   ['topics-test.js', []],

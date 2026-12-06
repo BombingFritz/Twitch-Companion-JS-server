@@ -167,6 +167,37 @@ Vereinbart (Nutzer, 14.11.2026); im Branch `feature/glueckspilz`.
   - Wortlaut der Berichtszeile
   - Anzahl gemerkter Wett-IDs (500)
 
+## Zeitversatz der PC-Uhr (Issue #77)
+Vom Nutzer entschieden (19.11.2026, Bestätigung des Umsetzungsvorschlags 06.12.2026). Grund: Geht die Uhr des Streaming-PCs nach, zeigen die Timer der Widgets Restzeit, obwohl Twitch schon geschlossen hat (Stream 18./19.11.2026: 8,6 s).
+
+### Messung
+- Jede EventSub-Nachricht trägt die Twitch-Zeit `metadata.message_timestamp`. Versatz = Twitch-Zeit minus Empfangszeit beim Server. Keine zusätzliche Anfrage an Twitch.
+- **Beim Start:** Die erste Nachricht (`session_welcome`, ein bis zwei Sekunden nach dem Start) gilt sofort.
+- **Alle 10 min** (`CLOCK_MEASURE_INTERVAL_MS`) **und mit `clock sync`:** aus den nächsten drei Nachrichten (`CLOCK_SAMPLES`, Keepalive etwa alle 10 s). Es gilt der größte Wert, weil die Laufzeit der Nachricht den Versatz verkleinert. Kommt binnen 60 s keine Nachricht, bleibt der bisherige Wert.
+- Server und Widgets laufen auf demselben PC, der Wert gilt also für alle.
+
+### Felder in `GET /api/twitch/prediction/current` und `GET /api/twitch/poll/current`
+- `clockOffsetMs`: Twitch-Zeit minus PC-Zeit in Millisekunden, ganzzahlig. **Positiv: Die PC-Uhr geht nach.** Ein Widget rechnet die Restzeit als `locksAt` bzw. `endsAt` minus (`Date.now()` + `clockOffsetMs`).
+- `clockOffsetAt`: Zeitpunkt der Messung (ISO).
+- Beide `null`, solange noch nicht gemessen wurde (keine Verbindung zu Twitch). Dann rechnet ein Widget wie bisher.
+- Auch ein Betrag über 20 s wird geliefert. Die Widgets gleichen ihn nicht aus (Nutzer, 19.11.2026); dafür warnt der Server deutlich.
+- Rückwärtskompatibel: nur neue Felder; auch in `{status: 'WAITING'}`.
+
+### Hinweise
+- **Über 3 s** (`CLOCK_WARN_MS`): einmal je Serverlauf eine Fehlerzeile `[Uhr] Zeitversatz hoch, System-Uhrzeit synchronisieren: …` mit kurzer Erklärung. Webkonsole: Zeile „Uhr“ in der Karte Twitch, gelb.
+- **Über 20 s** (`CLOCK_IMPLAUSIBLE_MS`): einmal je Serverlauf die Fehlerzeile „Warnung! Systemzeit weicht stark von Twitch-Serverzeit ab. Timer können dadurch asynchron laufen. Bitte Systemzeit synchronisieren!“. Webkonsole: Zeile „Uhr“ rot. Danach kein zusätzlicher Hinweis über 3 s.
+- Die erste Messung steht als Logzeile `[Uhr] Versatz zu Twitch: PC-Uhr geht … s nach` im Log, spätere nur bei `clock sync`.
+
+### Konsole
+- `clock show`: letzte Messung.
+- `clock sync`: sofort neu messen, z. B. nach dem Stellen der Windows-Uhr. Stellt nicht die Systemuhr.
+
+### Akzeptanzkriterien (`admin-test uhr`)
+- Vor der ersten Nachricht `null`, mit dem Welcome der Versatz in Wette, Abstimmung und Übersicht.
+- `clock sync` misst aus drei Nachrichten, der größte Wert gilt.
+- Hinweise über 3 s und über 20 s je Serverlauf genau einmal.
+- Real noch zu prüfen: mit nachgestellter Windows-Uhr entspricht der Wert der Verstellung auf etwa ±0,5 s.
+
 ## Nicht-Ziele
 - Wetten oder Abstimmungen starten, sperren oder auflösen (bräuchte `channel:manage:*`). Ausnahme seit 20.11.2026: Lokale Verbraucher können eine Abstimmung starten lassen (Spec `chat-bruecke.md`, Teil C, #81, Scope `channel:manage:polls`). Ihr Stand und ihre Ergebniszeile laufen wie hier beschrieben.
 - Anzeige- oder Quotenlogik der Widgets im Server.
