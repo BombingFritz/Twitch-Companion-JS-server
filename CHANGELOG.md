@@ -4,6 +4,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 
 ## [Unreleased]
 
+### Changed
+- UBOAT-Spielstände einlesen (Issue #92):
+  - **Rückfall beim Start:** Ist der neueste Spielstand nicht lesbar, gilt der nächstältere, bis ein neuer lesbarer kommt. Bisher hatte `!soldbuch` dann bis zum nächsten Autosave keine Daten.
+  - **Höchstens alle 3 min:** Neue Spielstände liest der Server frühestens 3 min nach dem letzten Einlesen. Start und `uboat reload` bleiben sofort.
+  - **Prüfung nach dem Lesen:** Ändert sich die Datei währenddessen, wird der halbe Stand verworfen und später neu gelesen, ohne Fehlermeldung.
+  - **Messung:** Jedes Einlesen schreibt Dauer, Dateigröße und Rechenzeit ins Log, `uboat show` zeigt den letzten Wert.
+  - **Tests:** neu `uboat-einlesen-test` (E1–E10). `uboat-test` und `kartei-test texte` lesen neue Spielstände jetzt mit `uboat reload`.
+
 ### Added
 - Widgets und Plugins melden Name und Version (Issue #70, Spec `verbraucher-kennung.md`, Schritt 1):
   - **Angabe:** freiwillige Abfrageparameter `client` und `client_version` an jeder Anfrage. Ohne Angabe ändert sich nichts.

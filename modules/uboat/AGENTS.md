@@ -24,8 +24,8 @@ Ergänzt die zentrale `AGENTS.md` im Hauptordner (ADR 0027, Nachtrag, Abschnitt 
 - Neue Spielstände und Zuordnungen meldet das Modul über das Ereignis `uboat.crew`. Die Stream-Kartei (`modules/kartei`) merkt sich diesen Stand.
 
 ## Stolperfallen
-- **Einlesen blockiert die Ereignisschleife:** Parser und Auswertung laufen synchron, etwa 0,4 bis 1 s je Spielstand. Mindestabstand von 3 min, Prüfung nach dem Lesen und Messung sind offen in Issue #92. Ändern am Einlesen nur nach diesem Issue.
-- **Halber Spielstand:** Schreibt das Spiel während des Lesens, kann ein unvollständiger Stand ankommen. Die Ruhezeit (`UBOAT_SAVE_SETTLE_MS`) verringert das nur (#92).
+- **Einlesen blockiert die Ereignisschleife:** Parser und Auswertung laufen synchron. Deshalb höchstens alle 3 min (`UBOAT_MIN_LOAD_INTERVAL_MS`), und jedes Einlesen schreibt seine Dauer ins Log (Issue #92). Ob es in einen eigenen Thread wandert, entscheidet die Messung im Stream.
+- **Halber Spielstand:** Ändert sich die Datei beim Lesen, wird der Inhalt verworfen. Schreibt das Spiel länger als die Ruhezeit nicht weiter, kann trotzdem ein halber Stand ankommen; er gilt dann als nicht lesbar, beim Start mit Rückfall auf den nächstälteren.
 - **Spiel-Update:** Ein neues Format meldet „Ungetestete Spielversion“ oder „nicht lesbar“. Dann `UBOAT_KNOWN_GAME_VERSIONS` erst nach einer Diagnose mit einer Kopie des Spielstands erweitern.
 - **Timer:** Dateibeobachtung und Abfragetakt laufen nur zwischen `start()` und `stop()` (ADR 0027, Abschnitt 7). `server.js` ruft `start('uboat')` an der alten Stelle nach der Startanzeige auf, damit die Logzeile „Spielstand … eingelesen“ dort bleibt.
 - **Erkennung des Befehls:** Der Modul-Host erkennt `!soldbuch` am ersten Wort. Das Modul prüft zusätzlich die alte Regel (genau `!soldbuch` oder `!soldbuch ` am Anfang).

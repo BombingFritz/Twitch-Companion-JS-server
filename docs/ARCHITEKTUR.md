@@ -525,6 +525,8 @@ Seit ADR 0027 stehen die Konstanten des Kerns in `core/config.js`: `DEFAULT_CORS
 | `UBOAT_CATEGORY_NAMES` | `['UBOAT']` | Kategorie, in der der Befehl antwortet [UNGEKLÄRT: Name bei Twitch prüfen] |
 | `UBOAT_SAVE_SETTLE_MS` | 3000 | Spielstand erst lesen, wenn so lange unverändert |
 | `UBOAT_POLL_MS` | 60000 | Abfrage des Ordners zusätzlich zur Dateibeobachtung |
+| `UBOAT_MIN_LOAD_INTERVAL_MS` | 180000 | neue Spielstände höchstens so oft lesen (Issue #92) |
+| `UBOAT_FALLBACK_MAX_AGE_MS` | 86400000 | Rückfall beim Start nur auf Spielstände, die höchstens so viel älter sind (Issue #92) |
 | `UBOAT_KNOWN_GAME_VERSIONS` | `['2026.1 Patch 21']` | Erprobte Spielversionen; andere: Konsolenhinweis |
 | `UBOAT_HIDDEN_SKILLS` | `['Authority', 'Skipper']` | Im Soldbuch nicht genannt |
 | `UBOAT_FRESH_MS` | 3600000 | Spielstand höchstens so alt: „Der Eintrag ist aktuell.“ im Soldbuch |

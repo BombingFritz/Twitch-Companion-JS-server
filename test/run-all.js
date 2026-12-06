@@ -85,6 +85,7 @@ const runs = [
   ['stream-kartei-test.js', []],
   ['uboat-akte-test.js', []],
   ['uboat-history-test.js', []],
+  ['uboat-einlesen-test.js', []],
   ['kartei-test.js', ['an']],
   ['kartei-test.js', ['ohne']],
   ['kartei-test.js', ['rimworld']],

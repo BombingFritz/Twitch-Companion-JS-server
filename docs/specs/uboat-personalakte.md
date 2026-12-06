@@ -16,6 +16,10 @@ Zuschauer sind im Spiel UBOAT Crewmitglieder. Mit `!soldbuch` bekommt ein Zuscha
 ### Spielstand einlesen (`lib/uboat-crew.js`, Parser `lib/uboat-save.js`)
 - Beim Start und bei jeder Änderung im Ordner (Dateibeobachtung, zusätzlich alle `UBOAT_POLL_MS` = 60 s) wird der neueste `*.save` nach Änderungszeit bestimmt.
 - Gelesen wird erst, wenn Größe und Änderungszeit seit `UBOAT_SAVE_SETTLE_MS` (3 s) unverändert sind (Spiel schreibt fertig). Die Datei wird in einem Zug gelesen und sofort geschlossen; der Server schreibt nie in den Ordner.
+- **Mindestabstand (Issue #92, Nutzer 23.11.2026):** Neue Spielstände liest der Server frühestens `UBOAT_MIN_LOAD_INTERVAL_MS` (3 min) nach dem letzten Einlesen, weil jedes Einlesen den Server kurz anhält. Die Konsole nennt einmal, wann gelesen wird. Start und `uboat reload` lesen sofort.
+- **Prüfung nach dem Lesen (Issue #92):** Haben sich Größe oder Änderungszeit während des Lesens geändert, wird der Inhalt verworfen und nach der Ruhezeit neu gelesen. Das gilt nicht als Fehler und zählt nicht für den Mindestabstand.
+- **Rückfall beim Start (Issue #92, Nutzer 02.12.2026):** Ist der neueste Spielstand beim Start nicht lesbar, gilt der nächstältere lesbare, bis ein neuer lesbarer kommt. Versucht werden höchstens drei, und nur solche, die höchstens `UBOAT_FALLBACK_MAX_AGE_MS` (24 h) älter sind als der neueste. Von Claude festgelegt: Die Kampagne des nicht lesbaren Stands ist unbekannt, die Altersgrenze soll verhindern, dass der Stand einer früheren Kampagne gilt. `uboat show` nennt den Rückfall.
+- **Messung (Issue #92):** Nach jedem Einlesen eine Logzeile `[UBOAT] Einlesen: … ms blockiert (lesen …, auswerten …, aufbereiten … ms), … MB, Rechenzeit … ms`; den letzten Wert zeigt `uboat show`.
 - Scheitert das Einlesen (halb geschriebene Datei, unbekanntes Format), bleibt der letzte gültige Stand erhalten; Hinweis in der Konsole.
 - Spielversion aus dem Spielstand (z. B. „2026.1 Patch 21“). Nicht in `UBOAT_KNOWN_GAME_VERSIONS`: einlesen wie gewohnt, einmal Hinweis „ungetestete Spielversion“.
 - Crew = Charaktere mit Eintrittsdatum und Typ Matrose (0), Offizier (1) oder Kommandant (2). Rekrutierungspool, Hafenpersonal, Alliierte und Passagiere zählen nicht dazu.
@@ -73,7 +77,7 @@ Zuschauer sind im Spiel UBOAT Crewmitglieder. Mit `!soldbuch` bekommt ein Zuscha
 - `uboat activate` / `uboat deactivate`: Soldbuch ein- bzw. ausschalten (bleibt nach Neustart, `/status` → `modules.uboat`). `uboat show` und die Kategorie-Meldung nennen den Schalter.
 
 ### Konstanten (oben in `modules/uboat/index.js`, bis Schritt 4 von ADR 0027 in `server.js`)
-`UBOAT_COMMAND = '!soldbuch'`, `UBOAT_USER_COOLDOWN_MS = 60 s`, `UBOAT_CATEGORY_NAMES = ['UBOAT']`, `UBOAT_SAVE_SETTLE_MS = 3 s`, `UBOAT_POLL_MS = 60 s`, `UBOAT_FRESH_MS = 60 min`, `UBOAT_CREW_MAP_FILE = 'uboat_crew_map.json'`, `UBOAT_HISTORY_FILE = 'uboat_crew_history.json'`, `UBOAT_KNOWN_GAME_VERSIONS = ['2026.1 Patch 21']`, `UBOAT_HIDDEN_SKILLS = ['Authority', 'Skipper']`, `UBOAT_TEXT_UNAVAILABLE`. In `lib/uboat-crew.js`: `STATUS_LABELS`, `WOUNDED_STATUS_LABELS` (Werte aus dem Spielcode).
+`UBOAT_COMMAND = '!soldbuch'`, `UBOAT_USER_COOLDOWN_MS = 60 s`, `UBOAT_CATEGORY_NAMES = ['UBOAT']`, `UBOAT_SAVE_SETTLE_MS = 3 s`, `UBOAT_POLL_MS = 60 s`, `UBOAT_MIN_LOAD_INTERVAL_MS = 3 min`, `UBOAT_FALLBACK_MAX_AGE_MS = 24 h`, `UBOAT_FRESH_MS = 60 min`, `UBOAT_CREW_MAP_FILE = 'uboat_crew_map.json'`, `UBOAT_HISTORY_FILE = 'uboat_crew_history.json'`, `UBOAT_KNOWN_GAME_VERSIONS = ['2026.1 Patch 21']`, `UBOAT_HIDDEN_SKILLS = ['Authority', 'Skipper']`, `UBOAT_TEXT_UNAVAILABLE`. In `lib/uboat-crew.js`: `STATUS_LABELS`, `WOUNDED_STATUS_LABELS` (Werte aus dem Spielcode).
 
 ## Nicht-Ziele (vorerst)
 - Live-Daten aus dem laufenden Spiel (nur Stand des letzten Speicherns).
@@ -101,7 +105,7 @@ Zuschauer sind im Spiel UBOAT Crewmitglieder. Mit `!soldbuch` bekommt ein Zuscha
 - Unbekannter oder mehrdeutiger Nutzer: nichts im Chat, Hinweis in der Konsole.
 - Andere Kategorie (auch nach `channel.update`): keine Ausgabe. Wechsel zurück zu UBOAT: Antwort.
 - Zweiter Befehl desselben Nutzers binnen 60 s: keine Ausgabe.
-- Neuer Spielstand im Ordner: nach Ruhezeit eingelesen, Akte zeigt neue Werte. Defekte Datei: alter Stand bleibt.
+- Neuer Spielstand im Ordner: nach Ruhezeit und Mindestabstand eingelesen, Akte zeigt neue Werte. Defekte Datei: alter Stand bleibt. Datei ändert sich beim Lesen: verworfen und neu gelesen. Neuester beim Start nicht lesbar: der nächstältere gilt (`test/uboat-einlesen-test.js`).
 - Ohne `UBOAT_SAVES_DIR`: keine Ausgabe, `/api/uboat/crew` meldet `enabled: false`.
 - Tests mit Attrappen in `test/`, kein echter Spielstand im Repository (Testdaten werden erzeugt).
 
