@@ -15,6 +15,8 @@ const UBOAT_USER_COOLDOWN_MS = 60 * 1000;         // je Zuschauer höchstens ein
 const UBOAT_CATEGORY_NAMES = ['UBOAT'];           // Twitch-Kategorie, in der der Befehl antwortet (Name im Stream vom 11.11.2026 bestätigt)
 const UBOAT_SAVE_SETTLE_MS = 3 * 1000;            // Spielstand erst lesen, wenn er so lange unverändert ist
 const UBOAT_POLL_MS = 60 * 1000;                  // zusätzlich zur Dateibeobachtung
+const UBOAT_MIN_LOAD_INTERVAL_MS = 3 * 60 * 1000; // neue Spielstände höchstens so oft lesen; jedes Einlesen hält den Server kurz an (Issue #92)
+const UBOAT_FALLBACK_MAX_AGE_MS = 24 * 60 * 60 * 1000;   // Rückfall beim Start nur auf Spielstände, die höchstens so viel älter sind (Issue #92)
 const UBOAT_KNOWN_GAME_VERSIONS = ['2026.1 Patch 21'];   // Parser daran erprobt; andere: Hinweis in der Konsole
 const UBOAT_HIDDEN_SKILLS = ['Authority', 'Skipper'];    // in der Akte nicht nennen (Spielmechanik bzw. doppelt zum Typ)
 const UBOAT_FRESH_MS = 60 * 60 * 1000;           // Spielstand höchstens so alt: "Der Eintrag ist aktuell." im Soldbuch
@@ -55,6 +57,8 @@ function createUboatModule(ctx) {
       hiddenSkills: UBOAT_HIDDEN_SKILLS,
       settleMs: UBOAT_SAVE_SETTLE_MS,
       pollMs: UBOAT_POLL_MS,
+      minIntervalMs: UBOAT_MIN_LOAD_INTERVAL_MS,
+      fallbackMaxAgeMs: UBOAT_FALLBACK_MAX_AGE_MS,
       freshMs: UBOAT_FRESH_MS,
       onLoad: () => announceCrew(),   // neuer Spielstand, z. B. für die Stream-Kartei
       history: historyAdapter,
@@ -205,6 +209,8 @@ function createUboatModule(ctx) {
     for (const [login, name] of Object.entries(map)) mappedBy[name.toLowerCase()] = login;
     console.log(`UBOAT-Spielstände: ${savesDir}`);
     console.log(`Spielstand: ${s.source || 'keiner'}${s.savedAt ? ` (Stand ${crew.formatStand(s.savedAt)}, Spielversion ${s.gameVersion || 'unbekannt'})` : ''}${s.error ? ` – letzter Fehler: ${s.error}` : ''}`);
+    if (s.fallbackFrom) console.log(`Rückfall: Der neueste Spielstand „${s.fallbackFrom}“ war beim Start nicht lesbar`);
+    if (s.lastLoad) console.log(`Letztes Einlesen: ${crew.formatLoad(s.lastLoad)}`);
     console.log(`Kategorie: ${ctx.state.category() || 'unbekannt'} – Befehl ${isCategoryActive() ? 'aktiv' : 'inaktiv'}`);
     if (s.mods) console.log(`Mods im Spielstand (${s.mods.length}, davon ${s.mods.filter(m => m.kind === 'workshop').length} aus dem Steam Workshop): ${s.mods.map(m => m.name).join(', ')}`);
     else if (s.source) console.log('Mods im Spielstand: keine Liste (ältere Spielstände)');

@@ -244,17 +244,20 @@ const postRimworld = (b, headers = {}) => request('/api/kartei/rimworld', { meth
   }
 
 // Spieltexte fehlen (das Spiel löscht „Data Sheets“ beim Start, 03.12.2026): nicht englisch veröffentlichen; sobald ein neuer
-  // Spielstand mit Spieltexten kommt, gleich veröffentlichen
+  // Spielstand mit Spieltexten kommt, gleich veröffentlichen. Gelesen wird mit uboat reload, weil neue Spielstände sonst erst
+  // nach 3 min dran wären (Issue #92); dass ohne reload nur einmal gewarnt wird, prüft uboat-einlesen-test (E10)
   if (scenario === 'texte') {
     await waitFor(() => logs.some(l => l.includes('[Kartei] Nicht veröffentlicht: UBOAT-Spieltexte fehlen')), 10000);
     check('T1 Ohne Spieltexte: Warnung beim Start, nichts veröffentlicht, Grund im Log', logs.some(l => l.startsWith('[UBOAT] Spieltexte nicht gefunden'))
       && !crewFile() && commitCount() === 0, logs.filter(l => /UBOAT|Kartei/.test(l)).join(' | '));
     fs.writeFileSync(path.join(savesDir, 'Ohne Texte 2.save'), fx.buildSave({ crew: fx.DEFAULT_CREW.filter(c => c.name !== 'Major Mac') }));
+    rl.emit('line', 'uboat reload');
     await waitFor(() => logs.some(l => l.includes('„Ohne Texte 2.save“ eingelesen')), 10000);
-    check('T2 Weiterer Spielstand ohne Spieltexte: keine zweite Warnung, weiter nichts veröffentlicht',
-      logs.filter(l => l.startsWith('[UBOAT] Spieltexte nicht gefunden')).length === 1 && commitCount() === 0);
+    check('T2 Weiterer Spielstand ohne Spieltexte: eingelesen, weiter nichts veröffentlicht',
+      logs.some(l => l.includes('„Ohne Texte 2.save“ eingelesen')) && commitCount() === 0);
     fs.writeFileSync(path.join(workDir, 'UBOAT', 'Data Sheets', 'UBOAT - Locales.dat'), fx.buildLocales(fx.DEFAULT_LOCALES));
     fs.writeFileSync(path.join(savesDir, 'Mit Texten.save'), fx.buildSave({ crew: fx.DEFAULT_CREW }));
+    rl.emit('line', 'uboat reload');
     await waitFor(() => crewFile(), 10000);
     check('T3 Spielstand nach dem Speichern (Spieltexte wieder da): Hinweis im Log, sofort veröffentlicht',
       logs.some(l => l.startsWith('[UBOAT] Spieltexte wieder gefunden')) && crewFile() && commitCount() === 1, logs.filter(l => /UBOAT|Kartei/.test(l)).slice(-6).join(' | '));

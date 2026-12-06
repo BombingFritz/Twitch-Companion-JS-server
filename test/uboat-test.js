@@ -179,22 +179,28 @@ async function askIgnored(login, display, text) { const before = chatPosts.lengt
     const st = await getJson('/status');
     check('E2 /status: uboat_enabled, uboat_active, uboat_save', st.uboat_enabled === true && st.uboat_active === true && st.uboat_save === 'Versenkung.save' && !!st.uboat_saved_at);
 
-    // neuer Spielstand: wird nach der Ruhezeit eingelesen
+    // neuer Spielstand: nach der Ruhezeit erkannt, wegen des Mindestabstands von 3 min (Issue #92) aber erst später gelesen;
+    // die Zeiten selbst prüft uboat-einlesen-test mit kurzen Werten
     const changed = fx.DEFAULT_CREW.map(c => c.name === 'Kobold' ? { ...c, level: 1, xp: 30, xpLP: 30 } : c);
     fs.writeFileSync(path.join(savesDir, 'Autosave_1.save'), fx.buildSave({ crew: changed }));
     await sleep(1000);   // bewusst fest: geprüft wird, dass vor Ablauf der Ruhezeit noch NICHT gelesen wurde
     api = await getJson('/api/uboat/crew');
     check('N1 neuer Spielstand nicht vor Ablauf der Ruhezeit gelesen', api.source === 'Versenkung.save');
-    await waitFor(async () => (api = await getJson('/api/uboat/crew')).source === 'Autosave_1.save', 20000);
+    await waitFor(() => has(/Neuer Spielstand „Autosave_1\.save“ – gelesen wird um \d\d:\d\d Uhr \(höchstens alle 3 min\)/), 20000);
+    api = await getJson('/api/uboat/crew');
+    check('N2 neuer Spielstand nach der Ruhezeit erkannt, Lesen wegen des Mindestabstands angekündigt', api.source === 'Versenkung.save' && has(/„Autosave_1\.save“ – gelesen wird um/), api.source);
+    rl.emit('line', 'uboat reload');
+    await waitFor(async () => (api = await getJson('/api/uboat/crew')).source === 'Autosave_1.save', 5000);
     const kob = api.crew.find(c => c.name === 'Kobold');
-    check('N2 neuer Spielstand nach Ruhezeit eingelesen', api.source === 'Autosave_1.save' && kob.level === 1 && kob.experiencePoints === 30, JSON.stringify({ source: api.source, kob }));
+    check('N2b uboat reload liest sofort, mit Messung im Log', api.source === 'Autosave_1.save' && kob.level === 1 && kob.experiencePoints === 30 && has(/^\[UBOAT\] Einlesen: \d+ ms blockiert/), JSON.stringify({ source: api.source, kob }));
     fs.writeFileSync(path.join(savesDir, 'Kaputt.save'), Buffer.from('kein deflate'));
-    await waitFor(() => has(/„Kaputt.save“ nicht lesbar/), 20000);
+    rl.emit('line', 'uboat reload');
+    await waitFor(() => has(/„Kaputt.save“ nicht lesbar/), 5000);
     api = await getJson('/api/uboat/crew');
     check('N3 defekter Spielstand: letzter gültiger Stand bleibt, Hinweis', api.source === 'Autosave_1.save' && api.crew.length === 9 && has(/„Kaputt.save“ nicht lesbar/), api.source);
     check('N4 Saves-Ordner unverändert (nur gelesen)', fs.readdirSync(savesDir).sort().join(',') === 'Alt.save,Autosave_1.save,Kaputt.save,Versenkung.save');
     rl.emit('line', 'uboat show'); await waitFor(() => has(/Crew \(9\):/), 2000, 20);
-    check('K3 Konsole uboat show zeigt Spielstand und Crew', has(/Spielstand: Autosave_1.save \(Stand/) && has(/Crew \(9\):/));
+    check('K3 Konsole uboat show zeigt Spielstand, letztes Einlesen und Crew', has(/Spielstand: Autosave_1.save \(Stand/) && has(/^Letztes Einlesen: \d+ ms blockiert/) && has(/Crew \(9\):/));
     // Nachlesen (Stream-Kartei 1c): Spielstände ohne Karriere haben keine Kampagne; der volle Ablauf steht in uboat-history-test
     rl.emit('line', 'uboat nachlesen'); await waitFor(() => has(/Kein Spielstand mit Kampagne gelesen/), 2000, 20);
     rl.emit('line', 'uboat nachlesen übernehmen'); await waitFor(() => has(/Keine Vorschau – erst "uboat nachlesen"/), 2000, 20);
