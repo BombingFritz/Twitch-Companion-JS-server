@@ -45,6 +45,7 @@ Spalte „heute“: aktuelles Verhalten. Spalte „Vorschlag“: Standardwert f�
 | `error_log.json` | `text` kann Namen enthalten (z. B. fehlgeschlagener Shoutout); Secrets werden entfernt | Fehlersuche über Neustarts | D | 1000 Einträge, ohne Zeitgrenze | Frist 30 Tage |
 | `subgoal_cache.json`, `effect_mode.json`, `modules.json`, `chat_senders.json` (Absender je Chat-Funktion), `chat_results.json` (Ergebniszeilen an/aus) | keine | Betrieb | E | – | unverändert |
 | `topics.json` | keine (Themen und Anzeige-Einstellungen, vom Streamer gepflegt) | Intro-Topics (ADR 0021) | E | bis überschrieben | unverändert |
+| `widget_debug.json` | keine (nur Namen der Widgets) | Debug-Meldungen je Widget an/aus (Spec `widget-meldungen.md`) | – | bis geändert, nur bei Änderung geschrieben | – |
 
 ## 3. Nur im Arbeitsspeicher (bis Neustart oder kürzer)
 

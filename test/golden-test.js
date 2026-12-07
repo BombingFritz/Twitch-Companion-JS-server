@@ -32,6 +32,7 @@ const ERLAUBT = [
   { muster: /^http: neu GET \/api\/twitch\/(prediction|poll)\/current clockOffset(Ms|At)=/, grund: 'Zeitversatz für die Timer der Widgets (Issue #77)' },
   { muster: /^http: neu GET \/api\/admin\/overview clock=/, grund: 'Zeitversatz in der Webkonsole (Issue #77)' },
   { muster: /^logs: neu  clock show\|sync /, grund: 'Konsolenbefehl clock (Issue #77)' },
+  { muster: /^logs: neu  widgets (show|debug) /, grund: 'Konsolenbefehl widgets (Issue #100)' },
 ];
 
 const PORT = 41000 + Math.floor(Math.random() * 400);

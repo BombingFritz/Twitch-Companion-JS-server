@@ -22,6 +22,7 @@ const EFFECT_MODE_URL = '/api/admin/effects/mode';
 const CHAT_SENDER_URL = '/api/admin/chat/sender';
 const CHAT_SENDER_LABELS = { broadcaster: 'Broadcaster', bot: 'Bot' };
 const CHAT_RESULTS_URL = '/api/admin/chat/results';
+const WIDGET_DEBUG_URL = '/api/admin/widgets/debug';
 const CHAT_RESULT_TEXTS = {
   prediction: 'Nennt den siegreichen Ausgang, die Quote und den größten Gewinner. Bei einer abgebrochenen Wette gibt es keine Zeile.',
   poll: 'Nennt die Option mit den meisten Stimmen und die zweite, jeweils in Prozent. Bei Gleichstand werden alle gleichauf liegenden Optionen genannt.',
@@ -77,6 +78,7 @@ const state = {
     effects: { input: null, state: null, hint: null, busy: false },
     senders: { list: null, hint: null, rows: {}, busy: new Set() },
     results: { list: null, rows: {}, busy: new Set() },
+    widgetDebug: { list: null, rows: {}, busy: new Set() },
   },
   whitelist: {
     view: null, list: null, count: null, input: null, addButton: null, message: null,
@@ -815,6 +817,7 @@ function updateSettings(d) {
   updateEffectSettings(d);
   updateSenderSettings(d);
   updateResultSettings(d);
+  updateWidgetDebugSettings(d);
 }
 
 // Stream-Kartei (ADR 0026): Stand und Knopf „Jetzt veröffentlichen“ unter dem Modul-Schalter
@@ -894,6 +897,56 @@ async function toggleResult(line, name, input) {
     input.disabled = false;
     updateResultSettings(state.data);
   }
+}
+
+// Debug-Meldungen je Widget (Spec widget-meldungen.md): Das Widget liest den Schalter und schickt dann auch Debug-Meldungen
+function updateWidgetDebugSettings(d) {
+  const w = state.settings.widgetDebug;
+  for (const { client, name, debug } of (d.clients && d.clients.widgets) || []) {
+    if (debug === null) continue;   // Namen außerhalb der Liste haben keinen Schalter
+    if (!w.rows[client]) w.list.append(widgetDebugRow(client, name));
+    const row = w.rows[client];
+    if (!w.busy.has(client)) row.input.checked = Boolean(debug);
+    row.state.textContent = row.input.checked ? 'an' : 'aus';
+  }
+}
+
+function widgetDebugRow(client, name) {
+  const w = state.settings.widgetDebug;
+  const input = el('input', { type: 'checkbox', role: 'switch', 'aria-label': `Debug-Meldungen ${name}` });
+  input.addEventListener('change', () => toggleWidgetDebug(client, name, input));
+  const stateText = el('span', { class: 'setting-state' });
+  w.rows[client] = { input, state: stateText };
+  return el('div', { class: 'setting' },
+    el('div', { class: 'setting-text' }, el('div', { class: 'setting-name', text: name })),
+    el('div', { class: 'setting-control' }, stateText, el('label', { class: 'switch' }, input, el('span', { class: 'track' }))));
+}
+
+async function toggleWidgetDebug(client, name, input) {
+  const w = state.settings.widgetDebug;
+  const debug = input.checked;
+  w.busy.add(client);
+  input.disabled = true;
+  try {
+    const { widgets } = await postJson(WIDGET_DEBUG_URL, { client, debug });
+    state.data.clients = { ...state.data.clients, widgets };
+    showSettingsMessage(`${name}: Debug-Meldungen ${debug ? 'an' : 'aus'}.`, false);
+  } catch (err) {
+    input.checked = !debug;
+    showSettingsMessage(`${name}: ${err.message}`, true);
+  } finally {
+    w.busy.delete(client);
+    input.disabled = false;
+    updateWidgetDebugSettings(state.data);
+  }
+}
+
+function widgetDebugCard() {
+  const w = state.settings.widgetDebug;
+  w.list = el('div', { class: 'setting-list' });
+  return card('Debug-Meldungen der Widgets',
+    el('p', { class: 'sub', text: 'Fehler, Warnungen und wichtige Hinweise der Widgets stehen immer im Live-Log. Eingeschaltet schickt ein Widget zusätzlich Einzelheiten zur Fehlersuche. Gilt auch nach einem Neustart.' }),
+    w.list);
 }
 
 function resultCard() {
@@ -1038,6 +1091,7 @@ function settingsView() {
     card('Modul-Schalter', ...MODULE_SETTINGS.map(settingRow)),
     resultCard(),
     senderCard(),
+    widgetDebugCard(),
     settings.message);
   return settings.view;
 }

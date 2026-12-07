@@ -410,7 +410,13 @@ moduleHost.add(createAdminModule({
   },
 }));
 // Name und Version der Widgets und Plugins (docs/specs/verbraucher-kennung.md)
-moduleHost.add(createClientsModule());
+moduleHost.add(createClientsModule({
+  sanitize: log.sanitize,
+  writeJson: writeJsonAtomic,
+  isLocalWidgetRequest,
+  requireAdminWrite,
+  adminJsonLimit: ADMIN_JSON_LIMIT,
+}));
 
 // Textbausteine der Raid-Begrüßung: Modul modules/raid (ADR 0027)
 
