@@ -8,6 +8,7 @@ Für alle, die ein Widget, Plugin oder eine Mod an diesen Server anbinden. Verbi
 - **Twitch:** Nur der Server fragt Twitch ([ADR 0023](adr/0023-nur-der-server-fragt-twitch.md)). Vorhandene direkte Aufrufe bleiben, neue kommen nicht dazu.
 - **Zugriff:** nur vom eigenen PC und von erlaubter Herkunft ([ADR 0013](adr/0013-zugriffsschutz-token-und-herkunft.md)). Widgets erhalten nie ein Client-Secret.
 - **Kennung:** `client` und `client_version` an jede Anfrage hängen ([verbraucher-kennung.md](specs/verbraucher-kennung.md)).
+- **Meldungen:** Fehler und wichtige Hinweise mit `POST /api/widget/log` ins Server-Log schicken, Debug-Meldungen nur, wenn `GET /api/widget/settings` den Schalter meldet ([widget-meldungen.md](specs/widget-meldungen.md)).
 - **Serverversion:** steht ab der Version nach 1.3.0 in `GET /status`, Feld `version`.
 
 ## Wer was nutzt

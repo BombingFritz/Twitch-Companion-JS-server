@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Added
+- Meldungen der Widgets ins Server-Log (Issue #100, Spec `widget-meldungen.md`):
+  - **`POST /api/widget/log`:** Fehler, Warnungen und Hinweise erscheinen als `[Widget <name>] …` in Konsole und Live-Log, Fehler auch im Fehlerprotokoll. Höchstens 20 je Widget und Minute, Secrets werden entfernt.
+  - **Debug-Schalter je Widget:** im Reiter „Einstellungen“ und mit `widgets debug <name|alle> on|off`; Widgets lesen ihn über `GET /api/widget/settings`.
+  - **Konsole:** `widgets show`.
 - Zeitversatz der PC-Uhr gegenüber Twitch (Issue #77, Spec `wetten-abstimmungen.md`):
   - **Messung** an der Twitch-Zeit der EventSub-Nachrichten: beim Start mit der ersten Nachricht, danach alle 10 min.
   - **Für die Widgets:** `clockOffsetMs` und `clockOffsetAt` in `/api/twitch/prediction/current` und `/api/twitch/poll/current`. Positiv heißt: Die PC-Uhr geht nach.
