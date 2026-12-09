@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Changed
+- Module haben eine Rolle (Issue #157, Schritt 1d, Entscheidung des Nutzers): Basismodule (Chat-Brücke, Name und Version der Verbraucher, Webkonsole) sind immer geladen und nicht abschaltbar, Zusatzmodule lassen sich weglassen. Neuer Haken `middleware` für Module, die bei allen Anfragen mithören; die Reihenfolge der Anmeldung zählt damit nirgends mehr. Test M32.
 - Module hängen sich in der Reihenfolge ihrer Anmeldung selbst ein, ohne Modulnamen in `server.js` (Issue #157, Schritt 1b). Ein neues Modul braucht dort nur noch seine Anmeldung. `server.js` hat 611 statt 734 Zeilen. Für Widgets und Home Assistant ändert sich nichts; Vertragstest und Golden Master ohne Abweichung. Die Hilfe der Konsole nennt die Befehle in anderer Reihenfolge.
 
 ### Tests

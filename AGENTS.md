@@ -34,7 +34,7 @@ Widerspricht der Auftrag einem ADR oder der Code einer Spec: melden und entschei
 | `modules/<name>/` | je Funktionsbereich ein Modul, `create…Module(ctx)` |
 | `lib/` | reine Logik ohne Express und Twitch |
 
-- **Neue Funktion:** in das passende oder ein neues Modul, angemeldet mit `moduleHost.add(…)`. Welche Haken es gibt (Endpunkte, Chat- und Konsolenbefehle, EventSub, Übersicht, Schalter, Effekttypen, `start`/`stop`), steht oben in `core/modules.js`.
+- **Neue Funktion:** in das passende oder ein neues Modul, angemeldet mit `moduleHost.add(…)`. Neue Module sind Zusatzmodule und lassen sich weglassen; Basismodule (`role: 'basis'`: Chat-Brücke, Verbraucher-Kennung, Webkonsole) nur nach Entscheidung des Nutzers. Welche Haken es gibt (Endpunkte, Chat- und Konsolenbefehle, EventSub, Übersicht, Schalter, Effekttypen, `start`/`stop`), steht oben in `core/modules.js`.
 - **Abhängigkeiten:** Ein Modul bekommt in `ctx` nur, was es braucht. Module rufen einander nicht auf. Gemeinsamer Stand liegt in `core/state.js`, Mitteilungen laufen über `core/events.js` und stehen im Katalog in `docs/ARCHITEKTUR.md`.
 - **Dienste nutzen, nicht umgehen:**
   - Twitch: `twitchApi` (nie direkt `axios`), EventSub-Abos über `createSubscription`

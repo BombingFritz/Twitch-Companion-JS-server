@@ -53,6 +53,7 @@ check('N5 Art der Herkunft', originKind(undefined) === 'none' && originKind('nul
   const access = createAccess({ port: 1, corsOrigins: '', defaultOrigins: ['null'], loopbackAddresses: [], loopbackHostnames: [], logIfChanged: () => {} });
   app.use(access.requestLogger()); access.install(app);
   const mod = createClientsModule();
+  app.use(mod.middleware);   // wie der Modul-Host: vor allen Routen
   mod.routes.widget(app);
   app.get('/status', (req, res) => res.json({ q: req.query.x || null }));
   app.get('/api/admin/overview', (req, res) => res.json({}));

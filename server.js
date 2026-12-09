@@ -247,7 +247,7 @@ const clock = createClock({ config });
 const eventsub = createEventSub({ config, WebSocket, twitchApi, getValidAccessToken, onMessageTime: clock.sample });
 
 // Reihenfolge der Anmeldung = Reihenfolge, in der Routen, Abos, Empfänger, Hilfe und start() eingehängt werden (Issue #157).
-// Name und Version der Widgets und Plugins (docs/specs/verbraucher-kennung.md): zuerst, weil es bei allen Endpunkten mithört
+// Name und Version der Widgets und Plugins (docs/specs/verbraucher-kennung.md); es hört über den Haken middleware bei allen Anfragen mit
 moduleHost.add(createClientsModule({
   sanitize: log.sanitize,
   writeJson: writeJsonAtomic,

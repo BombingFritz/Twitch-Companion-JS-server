@@ -78,7 +78,6 @@ function createClientsModule(ctx = {}) {
   }
 
   function widgetRoutes(app) {
-    app.use(watch);   // zuerst, sonst sieht das Modul die Anfragen der übrigen Endpunkte nicht
     app.post(WIDGET_LOG_PATH, express.json({ limit: WIDGET_LOG_JSON_LIMIT }), receiveLog);
     // Schalter für ein Widget lesen; ändern nur über die Webkonsole oder die Konsole
     app.get(WIDGET_SETTINGS_PATH, (req, res) => {
@@ -125,6 +124,8 @@ function createClientsModule(ctx = {}) {
 
   return {
     name: 'clients',
+    role: 'basis',
+    middleware: watch,   // hört bei allen Anfragen mit, vor allen Routen (core/modules.js)
     routes: { widget: widgetRoutes, admin: adminRoutes },
     // Erfolgreiche Meldungen und Abfragen des Schalters nicht zusätzlich als [HTTP]-Zeile
     quiet: [{ paths: [WIDGET_SETTINGS_PATH] }, { paths: [WIDGET_LOG_PATH], getOnly: false }],

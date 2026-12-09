@@ -145,6 +145,7 @@ function createChatBridgeModule(ctx) {
 
   return {
     name: 'chat-bridge',
+    role: 'basis',   // Weg für Programme außerhalb des Servers (Mod, Widgets); immer geladen (Issue #157)
     chatFeatures: CHAT_BRIDGE_FEATURES,
     routes: { widget: widgetRoutes },
     quiet: { paths: [CHAT_ACTIVE_PATH, CHANNEL_INFO_PATH] },   // Widgets fragen im Takt ab: erfolgreiche Abrufe nur mit "http debug on" im Protokoll
