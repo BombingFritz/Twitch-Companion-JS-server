@@ -13,7 +13,7 @@
   },
   "help": [
     " events show                - Letzte 10 Follow/Sub/Gift-Ereignisse anzeigen",
-    " effects mode <auto|off>   - Effekte ein- bzw. ausschalten",
+    " effects mode <auto|off>    - Effekte ein- bzw. ausschalten",
     " effects show               - Aktuellen Effekt-Modus & Queue-Status anzeigen"
   ],
   "consoleCommands": [

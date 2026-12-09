@@ -23,7 +23,7 @@ function createConsole(ctx) {
     console.log(' bot remove                 - Bot-Account vergessen (danach sendet wieder der Broadcaster)');
     console.log(' bot sender [<f> bot|broadcaster] - Absender je Chat-Funktion zeigen bzw. umstellen');
     console.log(' clock show|sync            - Zeitversatz der PC-Uhr zu Twitch zeigen bzw. sofort neu messen');
-    console.log(' help                      - Diese Hilfe anzeigen');
+    console.log(' help                       - Diese Hilfe anzeigen');
     console.log('');
   }
 
