@@ -58,7 +58,7 @@ try { errHost.add({ name: 'falsch', on: { 'stream.new': 'keine Funktion' } }); }
 check('M11 Empfänger, der keine Funktion ist, wird beim Anmelden abgelehnt, nichts halb angemeldet', badHandler && JSON.stringify(events.eventNames()) === '["stream.new"]'
   && (() => { let again = false; try { errHost.add({ name: 'falsch' }); } catch { again = true; } return !again; })());
 
-// Seit 3d: EventSub durch Module, Einhängen an alter Stelle, stille Leseendpunkte
+// Seit 3d: EventSub durch Module; seit Issue #157 alles in der Reihenfolge der Anmeldung, ohne Modulnamen
 const placeHost = createModuleHost();
 const mounted = [];
 const fakeEventSub = { afterWelcome: (owner, fn) => mounted.push(`welcome:${owner}:${fn.name || 'fn'}`), on: (type, owner) => mounted.push(`on:${owner}:${type}`) };
@@ -66,16 +66,12 @@ placeHost.add({ name: 'eins', routes: { widget: () => mounted.push('route:eins')
   eventsub: { afterWelcome: [function aboEins() {}], on: { 'channel.x': () => {} } } });
 placeHost.add({ name: 'zwei', routes: { widget: () => mounted.push('route:zwei') }, quiet: { paths: ['/zwei'] }, consoleCommands: [{ name: 'zwei', help: [' zwei'], handle() {} }],
   eventsub: { afterWelcome: [function aboZwei() {}, function standZwei() {}], on: { 'channel.y': () => {}, 'stream.online': () => {} } } });
-placeHost.mountRoutes('APP', 'widget', 'zwei');
-placeHost.mountEventSub(fakeEventSub, 'welcome', 'zwei');
 placeHost.mountRoutes('APP', 'widget');
 placeHost.mountEventSub(fakeEventSub, 'welcome');
 placeHost.mountEventSub(fakeEventSub, 'handlers');
-check('M12 Einhängen mit Namen an eigener Stelle, danach ohne Namen nur die übrigen; Schritte und Empfänger in Reihenfolge', JSON.stringify(mounted)
-  === '["route:zwei","welcome:zwei:aboZwei","welcome:zwei:standZwei","route:eins","welcome:eins:aboEins","on:eins:channel.x","on:zwei:channel.y","on:zwei:stream.online"]', JSON.stringify(mounted));
-const zweiHelp = placeHost.helpLines('zwei');
-check('M13 Hilfezeilen an eigener Stelle, danach ohne Namen nur die übrigen; stille Leseendpunkte aller Module', JSON.stringify(zweiHelp) === '[" zwei"]'
-  && JSON.stringify(placeHost.helpLines()) === '[" eins"]'
+check('M12 Routen, Schritte nach dem Welcome und Empfänger in der Reihenfolge der Anmeldung', JSON.stringify(mounted)
+  === '["route:eins","route:zwei","welcome:eins:aboEins","welcome:zwei:aboZwei","welcome:zwei:standZwei","on:eins:channel.x","on:zwei:channel.y","on:zwei:stream.online"]', JSON.stringify(mounted));
+check('M13 Hilfezeilen in der Reihenfolge der Anmeldung; stille Leseendpunkte aller Module', JSON.stringify(placeHost.helpLines()) === '[" eins"," zwei"]'
   && placeHost.isQuiet({ method: 'GET', path: '/eins' }, { statusCode: 200 }) && placeHost.isQuiet({ method: 'GET', path: '/zwei' }, { statusCode: 200 }));
 
 // Haken quiet (Zwischenprüfung Z9, ersetzt isQuiet und pollPaths): GET-Leseendpunkte mit "http debug", eigene Regel mit eigenem Testmodus
@@ -100,23 +96,15 @@ check('M27 quiet: nur GET und unter 400, "http debug" zeigt Leseendpunkte; eigen
 const freshHost = createModuleHost();
 const errorOf = fn => { try { fn(); return ''; } catch (err) { return err.message; } };
 const badStep = errorOf(() => freshHost.add({ name: 'drei', eventsub: { afterWelcome: ['kein Schritt'] } }));
-const unknown = errorOf(() => freshHost.mountRoutes('APP', 'widget', 'gibtsnicht'));
-check('M14 Ungültiger Schritt beim Anmelden abgelehnt, unbekannter Modulname beim Einhängen ein Fehler', badStep.includes('keine Funktion')
-  && unknown.includes('nicht angemeldet'), JSON.stringify({ badStep, unknown }));
+check('M14 Ungültiger Schritt beim Anmelden abgelehnt', badStep.includes('keine Funktion'), badStep);
 
 // Zwischenprüfung Z5: Einhängen ist einmalig, add() nur davor. Sonst wären Routen oder Abos still doppelt oder gar nicht da.
 const secondRoutes = errorOf(() => placeHost.mountRoutes('APP', 'widget'));
-const lateNamed = errorOf(() => placeHost.mountEventSub(fakeEventSub, 'welcome', 'eins'));
 const lateAdd = errorOf(() => placeHost.add({ name: 'spaet' }));
-const onceHost = createModuleHost();
-onceHost.add({ name: 'x', routes: { widget: () => {} } });
-onceHost.mountRoutes('APP', 'widget', 'x');
-const namedTwice = errorOf(() => onceHost.mountRoutes('APP', 'widget', 'x'));
 const otherPart = errorOf(() => placeHost.mountRoutes('APP', 'admin'));
-check('M19 Zweites Einhängen, Einhängen mit Namen danach und add() danach werfen; noch nicht eingehängte Teile bleiben offen',
-  secondRoutes.includes('routes-widget ist schon eingehängt') && lateNamed.includes('Modul eins kommt zu spät') && lateAdd.includes('Modul spaet kommt zu spät')
-  && namedTwice.includes('Modul x ist schon eingehängt') && otherPart === '' && JSON.stringify(placeHost.helpLines()) === '[" eins"]',
-  JSON.stringify({ secondRoutes, lateNamed, lateAdd, namedTwice, otherPart }));
+check('M19 Zweites Einhängen und add() danach werfen; noch nicht eingehängte Teile bleiben offen',
+  secondRoutes.includes('routes-widget ist schon eingehängt') && lateAdd.includes('Modul spaet kommt zu spät') && otherPart === '',
+  JSON.stringify({ secondRoutes, lateAdd, otherPart }));
 
 // Zwischenprüfung Z4: Fehler in Konsolenbefehlen und Routen eines Moduls mit Modulname im Log, Route antwortet 500 als JSON ohne Stack
 const guardHost = createModuleHost();
@@ -197,41 +185,6 @@ check('M26 effectTypes: still nur für angemeldete stille Typen, Text vom Modul,
   && effectHost.describeEffect('unbekannt', {}) === undefined && effectDup.includes('hat schon Modul laut') && effectNoText.includes('braucht describe'),
   JSON.stringify({ effectDup, effectNoText }));
 
-// Einzelne Schritte nach dem Welcome an ihrer alten Stelle (Schritt 4, predictions): Abos früh, Ausgangsstand später
-const welcomeOrder = [];
-const welcomeEventSub = { afterWelcome: (owner, fn) => welcomeOrder.push(`${owner}:${fn.name || fn()}`), on() {} };
-const stepHost = createModuleHost();
-stepHost.add({ name: 'wette', eventsub: { afterWelcome: [() => 'abo', () => 'stand'] } });
-stepHost.add({ name: 'andere', eventsub: { afterWelcome: [() => 'x'] } });
-stepHost.mountEventSub(welcomeEventSub, 'welcome', 'wette', [0]);
-welcomeOrder.push('server:mitte');
-stepHost.mountEventSub(welcomeEventSub, 'welcome', 'wette', [1]);
-let stepAgain = ''; try { stepHost.mountEventSub(welcomeEventSub, 'welcome', 'wette', [1]); } catch (err) { stepAgain = err.message; }
-let stepMissing = ''; try { stepHost.mountEventSub(welcomeEventSub, 'welcome', 'wette', [5]); } catch (err) { stepMissing = err.message; }
-stepHost.mountEventSub(welcomeEventSub, 'welcome');   // ohne Namen: nur noch die übrigen
-check('M25 Schritte nach dem Welcome einzeln an der alten Stelle; ohne Namen danach nicht doppelt; doppelt oder fehlend wirft',
-  JSON.stringify(welcomeOrder) === '["wette:abo","server:mitte","wette:stand","andere:x"]' && stepAgain.includes('schon eingehängt') && stepMissing.includes('keinen Schritt 5'),
-  JSON.stringify({ welcomeOrder, stepAgain, stepMissing }));
-
-// Empfänger einzelner Ereignistypen an ihrer alten Stelle (Schritt 4, stats): Statistik zwischen den Empfängern anderer Bereiche
-const handlerOrder = [];
-const handlerEventSub = { afterWelcome() {}, on: (type, owner) => handlerOrder.push(`${type}:${owner}`) };
-const typeHost = createModuleHost();
-typeHost.add({ name: 'zaehler', eventsub: { on: { 'a.ende': () => {}, 'b.chat': () => {}, 'c.rest': () => {} } } });
-typeHost.add({ name: 'andere', eventsub: { on: { 'a.ende': () => {} } } });
-typeHost.mountEventSub(handlerEventSub, 'handlers', 'zaehler', ['b.chat']);
-handlerOrder.push('b.chat:server');
-typeHost.mountEventSub(handlerEventSub, 'handlers', 'andere');
-typeHost.mountEventSub(handlerEventSub, 'handlers', 'zaehler', ['a.ende']);
-let typeAgain = ''; try { typeHost.mountEventSub(handlerEventSub, 'handlers', 'zaehler', ['a.ende']); } catch (err) { typeAgain = err.message; }
-let typeMissing = ''; try { typeHost.mountEventSub(handlerEventSub, 'handlers', 'zaehler', ['x.fehlt']); } catch (err) { typeMissing = err.message; }
-typeHost.mountEventSub(handlerEventSub, 'handlers');   // ohne Namen: nur noch die übrigen
-let typeLate = ''; try { typeHost.mountEventSub(handlerEventSub, 'handlers', 'zaehler', ['c.rest']); } catch (err) { typeLate = err.message; }
-check('M28 Empfänger einzelner Ereignistypen an der alten Stelle; ohne Namen danach nicht doppelt; doppelt, fehlend oder zu spät wirft',
-  JSON.stringify(handlerOrder) === '["b.chat:zaehler","b.chat:server","a.ende:andere","a.ende:zaehler","c.rest:zaehler"]'
-  && typeAgain.includes('schon eingehängt') && typeMissing.includes('keinen Empfänger für x.fehlt') && typeLate.includes('kommt zu spät'),
-  JSON.stringify({ handlerOrder, typeAgain, typeMissing, typeLate }));
-
 // Beiträge zu /status und Übersicht, Routen in Teilen, mehrere stille Regeln (Schritt 4, admin)
 {
   const realError = console.error, errors = [];
@@ -244,19 +197,16 @@ check('M28 Empfänger einzelner Ereignistypen an der alten Stelle; ohne Namen da
   host.add({ name: 'kaputt', statusFields: () => { throw new Error('defekt'); }, overview: () => { throw new Error('defekt'); }, routes: { admin: () => mounted.push('kaputt') } });
   host.add({ name: 'zwei', statusFields: () => ({ b_count: 2 }) });
   const status = [host.statusFields(), host.statusFields()], ov = host.overview(), ovFields = host.overviewFields();
-  host.mountRoutes({}, 'admin', 'eins', [1]);
-  mounted.push('server');
-  let partAgain = ''; try { host.mountRoutes({}, 'admin', 'eins', [1]); } catch (err) { partAgain = err.message; }
-  let partMissing = ''; try { host.mountRoutes({}, 'admin', 'eins', [7]); } catch (err) { partMissing = err.message; }
-  host.mountRoutes({}, 'admin');   // ohne Namen: nur noch die übrigen Teile
+  host.mountRoutes({}, 'admin');
+  let partAgain = ''; try { host.mountRoutes({}, 'admin'); } catch (err) { partAgain = err.message; }
   console.error = realError;
   const quietAt = (p, debug) => host.isQuiet({ method: 'GET', path: p }, { statusCode: 200 }, debug);
   check('M29 statusFields und overviewFields zusammengeführt; Fehler eines Moduls lässt nur dessen Teil weg, Logzeile einmal',
     JSON.stringify(status[1]) === '{"a_count":1,"b_count":2}' && JSON.stringify(ovFields) === '{"stream":"live"}' && JSON.stringify(ov) === '{"eins":{"x":1}}'
     && errors.filter(e => e.includes('kaputt') && e.includes('statusFields')).length === 1, JSON.stringify({ status, ov, ovFields, errors }));
-  check('M30 Routen in Teilen an der alten Stelle, danach nicht doppelt; doppelt oder fehlend wirft; mehrere stille Regeln je Modul',
-    mounted.join() === 'eins-1,server,eins-0,eins-2,kaputt' && partAgain.includes('schon eingehängt') && partMissing.includes('keinen Routen-Teil 7')
-    && quietAt('/api/a', false) && !quietAt('/api/a', true) && quietAt('/api/admin/b', true) && !quietAt('/api/c', false), JSON.stringify({ mounted, partAgain, partMissing }));
+  check('M30 Routen in Teilen der Reihe nach, zweites Einhängen wirft; mehrere stille Regeln je Modul',
+    mounted.join() === 'eins-0,eins-1,eins-2,kaputt' && partAgain.includes('schon eingehängt')
+    && quietAt('/api/a', false) && !quietAt('/api/a', true) && quietAt('/api/admin/b', true) && !quietAt('/api/c', false), JSON.stringify({ mounted, partAgain }));
 }
 
 // Konsole des Kerns (core/console.js): Befehle der Module, gesperrte Namen, Fehler beenden den Server nicht
@@ -279,8 +229,7 @@ check('M28 Empfänger einzelner Ereignistypen an der alten Stelle; ohne Namen da
     && out.includes(' mein show') && out.some(l => l.startsWith('Unbekannter Befehl "quatsch"')), JSON.stringify({ crashed, moduleGot, blocked, errors }));
 }
 
-// Lebenszyklus start/stop (Schritt 4, erstes Modul mit eigenem Timer): mit Namen an der alten Stelle, ohne Namen die übrigen,
-// danach geschlossen; stop für alle; Fehler mit Modulname, die übrigen laufen weiter
+// Lebenszyklus start/stop (Schritt 4): start einmal für alle, danach geschlossen; stop für alle; Fehler mit Modulname, die übrigen laufen weiter
 const lifeChecks = async () => {
   const life = [];
   const lifeHost = createModuleHost();
@@ -288,14 +237,13 @@ const lifeChecks = async () => {
   lifeHost.add({ name: 'kaputt', start: () => { throw new Error('bumm'); }, stop: () => Promise.reject(new Error('später')) });
   lifeHost.add({ name: 'ohne' });
   const lifeErrors = []; const keepLifeErr = console.error; console.error = m => lifeErrors.push(m);
-  lifeHost.start('frueh');
   lifeHost.start();
   let lifeAgain = ''; try { lifeHost.start(); } catch (err) { lifeAgain = err.message; }
   lifeHost.stop();
   const badHook = refuseCore(createModuleHost(), { name: 'x', start: 'nein' });
   await new Promise(r => setImmediate(r));
   console.error = keepLifeErr;
-  check('M24 start/stop: mit Namen zuerst, ohne Namen die übrigen und danach geschlossen; stop für alle; Fehler mit Modulname; kein Funktionswert abgelehnt',
+  check('M24 start/stop: einmal für alle, danach geschlossen; stop für alle; Fehler mit Modulname; kein Funktionswert abgelehnt',
     JSON.stringify(life) === '["start:frueh","stop:frueh"]' && lifeAgain.includes('schon eingehängt')
     && lifeErrors.includes('[Module] kaputt: Fehler bei start: bumm') && lifeErrors.includes('[Module] kaputt: Fehler bei stop: später') && badHook.includes('start ist keine Funktion'),
     JSON.stringify({ life, lifeAgain, lifeErrors, badHook }));
@@ -338,18 +286,6 @@ const chatChecks = async () => {
     && chatLogs.some(l => l.includes('!nurmod von @zuschauer ignoriert – nur für Mods')) && chatLogs.some(l => l.includes('!selten von @zuschauer ignoriert – Abklingzeit'))
     && chatLogs.some(l => l.includes('[Module] gruss: Fehler bei Chat-Befehl !kaputt: bumm')), JSON.stringify({ heard, chatLogs }));
 
-  // Mit Namen an der alten Stelle der Befehlskette (Übergang, z. B. !bdu): nur dieses Modul; ohne Namen danach nicht noch einmal
-  const placedHost = createModuleHost();
-  const placedHeard = [];
-  placedHost.add({ name: 'frueh', chatCommands: [{ name: '!eins', handle: () => placedHeard.push('eins') }] });
-  placedHost.add({ name: 'spaet', chatCommands: [{ name: '!zwei', handle: () => placedHeard.push('zwei') }] });
-  const p1 = await placedHost.handleChat(msg('!eins'), {}, 'spaet');   // anderer Befehl: nicht zuständig
-  const p2 = await placedHost.handleChat(msg('!zwei'), {}, 'spaet');
-  const p3 = await placedHost.handleChat(msg('!zwei'), {});            // schon an eigener Stelle: Aufruf ohne Namen lässt es aus
-  const p4 = await placedHost.handleChat(msg('!eins'), {});
-  let unknown = ''; try { await placedHost.handleChat(msg('!eins'), {}, 'gibtsnicht'); } catch (err) { unknown = err.message; }
-  check('M22 Chat-Befehl mit Modulnamen an der alten Stelle: nur dieses Modul, danach ohne Namen nicht doppelt; unbekannter Name wirft', !p1 && p2 && !p3 && p4
-    && JSON.stringify(placedHeard) === '["zwei","eins"]' && unknown.includes('gibtsnicht'), JSON.stringify({ p1, p2, p3, p4, placedHeard, unknown }));
 };
 
 // Asynchrone Empfänger (ADR 0027, Nachtrag, Abschnitt 6): Ohne Fänger hätte ein abgelehntes Promise den Server beendet

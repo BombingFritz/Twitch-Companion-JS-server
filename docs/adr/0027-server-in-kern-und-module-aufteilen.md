@@ -507,3 +507,5 @@ Ergänzt „Während des Umbaus“:
 **Release 1.3.0 (Nutzer, 04.12.2026):** Statt eines weiteren Teststreams genügt ein Offline-Test, weil seit dem letzten Stream wenig hinzugekommen ist.
 
 **Nacharbeit nach der Nachprüfung (Nutzer, 08.12.2026, Issue #157):** Die Vergleichstests messen seit 09.12.2026 gegen den Stand nach Release 1.3.0 und den Funktionen danach statt gegen `5e44516`. Gewollte Änderungen nehmen die Vergleichsdatei neu auf, statt `ERLAUBT` wachsen zu lassen. Die Reihenfolge von Routen, Hilfe und Abos zählt nicht mehr; das ist die Voraussetzung, um das benannte Einhängen abzubauen (Schritt 1b). Von Claude festgelegt.
+
+**Benanntes Einhängen abgebaut (Issue #157, Schritt 1b), von Claude festgelegt:** Routen, Abos, Empfänger, Hilfe und `start()` hängt der Modul-Host in der Reihenfolge der `add()`-Aufrufe ein; `server.js` nennt keine Modulnamen mehr. Geprüft wurde, ob Empfänger derselben Twitch-Nachricht voneinander abhängen: nein. Die Chat-Befehle laufen nach allen Empfängern der Module. Über Nachrichten hinweg gilt die Reihenfolge des Eintreffens (Befund B1).

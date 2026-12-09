@@ -246,6 +246,15 @@ const effects = createEffects({
 const clock = createClock({ config });
 const eventsub = createEventSub({ config, WebSocket, twitchApi, getValidAccessToken, onMessageTime: clock.sample });
 
+// Reihenfolge der Anmeldung = Reihenfolge, in der Routen, Abos, Empfänger, Hilfe und start() eingehängt werden (Issue #157).
+// Name und Version der Widgets und Plugins (docs/specs/verbraucher-kennung.md): zuerst, weil es bei allen Endpunkten mithört
+moduleHost.add(createClientsModule({
+  sanitize: log.sanitize,
+  writeJson: writeJsonAtomic,
+  isLocalWidgetRequest,
+  requireAdminWrite,
+  adminJsonLimit: ADMIN_JSON_LIMIT,
+}));
 moduleHost.add(createTopicsModule({
   state,
   writeJson: writeJsonAtomic,
@@ -409,56 +418,15 @@ moduleHost.add(createAdminModule({
     clock.stop();        // Messtakt des Zeitversatzes
   },
 }));
-// Name und Version der Widgets und Plugins (docs/specs/verbraucher-kennung.md)
-moduleHost.add(createClientsModule({
-  sanitize: log.sanitize,
-  writeJson: writeJsonAtomic,
-  isLocalWidgetRequest,
-  requireAdminWrite,
-  adminJsonLimit: ADMIN_JSON_LIMIT,
-}));
-
-// Textbausteine der Raid-Begrüßung: Modul modules/raid (ADR 0027)
 
 // ═══════════════════════════════════════════════════════════════════
 // ENDPOINTS
 // ═══════════════════════════════════════════════════════════════════
 
-moduleHost.mountRoutes(app, 'widget', 'clients');   // hört bei allen Endpunkten mit, deshalb zuerst
-
-// Login, Bot-Freigabe, Rückkehr von Twitch und Token für Widgets: /login, /login-bot, /callback, /token (core/auth.js)
-auth.routes(app);
-
-// ── BdU-Chat: Verbindung des Enigma-Widgets (Server-Sent Events); isLocalWidgetRequest liegt in core/http.js ──
-
-// Chat-Brücke (modules/chat-bridge, Spec chat-bruecke.md): /api/chat/active, /api/twitch/channel, /api/chat/stream,
-// POST /api/chat/send, an der bisherigen Stelle
-moduleHost.mountRoutes(app, 'widget', 'chat-bridge');
-
-// BdU-Chat (modules/bdu): /api/bdu/stream und /api/bdu/answer
-moduleHost.mountRoutes(app, 'widget', 'bdu');
-
-// !privat (modules/privacy): /api/privacy/optouts, an der bisherigen Stelle
-moduleHost.mountRoutes(app, 'widget', 'privacy');
-
-// Wette und Abstimmung (modules/predictions): /api/twitch/prediction/current, /api/twitch/poll/current, POST /api/twitch/poll/start,
-// an der bisherigen Stelle
-moduleHost.mountRoutes(app, 'widget', 'predictions');
-
-// Zuschauerzahl (/api/twitch/stream, ADR 0023) und Glückspilz (/api/stream/lucky): modules/stats, an der bisherigen Stelle
-moduleHost.mountRoutes(app, 'widget', 'stats');
-
-moduleHost.mountRoutes(app, 'widget', 'subgoal');   // Sub-Goal (modules/subgoal): /api/twitch/subcounter, an seiner bisherigen Stelle
-
-// Effekte (modules/effects): /api/homeassistant/events, /api/effects/mode, an der bisherigen Stelle
-moduleHost.mountRoutes(app, 'widget', 'effects');
-
-// ═══════════════════════════════════════════════════════════════════
-// INTRO-TOPICS UND STREAM DECK (ADR 0020, ADR 0021) – nur vom eigenen Rechner
-// ═══════════════════════════════════════════════════════════════════
-
-// Intro-Topics (modules/topics): /api/topics, /api/topics/stream, POST /api/topics/:action, an der bisherigen Stelle
-moduleHost.mountRoutes(app, 'widget', 'topics');
+// Endpunkte der Module für Widgets, Stream Deck und lokale Verbraucher, in der Reihenfolge der Anmeldung (zuerst die Verbraucher-
+// Kennung, die bei allen Endpunkten mithört); danach Login und Token (core/auth.js)
+moduleHost.mountRoutes(app, 'widget');
+auth.routes(app);   // /login, /login-bot, /callback, /token
 
 // Übersicht für das Stream-Deck-Plugin (docs/specs/stream-deck.md)
 app.get(DECK_PATH, (req, res) => {
@@ -473,16 +441,6 @@ app.get(DECK_PATH, (req, res) => {
   });
 });
 
-// UBOAT-Soldbuch (modules/uboat): /api/uboat/crew
-moduleHost.mountRoutes(app, 'widget', 'uboat');
-
-// Stream-Kartei (modules/kartei): POST /api/kartei/rimworld; danach /status (modules/admin), an der bisherigen Stelle
-moduleHost.mountRoutes(app, 'widget', 'kartei');
-moduleHost.mountRoutes(app, 'widget', 'admin');
-
-// Endpunkte der übrigen Module für Widgets und Stream Deck (heute keine; jedes Modul hängt oben an seiner Stelle)
-moduleHost.mountRoutes(app, 'widget');
-
 // ═══════════════════════════════════════════════════════════════════
 // WEBKONSOLE – nur am Streaming-PC (ADR 0018, docs/specs/webkonsole.md)
 // ═══════════════════════════════════════════════════════════════════
@@ -490,108 +448,32 @@ moduleHost.mountRoutes(app, 'widget');
 // Schutz für alles unter /api/admin (core/http.js), vor allen Endpunkten der Module
 app.use('/api/admin', access.requireAdminApi);
 
-// Webkonsole (modules/admin): Seite, Übersicht, Live-Log, Fehlerprotokoll; die übrigen Teile unten an ihrer bisherigen Stelle
-moduleHost.mountRoutes(app, 'admin', 'admin', [0]);
-
-// Statistik und Berichte der Webkonsole (/api/admin/stats, /api/admin/reports…, /api/admin/stream/close): modules/stats,
-// an der bisherigen Stelle
-moduleHost.mountRoutes(app, 'admin', 'stats');
-
-// Whitelist (modules/whitelist): /api/admin/whitelist, …/add, …/remove, an der bisherigen Stelle
-moduleHost.mountRoutes(app, 'admin', 'whitelist');
-
-moduleHost.mountRoutes(app, 'admin', 'admin', [1]);   // POST /api/admin/modules (modules/admin)
-
-// Stream-Kartei (modules/kartei): POST /api/admin/kartei/publish, an der bisherigen Stelle
-moduleHost.mountRoutes(app, 'admin', 'kartei');
-
-moduleHost.mountRoutes(app, 'admin', 'admin', [2]);   // POST /api/admin/chat/sender (modules/admin)
-
-// Ergebniszeilen an/aus (modules/predictions): POST /api/admin/chat/results, an der bisherigen Stelle
-moduleHost.mountRoutes(app, 'admin', 'predictions');
-
-// Intro-Topics (modules/topics): /api/admin/topics…, nach dem Schutz app.use('/api/admin', …), an der bisherigen Stelle
-moduleHost.mountRoutes(app, 'admin', 'topics');
-
-// Effekte (modules/effects): POST /api/admin/effects/mode, an der bisherigen Stelle
-moduleHost.mountRoutes(app, 'admin', 'effects');
-
-// Beenden und Neustart (modules/admin, letzter Teil) und Endpunkte der übrigen Module für die Webkonsole
+// Endpunkte der Module für die Webkonsole (Seite, Übersicht, Einstellungen, Beenden und Neustart …)
 moduleHost.mountRoutes(app, 'admin');
 
 // ═══════════════════════════════════════════════════════════════════
-// EVENTSUB – RAID-BEGRÜSSUNG, SHOUTOUTS, FOLLOWS, SUBS & MOD-BEFEHL
-// ═══════════════════════════════════════════════════════════════════
-
-// Verbindung, Keepalive, Wiederverbindung und Entdopplung: core/eventsub.js. Abos und Empfänger meldet server.js
-// weiter unten an („EVENTSUB – ANMELDUNG“), in der Reihenfolge des früheren session_welcome- und Ereignis-Blocks.
-// Erzeugt wird eventsub schon vor den Modulen (Abschnitt MODULE), damit sie createSubscription direkt bekommen.
-
-// Warteschlange und Abklingzeiten der Raid-Begrüßung und von !raidstats: modules/raid
-
-// Shoutouts dieser Stream-Session (Raid und Whitelist): core/state.js
-
-// Entdoppelung der Follow-, Sub- und Gift-Effekte je Nutzer: modules/effects (wasRecentlyTriggered aus lib/recent.js)
-
-// ═══════════════════════════════════════════════════════════════════
-// EVENTSUB – ANMELDUNG (core/eventsub.js, ADR 0027 Schritt 3d)
-// Reihenfolge wie im früheren session_welcome- und Ereignis-Block: Abos, dann Ausgangsstände;
-// je Ereignistyp laufen die Empfänger nacheinander in der Reihenfolge der Anmeldung.
+// EVENTSUB – ANMELDUNG (core/eventsub.js): Verbindung, Keepalive, Wiederverbindung und Entdopplung liegen im Kern
 // ═══════════════════════════════════════════════════════════════════
 
 // EventSub-Abo über die gemeinsame Twitch-API (Drosselung, Token; ADR 0024); Kurzname für die subscribeTo…-Funktionen
 const createEventSubSubscription = (sessionId, type, version, condition) => eventsub.createSubscription(sessionId, type, version, condition);
 
-// Nach jedem frischen session_welcome
-moduleHost.mountEventSub(eventsub, 'welcome', 'raid');   // Abo channel.raid für eingehende Raids (modules/raid), an der bisherigen Stelle
-moduleHost.mountEventSub(eventsub, 'welcome', 'stats', [0]);   // Abo ausgehende Raids (modules/stats)
+// Nach jedem frischen session_welcome: zuerst die Abos und der Ausgangsstand von server.js (Chat, Kategorie), dann die Schritte der
+// Module in der Reihenfolge ihrer Anmeldung. Die Kategorie ist so bekannt, bevor die Statistik den Stream-Status abgleicht.
 eventsub.afterWelcome('chat', subscribeToChat);
-moduleHost.mountEventSub(eventsub, 'welcome', 'stats', [1, 2]);   // Abos stream.online und stream.offline (modules/stats)
-moduleHost.mountEventSub(eventsub, 'welcome', 'predictions', [0, 1]);   // Abos channel.poll.* und channel.prediction.* (modules/predictions)
-moduleHost.mountEventSub(eventsub, 'welcome', 'stats', [3]);   // Abo channel.shoutout.create (modules/stats)
-moduleHost.mountEventSub(eventsub, 'welcome', 'effects');   // Abos channel.subscribe…, channel.chat.notification, channel.follow (modules/effects)
 eventsub.afterWelcome('state', subscribeToChannelUpdate);
-moduleHost.mountEventSub(eventsub, 'welcome', 'subgoal');   // Goal-Abos und Ausgangsstand (modules/subgoal), an der bisherigen Stelle
-moduleHost.mountEventSub(eventsub, 'welcome', 'predictions', [2, 3]);   // ebenso Ausgangsstand von Wette und Abstimmung (modules/predictions)
 eventsub.afterWelcome('state', () => refreshChannelCategory());
-moduleHost.mountEventSub(eventsub, 'welcome', 'stats', [4]);   // Abgleich des Stream-Status mit Twitch (modules/stats)
-moduleHost.mountEventSub(eventsub, 'welcome');   // Schritte der übrigen Module
+moduleHost.mountEventSub(eventsub, 'welcome');
 
-// Empfänger je Ereignistyp
-// Chat-Brücke (modules/chat-bridge) zuerst: eingehende Raids sofort an Verbraucher (die Begrüßung wartet womöglich in der
-// Warteschlange), Chat-Nachrichten weiterleiten und aktive Chatter merken, bevor die Chat-Befehle laufen
-moduleHost.mountEventSub(eventsub, 'handlers', 'chat-bridge');
-// Statistik (modules/stats): ausgehender Raid beendet die Erfassung, Chatnachrichten zählen; vor Raid-Begrüßung und Chat-Befehlen
-moduleHost.mountEventSub(eventsub, 'handlers', 'stats', ['channel.raid', 'channel.chat.message']);
-moduleHost.mountEventSub(eventsub, 'handlers', 'raid');
-
-eventsub.on('channel.chat.message', 'chat', async evt => {
-  await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }, 'raid');   // !raidstats (modules/raid), an der bisherigen Stelle
-  await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }, 'privacy');   // !privat (modules/privacy), an der bisherigen Stelle
-  await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }, 'bdu');   // !bdu (modules/bdu), an der bisherigen Stelle
-  await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }, 'uboat');   // !soldbuch (modules/uboat), an der bisherigen Stelle
-  await moduleHost.handleChat(evt, { isMod: isModOrBroadcaster });   // Chat-Befehle der Module (chatCommands), zuletzt
-  // danach modules/whitelist: Shoutout für gelistete Streamer (eigener Empfänger, unten eingehängt)
-});
-
+// Empfänger je Ereignistyp: zuerst die der Module in der Reihenfolge ihrer Anmeldung, danach die Chat-Befehle.
+// Geprüft (Issue #157): Kein Empfänger hängt von einem anderen derselben Nachricht ab. Die Chat-Brücke etwa trägt !privat-
+// Zuschauer in keiner Reihenfolge als aktive Chatter ein (Test B18 in admin-test chat-bruecke). Über Nachrichten hinweg gilt die
+// Reihenfolge des Eintreffens (core/eventsub.js, Befund B1).
+moduleHost.mountEventSub(eventsub, 'handlers');
+eventsub.on('channel.chat.message', 'chat', evt => moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }));
 eventsub.on('channel.update', 'state', evt => {
   setCurrentCategory(evt.category_name || null, 'channel.update');
 });
-
-moduleHost.mountEventSub(eventsub, 'handlers', 'predictions');   // channel.poll.* und channel.prediction.* (modules/predictions), vor der Statistik
-// Statistik (modules/stats): Ende von Abstimmung und Wette, Shoutouts, Stream offline und online (Erfassung, stream.new),
-// nach den Empfängern von Wette und Abstimmung und vor denen von Whitelist, BdU und Sub-Goal
-moduleHost.mountEventSub(eventsub, 'handlers', 'stats', ['channel.poll.end', 'channel.prediction.end', 'channel.shoutout.create', 'stream.offline', 'stream.online']);
-// danach setzt modules/whitelist die Shoutouts der Session zurück, modules/bdu hebt die Funkstille wegen Tageskontingent auf,
-// den Sub-Goal-Stand holt modules/subgoal (eigene Empfänger)
-moduleHost.mountEventSub(eventsub, 'handlers', 'whitelist');   // channel.chat.message und stream.online (modules/whitelist), an der bisherigen Stelle
-moduleHost.mountEventSub(eventsub, 'handlers', 'bdu');   // stream.online (modules/bdu), an der bisherigen Stelle
-
-// channel.follow, channel.chat.notification, channel.subscribe… (modules/effects), an der bisherigen Stelle
-moduleHost.mountEventSub(eventsub, 'handlers', 'effects');
-
-// Empfänger der Module (z. B. modules/subgoal: channel.goal.*, stream.online), jeweils nach denen von server.js
-moduleHost.mountEventSub(eventsub, 'handlers');
 
 async function subscribeToChat(sessionId) {
   try {
@@ -652,11 +534,8 @@ async function subscribeToChannelUpdate(sessionId) {
 // KONSOLE (core/console.js): Befehle der Module und des Kerns (help, http, bot)
 // ═══════════════════════════════════════════════════════════════════
 
-// helpBefore, helpAfter: Reihenfolge der Hilfe wie bisher, solange der Vertragstest sie festhält
 const serverConsole = createConsole({
   moduleHost,
-  helpBefore: ['whitelist', 'subgoal', 'effects', 'bdu', 'uboat', 'kartei', 'topics'],
-  helpAfter: ['predictions'],
   chat,
   chatSenderValues: CHAT_SENDER_VALUES,
   auth,
@@ -710,8 +589,7 @@ app.listen(PORT_NUM, SERVER_HOST, (err) => {
   console.log('═════════════════════════════════════════════');
   clock.start();               // Zeitversatz alle 10 min neu messen (core/clock.js)
 auth.start();                // Prüftimer der Tokens: rechtzeitig vor Ablauf erneuern (core/auth.js, ADR 0027, Abschnitt 7)
-  moduleHost.start('uboat');   // Spielstand lesen und beobachten (modules/uboat), an der bisherigen Stelle nach der Startanzeige
-  moduleHost.start();          // übrige Module (ADR 0027, Abschnitt 7)
+  moduleHost.start();          // Timer, Dateibeobachtung und Verbindungen der Module (ADR 0027, Abschnitt 7)
 
   const tokens = loadTokens();
   if (tokens) {

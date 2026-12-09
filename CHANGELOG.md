@@ -4,7 +4,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 
 ## [Unreleased]
 
+### Changed
+- Module hängen sich in der Reihenfolge ihrer Anmeldung selbst ein, ohne Modulnamen in `server.js` (Issue #157, Schritt 1b). Ein neues Modul braucht dort nur noch seine Anmeldung. `server.js` hat 611 statt 734 Zeilen. Für Widgets und Home Assistant ändert sich nichts; Vertragstest und Golden Master ohne Abweichung. Die Hilfe der Konsole nennt die Befehle in anderer Reihenfolge.
+
 ### Tests
+- `admin-test chat-bruecke` B18: Wer als erste Nachricht `!privat` schreibt, erscheint nicht als aktiver Chatter.
+- `modules-test`: Prüfungen des benannten Einhängens (M22, M25, M28) entfallen, M12, M13, M19, M24 und M30 prüfen die Reihenfolge der Anmeldung.
 - Vertragstest und Golden Master vergleichen mit dem heutigen Stand (`test/vertrag/basis.json`, `golden-basis.json`) statt mit dem Stand vor dem Umbau (Issue #157, Schritt 1a). Die Listen der erlaubten Abweichungen sind leer; eine gewollte Änderung nimmt die Vergleichsdatei im selben PR neu auf. Die Reihenfolge von Routen, Hilfe und Abos zählt nicht mehr.
 
 ### Added

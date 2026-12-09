@@ -41,9 +41,8 @@
 //                             Chat-Funktionen für den Absender je Funktion (bot sender, Webkonsole) und das Log-Präfix
 //                             beim Versand. Weitergereicht an options.onChatFeature.
 //
-// Übergang, solange server.js noch Bereiche enthält: server.js kann ein Modul an seiner alten Stelle einhängen
-// (mountRoutes, helpLines, mountEventSub, handleChat, start mit Namen), damit Reihenfolge von Routen, Hilfe, Abos, Chat-Befehlen und Logzeilen gleich
-// bleibt (Vertragstest). Ein so eingehängter Teil fehlt beim späteren Aufruf ohne Namen.
+// Eingehängt wird in der Reihenfolge der Anmeldung (add), ohne Modulnamen (Issue #157, Schritt 1b). Wo die Reihenfolge fachlich
+// zählt, legt sie server.js mit der Reihenfolge der add()-Aufrufe fest und ein Test hält sie fest.
 // Routen und EventSub werden je Phase genau einmal eingehängt, alle add() kommen davor (Zwischenprüfung Z5).
 // Fehler in Konsolenbefehlen und Routen eines Moduls erscheinen mit Modulname im Log, Routen antworten 500 als JSON (Z4).
 'use strict';
@@ -61,26 +60,14 @@ function createModuleHost(options = {}) {
   const lastChatUse = new Map();   // '<modul>:<befehl>' -> Zeitpunkt der letzten Ausführung (cooldownMs)
   const chatCommandsOf = m => m.chatCommands || [];
   const events = options.events || createEvents();
-  const placed = new Set();   // '<teil>:<modul>' schon an eigener Stelle eingehängt
-  const closed = new Set();   // Teile, die schon ohne Namen eingehängt sind (Zwischenprüfung Z5)
-  const placedSteps = new Set();   // '<modul>#<index>': einzelne Schritte nach dem Welcome, schon an eigener Stelle eingehängt
-  const placedParts = new Set();   // '<phase>:<modul>#<index>': einzelne Teile der Routen, schon an eigener Stelle eingehängt
-  const placedTypes = new Set();   // '<modul>@<typ>': Empfänger einzelner Ereignistypen, schon an eigener Stelle eingehängt
+  const closed = new Set();   // Teile, die schon eingehängt sind (Zwischenprüfung Z5)
 
-  // Module für einen Teil: mit Namen genau dieses (und merken), ohne Namen alle noch nicht eingehängten.
-  // once: Einhängen ist einmalig (Routen, EventSub). Danach ist der Teil geschlossen: ein zweites Einhängen ohne Namen,
-  // ein späteres Einhängen mit Namen und ein späteres add() werfen, statt ein Modul still doppelt oder gar nicht einzuhängen.
-  function pick(part, name, once) {
-    if (once && closed.has(part)) throw new Error(`${part} ist schon eingehängt${name ? ` – Modul ${name} kommt zu spät` : ''}`);
-    if (name) {
-      const m = modules.find(x => x.name === name);
-      if (!m) throw new Error(`Modul ${name} ist nicht angemeldet`);
-      if (once && placed.has(`${part}:${name}`)) throw new Error(`${part}: Modul ${name} ist schon eingehängt`);
-      placed.add(`${part}:${name}`);
-      return [m];
-    }
-    if (once) closed.add(part);
-    return modules.filter(m => !placed.has(`${part}:${m.name}`));
+  // Einhängen ist einmalig (Routen, EventSub, start). Danach ist der Teil geschlossen: ein zweites Einhängen und ein späteres
+  // add() werfen, statt ein Modul still doppelt oder gar nicht einzuhängen.
+  function mountOnce(part) {
+    if (closed.has(part)) throw new Error(`${part} ist schon eingehängt`);
+    closed.add(part);
+    return modules;
   }
 
   // Fehler in einem Konsolenbefehl oder einer Route eines Moduls: Logzeile mit Modulname (Zwischenprüfung Z4)
@@ -203,68 +190,25 @@ function createModuleHost(options = {}) {
       for (const [event, fn] of Object.entries(mod.on || {})) events.on(event, mod.name, fn);
       return mod;
     },
-    // parts (nur mit Namen): nur diese Teile der Routen (Index in der Liste), an ihrer bisherigen Stelle; die übrigen hängt ein
-    // späterer Aufruf ein, wie bei den Schritten nach dem Welcome
-    mountRoutes(app, phase, name, parts) {
-      const partsOf = m => [].concat((m.routes || {})[phase] || []);
-      if (name && parts) {
-        if (closed.has(`routes-${phase}`)) throw new Error(`routes-${phase} ist schon eingehängt – Modul ${name} kommt zu spät`);
-        const m = modules.find(x => x.name === name);
-        if (!m) throw new Error(`Modul ${name} ist nicht angemeldet`);
-        for (const i of parts) {
-          const fn = partsOf(m)[i], key = `${phase}:${name}#${i}`;
-          if (typeof fn !== 'function') throw new Error(`Modul ${name} hat keinen Routen-Teil ${i} (${phase})`);
-          if (placedParts.has(key)) throw new Error(`routes-${phase}: Teil ${i} von Modul ${name} ist schon eingehängt`);
-          placedParts.add(key);
-          fn(guardedApp(app, m.name));
-        }
-        return;
-      }
-      for (const m of pick(`routes-${phase}`, name, true)) {
-        partsOf(m).forEach((fn, i) => { if (typeof fn === 'function' && !placedParts.has(`${phase}:${m.name}#${i}`)) fn(guardedApp(app, m.name)); });
+    // Routen einer Phase ('widget' oder 'admin'), je Modul alle Teile (auch eine Liste von Funktionen) der Reihe nach
+    mountRoutes(app, phase) {
+      for (const m of mountOnce(`routes-${phase}`)) {
+        for (const fn of [].concat((m.routes || {})[phase] || [])) if (typeof fn === 'function') fn(guardedApp(app, m.name));
       }
     },
-    // phase 'welcome': Schritte nach dem Welcome; 'handlers': Empfänger je Ereignistyp.
-    // steps (nur mit Namen): bei 'welcome' nur diese Schritte des Moduls (Index in afterWelcome), bei 'handlers' nur die
-    // Empfänger dieser Ereignistypen, jeweils an ihrer bisherigen Stelle (Übergang, z. B. erst die Abos, später der
-    // Ausgangsstand; Statistik-Empfänger zwischen denen anderer Bereiche); die übrigen hängt ein späterer Aufruf ein.
-    mountEventSub(eventsub, phase, name, steps) {
-      if (phase === 'welcome' && name && steps) {
-        if (closed.has('eventsub-welcome')) throw new Error(`eventsub-welcome ist schon eingehängt – Modul ${name} kommt zu spät`);
-        const m = modules.find(x => x.name === name);
-        if (!m) throw new Error(`Modul ${name} ist nicht angemeldet`);
-        const all = (m.eventsub || {}).afterWelcome || [];
-        for (const i of steps) {
-          if (typeof all[i] !== 'function') throw new Error(`Modul ${name} hat keinen Schritt ${i} nach dem Welcome`);
-          if (placedSteps.has(`${name}#${i}`)) throw new Error(`eventsub-welcome: Schritt ${i} von Modul ${name} ist schon eingehängt`);
-          placedSteps.add(`${name}#${i}`);
-          eventsub.afterWelcome(m.name, all[i]);
-        }
-        return;
-      }
-      if (phase === 'handlers' && name && steps) {
-        if (closed.has('eventsub-handlers')) throw new Error(`eventsub-handlers ist schon eingehängt – Modul ${name} kommt zu spät`);
-        const m = modules.find(x => x.name === name);
-        if (!m) throw new Error(`Modul ${name} ist nicht angemeldet`);
-        const all = (m.eventsub || {}).on || {};
-        for (const type of steps) {
-          if (typeof all[type] !== 'function') throw new Error(`Modul ${name} hat keinen Empfänger für ${type}`);
-          if (placedTypes.has(`${name}@${type}`)) throw new Error(`eventsub-handlers: Empfänger ${type} von Modul ${name} ist schon eingehängt`);
-          placedTypes.add(`${name}@${type}`);
-          eventsub.on(type, m.name, all[type]);
-        }
-        return;
-      }
-      for (const m of pick(`eventsub-${phase}`, name, true)) {
+    // phase 'welcome': Schritte nach dem Welcome; 'handlers': Empfänger je Ereignistyp. Je Typ laufen die Empfänger in der
+    // Reihenfolge der Anmeldung der Module (core/eventsub.js).
+    mountEventSub(eventsub, phase) {
+      for (const m of mountOnce(`eventsub-${phase}`)) {
         const es = m.eventsub || {};
-        if (phase === 'welcome') (es.afterWelcome || []).forEach((fn, i) => { if (!placedSteps.has(`${m.name}#${i}`)) eventsub.afterWelcome(m.name, fn); });
-        else for (const [type, fn] of Object.entries(es.on || {})) { if (!placedTypes.has(`${m.name}@${type}`)) eventsub.on(type, m.name, fn); }
+        if (phase === 'welcome') (es.afterWelcome || []).forEach(fn => eventsub.afterWelcome(m.name, fn));
+        else for (const [type, fn] of Object.entries(es.on || {})) eventsub.on(type, m.name, fn);
       }
     },
-    // Lebenszyklus (ADR 0027, Abschnitt 7): start() einmal je Modul, mit Namen an der bisherigen Stelle (Übergang),
-    // ohne Namen die übrigen; stop() alle beim Beenden. Ein Fehler erscheint mit Modulname und hält die übrigen nicht auf.
-    start(name) {
-      for (const m of pick('start', name, true)) runHook(m, 'start');
+    // Lebenszyklus (ADR 0027, Abschnitt 7): start() einmal für alle Module, stop() alle beim Beenden. Ein Fehler erscheint mit
+    // Modulname und hält die übrigen nicht auf.
+    start() {
+      for (const m of mountOnce('start')) runHook(m, 'start');
     },
     stop() {
       for (const m of modules) runHook(m, 'stop');
@@ -287,14 +231,12 @@ function createModuleHost(options = {}) {
     },
     // Chat-Nachricht an den passenden Befehl eines Moduls; true, wenn ein Modul den Befehl kennt.
     // opts.isMod(evt): Mod oder Broadcaster (für modOnly). Fehler im Befehl: Logzeile mit Modulname, die Kette läuft weiter.
-    // name: nur dieses Modul, an seiner bisherigen Stelle in der Befehlskette von server.js (Übergang wie helpLines);
-    // der Aufruf ohne Namen danach lässt es aus.
-    async handleChat(evt, opts = {}, name) {
+    async handleChat(evt, opts = {}) {
       if (!evt || !evt.message || typeof evt.message.text !== 'string') return false;
       if (evt.source_broadcaster_user_id && evt.source_broadcaster_user_id !== evt.broadcaster_user_id) return false;   // Shared Chat
       const words = evt.message.text.trim().split(/\s+/);
       const word = words[0].toLowerCase();
-      for (const m of pick('chat', name)) {
+      for (const m of modules) {
         const c = chatCommandsOf(m).find(x => x.name === word);
         if (!c) continue;
         const login = evt.chatter_user_login;
@@ -321,8 +263,8 @@ function createModuleHost(options = {}) {
     chatCommandNames() {
       return modules.flatMap(m => chatCommandsOf(m).map(c => c.name));
     },
-    helpLines(name) {
-      return pick('help', name).flatMap(m => (m.consoleCommands || []).flatMap(c => c.help || []));
+    helpLines() {
+      return modules.flatMap(m => (m.consoleCommands || []).flatMap(c => c.help || []));
     },
     // true: erfolgreicher Abruf erscheint nicht im HTTP-Protokoll (Haken quiet); httpDebug: Schalter "http debug on"
     isQuiet(req, res, httpDebug = false) {
