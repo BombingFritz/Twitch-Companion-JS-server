@@ -125,17 +125,17 @@ Aufteilung nach ADR 0027: Kern in `core/`, Funktionen ziehen nach und nach in `m
 
 `npm run check` (`scripts/check.js`) prüft die Syntax aller projekteigenen JS-Dateien. Die CI nutzt denselben Befehl.
 
-**Vertragsschnappschuss (ADR 0027, Nachtrag, Abschnitt 1):** `test/vertrag-test.js` startet den Server mit Attrappen. Er vergleicht, was der Server nach außen zeigt, mit dem Ausgangsstand des Umbaus `5e44516` (`test/vertrag/5e44516.json`):
+**Vertragsschnappschuss (ADR 0027, Nachtrag, Abschnitt 1):** `test/vertrag-test.js` startet den Server mit Attrappen. Er vergleicht, was der Server nach außen zeigt, mit `test/vertrag/basis.json`. Bis zum 09.12.2026 war das der Ausgangsstand des Umbaus `5e44516`; seit Issue #157 ist es der Stand nach Release 1.3.0 und den Funktionen danach:
 - Ausgabe von `help`
-- Routen mit Methode und Reihenfolge
+- Routen mit Methode
 - EventSub-Abos mit Typ, Version und Bedingung
 - Felder und Typen von `/api/admin/overview`
 - Home-Assistant-Payloads für `follow`, `sub`, `gift` und `topic_active`
 - das Startlog, mit normalisierten Zahlen, IDs und dem wechselnden Hinweis von dotenv
 
-Eine Abweichung ist nur erlaubt, wenn sie in `ERLAUBT` im Test mit ihrem PR steht. Eine erlaubte Abweichung, die nicht mehr auftritt, macht den Test ebenfalls rot. Eine geänderte Reihenfolge meldet der Test seit Schritt 4 je vertauschtem Paar („`<a>` jetzt vor `<b>`“), damit eine erlaubte Vertauschung keine späteren verdeckt.
+Die Reihenfolge zählt seit Issue #157 nicht mehr: Routen mit verschiedenen Pfaden sind unabhängig, Abos sind Twitch egal, die Hilfe ist Anzeige. Wo sie fachlich zählt (Empfänger einer Nachricht), prüfen das eigene Tests.
 
-**Neu aufnehmen:** `node test/vertrag-test.js <alter-stand>/server.js aufnehmen <datei>`, zum Beispiel in einem Arbeitsbaum von `5e44516`.
+**Gewollte Änderung:** Vergleichsdatei im selben PR neu aufnehmen, `node test/vertrag-test.js server.js aufnehmen test/vertrag/basis.json`; der Diff der Datei zeigt die Änderung. `ERLAUBT` im Test bleibt für Ausnahmen und ist im Normalfall leer.
 
 **Golden Master (ADR 0027, zweiter Nachtrag, Befund Z1):** `test/golden-test.js` prüft die Inhalte, nicht nur die Form. Er spielt einen festen Ablauf ab:
 - Stream beginnt, Kategorie wechselt
@@ -145,14 +145,14 @@ Eine Abweichung ist nur erlaubt, wenn sie in `ERLAUBT` im Test mit ihrem PR steh
 - Intro-Topics, 14 Konsolenbefehle, Modul-Schalter und Effekt-Modus über die Webkonsole
 - Stream endet
 
-Dabei vergleicht er mit `test/vertrag/golden-5e44516.json`:
+Dabei vergleicht er mit `test/vertrag/golden-basis.json` (bis 09.12.2026 `5e44516`, Issue #157):
 - jede ausgehende Anfrage samt Body, also alle Chat-Texte und Home-Assistant-Payloads
 - die Antworten aller GET-Routen ohne Parameter und der POST-Aufrufe, mit Werten
 - die Laufzeitdateien danach
 - alle Logzeilen außer `[HTTP]`
 - grob den Abstand der Effekte: mindestens 3,5 s
 
-Verglichen wird als Menge, weil gleichzeitige Abläufe je Lauf leicht anders verschränkt sind; die Reihenfolge prüft der Vertragstest. Zeitstempel, Dauern, Prozess-ID, Port, die eigene Version und Zeiträume (Quartal, Jahr) sind normalisiert, `Math.random` steht fest auf 0. Erlaubte Abweichungen stehen mit Grund in `ERLAUBT` im Test.
+Verglichen wird als Menge, weil gleichzeitige Abläufe je Lauf leicht anders verschränkt sind. Zeitstempel, Dauern, Prozess-ID, Port, die eigene Version und Zeiträume (Quartal, Jahr) sind normalisiert, `Math.random` steht fest auf 0. Gewollte Änderungen nehmen die Vergleichsdatei im selben PR neu auf: `node test/golden-test.js server.js aufnehmen test/vertrag/golden-basis.json`.
 
 Gegenprobe beim Einführen: Ein geänderter Ranglistentext, ein Effekt-Abstand von 1 statt 4 s, ein umbenanntes Feld in `/api/privacy/optouts` und ein geänderter Begrüßungstext werden je erkannt.
 

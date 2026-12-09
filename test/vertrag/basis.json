@@ -34,11 +34,16 @@
     " bot show                   - Bot-Account DerBdu: eingerichtet?, was er sendet, letzter Fehler",
     " bot remove                 - Bot-Account vergessen (danach sendet wieder der Broadcaster)",
     " bot sender [<f> bot|broadcaster] - Absender je Chat-Funktion zeigen bzw. umstellen",
+    " clock show|sync            - Zeitversatz der PC-Uhr zu Twitch zeigen bzw. sofort neu messen",
     " results show | results <prediction|poll> on|off - Ergebniszeilen für Wette/Abstimmung über den Server",
+    " widgets show               - Widgets und Plugins: gemeldet, Version, Debug-Meldungen",
+    " widgets debug <name|alle> on|off - Debug-Meldungen eines Widgets im Log zeigen (bleibt nach Neustart)",
     " help                      - Diese Hilfe anzeigen",
     ""
   ],
   "routes": [
+    "POST /api/widget/log",
+    "GET /api/widget/settings",
     "GET /login",
     "GET /login-bot",
     "GET /callback",
@@ -48,8 +53,8 @@
     "GET /api/chat/stream",
     "POST /api/chat/send",
     "GET /api/bdu/stream",
-    "GET /api/privacy/optouts",
     "POST /api/bdu/answer",
+    "GET /api/privacy/optouts",
     "GET /api/twitch/prediction/current",
     "GET /api/twitch/poll/current",
     "POST /api/twitch/poll/start",
@@ -63,6 +68,7 @@
     "POST /api/topics/:action",
     "GET /api/deck",
     "GET /api/uboat/crew",
+    "POST /api/kartei/rimworld",
     "GET /status",
     "GET /api/admin/overview",
     "GET /api/admin/log/stream",
@@ -84,7 +90,8 @@
     "POST /api/admin/topics/action",
     "POST /api/admin/effects/mode",
     "POST /api/admin/server/shutdown",
-    "POST /api/admin/server/restart"
+    "POST /api/admin/server/restart",
+    "POST /api/admin/widgets/debug"
   ],
   "subscriptions": [
     {
@@ -276,6 +283,21 @@
         "sender": "string"
       }
     ],
+    "clients": {
+      "entries": [],
+      "widgets": [
+        {
+          "client": "string",
+          "debug": "boolean",
+          "last_seen": "null",
+          "level": "string",
+          "name": "string",
+          "open_streams": "number",
+          "version": "null"
+        }
+      ]
+    },
+    "clock": "null",
     "effect_mode": "string",
     "effect_queue_length": "number",
     "eventsub_connected": "boolean",
@@ -290,6 +312,12 @@
       "last_skip": "null",
       "pending": "boolean",
       "repo": "null",
+      "rimworld": {
+        "last_error": "null",
+        "last_published_at": "null",
+        "pending": "boolean",
+        "received_at": "null"
+      },
       "site_url": "null",
       "token_expires_at": "null",
       "token_expiring": "boolean"
@@ -353,6 +381,11 @@
     "uboat_enabled": "boolean",
     "uboat_save": "null",
     "uboat_saved_at": "null",
+    "unhandled_errors": {
+      "count": "number",
+      "last_at": "null",
+      "last_text": "null"
+    },
     "version": "string",
     "whitelist_count": "number"
   },
@@ -475,7 +508,10 @@
     " bot show                   - Bot-Account DerBdu: eingerichtet?, was er sendet, letzter Fehler",
     " bot remove                 - Bot-Account vergessen (danach sendet wieder der Broadcaster)",
     " bot sender [<f> bot|broadcaster] - Absender je Chat-Funktion zeigen bzw. umstellen",
+    " clock show|sync            - Zeitversatz der PC-Uhr zu Twitch zeigen bzw. sofort neu messen",
     " results show | results <prediction|poll> on|off - Ergebniszeilen für Wette/Abstimmung über den Server",
+    " widgets show               - Widgets und Plugins: gemeldet, Version, Debug-Meldungen",
+    " widgets debug <name|alle> on|off - Debug-Meldungen eines Widgets im Log zeigen (bleibt nach Neustart)",
     " help                      - Diese Hilfe anzeigen",
     "",
     "EventSub WebSocket verbunden, Session: <id>",
