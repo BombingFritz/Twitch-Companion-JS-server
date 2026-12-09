@@ -60,7 +60,7 @@ Widerspricht der Auftrag einem ADR oder der Code einer Spec: melden und entschei
 ## Tests
 - Vor jedem Commit mit Code: `npm run check` und die Tests der geänderten Bereiche, z. B. `node test/admin-test.js server.js statistik`. Die volle Reihe (`npm test`) läuft in der CI; ihr Ergebnis vor der Übergabe ansehen.
 - Änderungen an `AuthServer.cmd`, Neustart oder Beenden zusätzlich lokal mit `npm test` prüfen. `authserver-test` läuft nur unter Windows.
-- Tests nutzen Attrappen, ein eigenes Arbeitsverzeichnis und dieselbe Twitch-Drosselung wie der Betrieb, nie Twitch-Chat oder Home Assistant. Neue Tests in `test/run-all.js` eintragen, frühere Fehler als Test festhalten.
+- Tests nutzen Attrappen, ein eigenes Arbeitsverzeichnis und dieselbe Twitch-Drosselung wie der Betrieb, nie Twitch-Chat oder Home Assistant. Neue Tests in `test/run-all.js` eintragen; Modultests liegen in `test/module/<name>-test.js` (Hilfe: `test/modul-hilfe.js`) und laufen ohne Eintrag mit. Frühere Fehler als Test festhalten.
 - Vergleichstests melden jede neue Route, jedes neue Feld und jede geänderte Ausgabe. Was ein Modul anmeldet, steht in `modules/<name>/vertrag.json` (`node test/modulvertrag-test.js server.js aufnehmen <name>`); Kern und `server.js` prüfen Vertragstest und Golden Master gegen `test/vertrag/basis.json` und `golden-basis.json`. Gewollte Änderungen: passende Datei im selben PR neu aufnehmen und ihren Diff prüfen.
 - Auf das Ergebnis warten statt fester Pausen (`waitFor`, `welcome()`, `deliver()` in `admin-test`). Feste Pausen nur für echte Fristen und für „es geschieht nichts“, mit Kommentar.
 
