@@ -8,7 +8,7 @@ const { describe } = require('./clock');
 // Befehle des Kerns; Module dürfen sie nicht noch einmal anmelden (createModuleHost, builtInCommands)
 const CORE_COMMANDS = Object.freeze(['bot', 'clock', 'help', 'http']);
 
-// ctx: moduleHost (handleConsole, helpLines), helpBefore und helpAfter (Module, deren Hilfezeilen vor bzw. nach denen des Kerns
+// ctx: moduleHost (handleConsole, helpLines: Hilfezeilen der Module in der Reihenfolge ihrer Anmeldung)
 //      stehen; die übrigen folgen danach), chat (core/chat.js), chatSenderValues, auth (loadBotConfig, removeBotConfig)
 function createConsole(ctx) {
   const { moduleHost, chat, auth } = ctx;
@@ -17,14 +17,12 @@ function createConsole(ctx) {
   function printHelp() {
     console.log('');
     console.log('Verfügbare Konsolenbefehle:');
-    for (const name of ctx.helpBefore || []) moduleHost.helpLines(name).forEach(line => console.log(line));
+    moduleHost.helpLines().forEach(line => console.log(line));   // Befehle der Module
     console.log(' http debug on|off          - Testmodus: auch erfolgreiche Widget-Abrufe im HTTP-Protokoll zeigen (bis Neustart)');
     console.log(' bot show                   - Bot-Account DerBdu: eingerichtet?, was er sendet, letzter Fehler');
     console.log(' bot remove                 - Bot-Account vergessen (danach sendet wieder der Broadcaster)');
     console.log(' bot sender [<f> bot|broadcaster] - Absender je Chat-Funktion zeigen bzw. umstellen');
     console.log(' clock show|sync            - Zeitversatz der PC-Uhr zu Twitch zeigen bzw. sofort neu messen');
-    for (const name of ctx.helpAfter || []) moduleHost.helpLines(name).forEach(line => console.log(line));
-    moduleHost.helpLines().forEach(line => console.log(line));   // übrige Module; mit Namen aufgerufene fehlen hier
     console.log(' help                      - Diese Hilfe anzeigen');
     console.log('');
   }

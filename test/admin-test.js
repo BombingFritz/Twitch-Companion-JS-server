@@ -965,6 +965,12 @@ async function chatBruecke() {
   const ids = act.chatters.map(c => c.id);
   check('B17 Aktive Chatter: anna (8) dabei; kalle (!privat), Broadcaster, Bots und fremder Chat nicht', ids.includes('8') && !ids.includes('7') && !ids.includes('4711') && !ids.includes('99') && !ids.includes('98') && !ids.includes('55')
     && act.windowMinutes === 60 && !Number.isNaN(Date.parse(act.updatedAt)), JSON.stringify(act));
+  // Erste Nachricht ist !privat: nie in der Liste der aktiven Chatter, gleich in welcher Reihenfolge Chat-Brücke und Befehle laufen (Issue #157)
+  const repliesBefore = chatSent.length;
+  chat('neuling', '13', '!privat');
+  await waitFor(() => chatSent.slice(repliesBefore).some(m => /Privatmodus an/.test(m.message)));
+  const act18 = JSON.parse((await request('/api/chat/active')).body);
+  check('B18 Erste Nachricht !privat: Zuschauer erscheint nicht als aktiver Chatter', !act18.chatters.some(c => c.id === '13'), JSON.stringify(act18.chatters.map(c => c.id)));
   chat('stille', '12', 'nur plaudern, kein Befehl', { badges: [{ set_id: 'vip' }] });
   let act2 = {};
   await waitForAsync(async () => { act2 = JSON.parse((await request('/api/chat/active')).body); return act2.chatters[0]?.id === '12'; });
