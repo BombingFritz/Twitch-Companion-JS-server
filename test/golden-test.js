@@ -1,17 +1,17 @@
 // Golden Master (ADR 0027, zweiter Nachtrag 29.11.2026, Befund Z1 der Zwischenprüfung): spielt einen festen Ablauf ab und
-// vergleicht, was der Server dabei tut, mit dem Ausgangsstand des Umbaus (5e44516, Datei test/vertrag/golden-5e44516.json).
+// vergleicht, was der Server dabei tut, mit test/vertrag/golden-basis.json (Stand vom 09.12.2026, Issue #157; bis dahin 5e44516).
 // Festgehalten werden die Inhalte, nicht nur die Form (das macht test/vertrag-test.js):
 //   - jede ausgehende Anfrage (Twitch, Home Assistant) mit Methode, Pfad und Body, also auch alle Chat-Texte
 //   - die Antworten der Leseendpunkte (Status und Felder mit Werten)
 //   - die Laufzeitdateien danach (Felder mit Werten, Berichte als Text)
 //   - jede Logzeile
 // Zeitstempel, Dauern, Prozess-ID, Port und die eigene Version werden normalisiert. Verglichen wird als Menge
-// (Reihenfolge egal), weil gleichzeitige Abläufe je Lauf leicht anders verschränkt sind; die Reihenfolge von Hilfe,
-// Routen, Abos und Startlog prüft der Vertragstest. Schlüsselreihenfolge in JSON zählt nicht.
-// Abweichungen sind nur erlaubt, wenn sie in ERLAUBT mit ihrem PR stehen; ein Muster, das nichts mehr trifft, ist ein Fehler.
+// (Reihenfolge egal), weil gleichzeitige Abläufe je Lauf leicht anders verschränkt sind. Schlüsselreihenfolge in JSON zählt nicht.
+// Eine gewollte Änderung nimmt die Vergleichsdatei im selben PR neu auf. ERLAUBT nur für Ausnahmen; ein Muster, das nichts mehr
+// trifft, ist ein Fehler.
 // Attrappen: ws, axios, readline; Math.random fest auf 0 (Textvarianten). Eigenes Arbeitsverzeichnis.
 // Aufruf: node test/golden-test.js <server.js>                     vergleichen
-//         node test/golden-test.js <server.js> aufnehmen <datei>   aufnehmen (z. B. in einem Arbeitsbaum von 5e44516)
+//         node test/golden-test.js <server.js> aufnehmen <datei>   aufnehmen (test/vertrag/golden-basis.json)
 'use strict';
 const Module = require('module'), path = require('path'), fs = require('fs'), os = require('os'), http = require('http');
 const { EventEmitter } = require('events');
@@ -19,21 +19,12 @@ const { EventEmitter } = require('events');
 const serverPath = path.resolve(process.argv[2]);
 const mode = process.argv[3] || 'vergleichen';
 const outFile = process.argv[4] && path.resolve(process.argv[4]);
-const BASELINE = path.join(__dirname, 'vertrag', 'golden-5e44516.json');
+const BASELINE = path.join(__dirname, 'vertrag', 'golden-basis.json');
 let ownVersion = '';
 try { ownVersion = JSON.parse(fs.readFileSync(path.join(path.dirname(serverPath), 'package.json'), 'utf8')).version; } catch { /* egal */ }
 
-// Bewusste Abweichungen gegenüber 5e44516: Muster auf den Eintrag des Unterschieds, mit dem PR, der sie eingeführt hat
-const ERLAUBT = [
-  { muster: /^http: neu GET \/api\/admin\/overview unhandled_errors\./, grund: 'PR #113, unbehandelte asynchrone Fehler (Spec Webkonsole)' },
-  { muster: /^http: neu GET \/api\/admin\/overview kartei\.rimworld\./, grund: 'Stream-Kartei Stufe 2, RimWorld (Issue #98): Stand je Spiel in der Übersicht' },
-  { muster: /^http: neu GET \/api\/admin\/overview clients\./, grund: 'Name und Version der Verbraucher (Issue #70)' },
-  { muster: /^http: neu GET \/status version=/, grund: 'Serverversion in /status (Issue #70, E5)' },
-  { muster: /^http: neu GET \/api\/twitch\/(prediction|poll)\/current clockOffset(Ms|At)=/, grund: 'Zeitversatz für die Timer der Widgets (Issue #77)' },
-  { muster: /^http: neu GET \/api\/admin\/overview clock=/, grund: 'Zeitversatz in der Webkonsole (Issue #77)' },
-  { muster: /^logs: neu  clock show\|sync /, grund: 'Konsolenbefehl clock (Issue #77)' },
-  { muster: /^logs: neu  widgets (show|debug) /, grund: 'Konsolenbefehl widgets (Issue #100)' },
-];
+// Abweichungen von der Vergleichsdatei, die bewusst nicht neu aufgenommen werden: Muster und Grund. Im Normalfall leer.
+const ERLAUBT = [];
 
 const PORT = 41000 + Math.floor(Math.random() * 400);
 Math.random = () => 0;   // Textvarianten (z. B. Raid-Begrüßung) immer gleich wählen
@@ -221,7 +212,7 @@ async function record() {
     try { lines = flatten(JSON.parse(r.body)); } catch { lines = [normalize(r.body).slice(0, 300)]; }
     answers[label] = [`status=${r.status}`, ...lines];
   }
-  // alle GET-Routen ohne Parameter und ohne Ereignisstrom (Stand 5e44516, siehe test/vertrag/5e44516.json)
+  // alle GET-Routen ohne Parameter und ohne Ereignisstrom (Stand 5e44516; neue Leseendpunkte brauchen Parameter)
   for (const p of ['/status', '/token', '/api/chat/active', '/api/twitch/stream', '/api/twitch/channel', '/api/privacy/optouts', '/api/twitch/prediction/current',
     '/api/twitch/poll/current', '/api/twitch/subcounter', '/api/homeassistant/events', '/api/effects/mode', '/api/topics', '/api/deck', '/api/uboat/crew',
     '/api/admin/overview', '/api/admin/log/errors', '/api/admin/stats', '/api/admin/reports', '/api/admin/whitelist', '/api/admin/topics']) {
@@ -303,7 +294,7 @@ function differences(base, now) {
     const diffs = differences(base, snap);
     const unexpected = diffs.filter(d => !ERLAUBT.some(e => e.muster.test(d)));
     const stale = ERLAUBT.filter(e => !diffs.some(d => e.muster.test(d))).map(e => String(e.muster));
-    check('G2 Keine unerwartete Abweichung gegenüber 5e44516 (ausgehende Anfragen, Chat-Texte, Leseendpunkte, Laufzeitdateien, Logzeilen)', unexpected.length === 0, unexpected.slice(0, 12).join(' | '));
+    check('G2 Keine unerwartete Abweichung gegenüber test/vertrag/golden-basis.json (ausgehende Anfragen, Chat-Texte, Leseendpunkte, Laufzeitdateien, Logzeilen)', unexpected.length === 0, unexpected.slice(0, 12).join(' | '));
     check('G3 Jede erlaubte Abweichung tritt auch auf (Liste ERLAUBT ist aktuell)', stale.length === 0, stale.join(' | '));
   }
   for (const r of results) realLog(`${r.ok ? 'OK  ' : 'FAIL'} ${r.name}${r.ok ? '' : `  -> ${r.info}`}`);

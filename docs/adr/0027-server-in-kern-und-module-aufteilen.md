@@ -505,3 +505,5 @@ Ergänzt „Während des Umbaus“:
 - **Fehler:** Ein Fehler in einem Kernbefehl steht im Log und beendet den Server nicht (Test M31).
 
 **Release 1.3.0 (Nutzer, 04.12.2026):** Statt eines weiteren Teststreams genügt ein Offline-Test, weil seit dem letzten Stream wenig hinzugekommen ist.
+
+**Nacharbeit nach der Nachprüfung (Nutzer, 08.12.2026, Issue #157):** Die Vergleichstests messen seit 09.12.2026 gegen den Stand nach Release 1.3.0 und den Funktionen danach statt gegen `5e44516`. Gewollte Änderungen nehmen die Vergleichsdatei neu auf, statt `ERLAUBT` wachsen zu lassen. Die Reihenfolge von Routen, Hilfe und Abos zählt nicht mehr; das ist die Voraussetzung, um das benannte Einhängen abzubauen (Schritt 1b). Von Claude festgelegt.

@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 
 ## [Unreleased]
 
+### Tests
+- Vertragstest und Golden Master vergleichen mit dem heutigen Stand (`test/vertrag/basis.json`, `golden-basis.json`) statt mit dem Stand vor dem Umbau (Issue #157, Schritt 1a). Die Listen der erlaubten Abweichungen sind leer; eine gewollte Änderung nimmt die Vergleichsdatei im selben PR neu auf. Die Reihenfolge von Routen, Hilfe und Abos zählt nicht mehr.
+
 ### Added
 - Meldungen der Widgets ins Server-Log (Issue #100, Spec `widget-meldungen.md`):
   - **`POST /api/widget/log`:** Fehler, Warnungen und Hinweise erscheinen als `[Widget <name>] …` in Konsole und Live-Log, Fehler auch im Fehlerprotokoll. Höchstens 20 je Widget und Minute, Secrets werden entfernt.

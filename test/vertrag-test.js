@@ -1,11 +1,11 @@
-// Vertragsschnappschuss (ADR 0027, Nachtrag, Abschnitt 1): hält fest, was der Server nach außen zeigt, und vergleicht es mit
-// dem Ausgangsstand des Umbaus (5e44516, Datei test/vertrag/5e44516.json). Abweichungen sind nur erlaubt, wenn sie unten in
-// ERLAUBT mit dem PR stehen, der sie eingeführt hat; eine erlaubte Abweichung, die nicht mehr auftritt, ist ebenfalls ein Fehler.
-// Festgehalten werden: Ausgabe von "help", Routen (Methode, Pfad, Reihenfolge), EventSub-Abos (Typ, Version, Bedingung),
+// Vertragsschnappschuss (ADR 0027, Nachtrag, Abschnitt 1; Vergleichsbasis seit Issue #157): hält fest, was der Server nach außen
+// zeigt, und vergleicht es mit test/vertrag/basis.json (Stand nach Release 1.3.0 und den Funktionen danach, 09.12.2026).
+// Eine gewollte Änderung nimmt die Vergleichsdatei im selben PR neu auf; der Diff der Datei zeigt sie. ERLAUBT bleibt für Ausnahmen.
+// Festgehalten werden: Ausgabe von "help", Routen (Methode, Pfad), EventSub-Abos (Typ, Version, Bedingung),
 // Felder von /api/admin/overview (nur Namen und Typen), Home-Assistant-Payloads je Effekttyp (Felder), Startlog (Zahlen normalisiert).
 // Attrappen: ws, axios, readline; express wird nur umhüllt, um die App zu sehen. Eigenes Arbeitsverzeichnis.
 // Aufruf: node test/vertrag-test.js <server.js>                     vergleichen
-//         node test/vertrag-test.js <server.js> aufnehmen <datei>   Schnappschuss schreiben (z. B. auf einem alten Stand)
+//         node test/vertrag-test.js <server.js> aufnehmen <datei>   Schnappschuss schreiben (test/vertrag/basis.json)
 'use strict';
 const Module = require('module'), path = require('path'), fs = require('fs'), os = require('os'), http = require('http');
 const { EventEmitter } = require('events');
@@ -13,28 +13,10 @@ const { EventEmitter } = require('events');
 const serverPath = path.resolve(process.argv[2]);
 const mode = process.argv[3] || 'vergleichen';
 const outFile = process.argv[4] && path.resolve(process.argv[4]);   // vor dem Wechsel ins Arbeitsverzeichnis
-const BASELINE = path.join(__dirname, 'vertrag', '5e44516.json');
+const BASELINE = path.join(__dirname, 'vertrag', 'basis.json');
 
-// Bewusste Abweichungen gegenüber 5e44516, je mit dem PR, der sie eingeführt hat
-const ERLAUBT = {
-  'overview: neues Feld unhandled_errors': 'PR #113, unbehandelte asynchrone Fehler (Spec Webkonsole)',
-  // Das Modul hängt beide BdU-Routen an einer Stelle ein; die Pfade überschneiden sich nicht, an den Antworten ändert sich nichts
-  'routes: POST /api/bdu/answer jetzt vor GET /api/privacy/optouts': 'PR #124, BdU-Chat als Modul (ADR 0027, Schritt 4)',
-  // Stream-Kartei Stufe 2 (RimWorld, #98): neuer Endpunkt für die Mod und Stand je Spiel in der Übersicht
-  'routes: neu POST /api/kartei/rimworld': 'Stream-Kartei Stufe 2, RimWorld (Issue #98, Spec stream-kartei.md)',
-  'overview: neues Feld kartei.rimworld': 'Stream-Kartei Stufe 2, RimWorld (Issue #98, Spec stream-kartei.md)',
-  'overview: neues Feld clients': 'Name und Version der Verbraucher (Issue #70, Spec verbraucher-kennung.md)',
-  'overview: neues Feld clock': 'Zeitversatz zu Twitch (Issue #77, Spec wetten-abstimmungen.md)',
-  'help: neu  widgets show               - Widgets und Plugins: gemeldet, Version, Debug-Meldungen': 'Meldungen der Widgets und Debug-Schalter (Issue #100, Spec widget-meldungen.md)',
-  'help: neu  widgets debug <name|alle> on|off - Debug-Meldungen eines Widgets im Log zeigen (bleibt nach Neustart)': 'Meldungen der Widgets und Debug-Schalter (Issue #100, Spec widget-meldungen.md)',
-  'startlog: neu  widgets show               - Widgets und Plugins: gemeldet, Version, Debug-Meldungen': 'Meldungen der Widgets und Debug-Schalter (Issue #100, Spec widget-meldungen.md)',
-  'startlog: neu  widgets debug <name|alle> on|off - Debug-Meldungen eines Widgets im Log zeigen (bleibt nach Neustart)': 'Meldungen der Widgets und Debug-Schalter (Issue #100, Spec widget-meldungen.md)',
-  'routes: neu POST /api/widget/log': 'Meldungen der Widgets und Debug-Schalter (Issue #100, Spec widget-meldungen.md)',
-  'routes: neu GET /api/widget/settings': 'Meldungen der Widgets und Debug-Schalter (Issue #100, Spec widget-meldungen.md)',
-  'routes: neu POST /api/admin/widgets/debug': 'Meldungen der Widgets und Debug-Schalter (Issue #100, Spec widget-meldungen.md)',
-  'help: neu  clock show|sync            - Zeitversatz der PC-Uhr zu Twitch zeigen bzw. sofort neu messen': 'Konsolenbefehl clock (Issue #77)',
-  'startlog: neu  clock show|sync            - Zeitversatz der PC-Uhr zu Twitch zeigen bzw. sofort neu messen': 'Konsolenbefehl clock in der Hilfe beim Start (Issue #77)',
-};
+// Abweichungen von der Vergleichsdatei, die bewusst nicht neu aufgenommen werden, je mit Grund. Im Normalfall leer.
+const ERLAUBT = {};
 
 const PORT = 40600 + Math.floor(Math.random() * 250);
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vertrag-'));
@@ -147,15 +129,8 @@ function differences(base, now) {
     const missing = a.filter(x => !b.includes(x)); const added = b.filter(x => !a.includes(x));
     for (const x of missing) out.push(`${name}: fehlt ${x}`);
     for (const x of added) out.push(`${name}: neu ${x}`);
-    // Reihenfolge über die gemeinsamen Einträge, auch wenn welche hinzukommen oder fehlen (sonst bliebe sie dann ungeprüft)
-    const a2 = a.filter(x => b.includes(x)), b2 = b.filter(x => a.includes(x));
-    if (JSON.stringify(a2) === JSON.stringify(b2)) return;
-    // jedes vertauschte Paar einzeln, damit eine erlaubte Vertauschung keine späteren verdeckt
-    const swapped = [];
-    for (let i = 0; i < b2.length; i++) {
-      for (let j = i + 1; j < b2.length; j++) if (a2.indexOf(b2[i]) > a2.indexOf(b2[j])) swapped.push(`${name}: ${b2[i]} jetzt vor ${b2[j]}`);
-    }
-    out.push(...(swapped.length ? swapped : [`${name}: andere Reihenfolge`]));   // ohne Paar: nur Doppelte verschoben
+    // Die Reihenfolge zählt nicht (Issue #157): Routen mit verschiedenen Pfaden sind unabhängig, Abos sind Twitch egal, die Hilfe
+    // ist Anzeige. Wo die Reihenfolge fachlich zählt (Empfänger einer Nachricht), prüfen das eigene Tests.
   };
   list('help', base.help, now.help);
   list('routes', base.routes, now.routes);
@@ -191,7 +166,7 @@ function differences(base, now) {
     const diffs = differences(base, snap);
     const unexpected = diffs.filter(d => !ERLAUBT[d]);
     const stale = Object.keys(ERLAUBT).filter(d => !diffs.includes(d));
-    check('V2 Keine unerwartete Abweichung gegenüber 5e44516 (Hilfe, Routen, Abos, Übersicht, Home Assistant, Startlog)', unexpected.length === 0, unexpected.slice(0, 15).join(' | '));
+    check('V2 Keine unerwartete Abweichung gegenüber test/vertrag/basis.json (Hilfe, Routen, Abos, Übersicht, Home Assistant, Startlog)', unexpected.length === 0, unexpected.slice(0, 15).join(' | '));
     check('V3 Jede erlaubte Abweichung tritt auch auf (Liste ERLAUBT ist aktuell)', stale.length === 0, stale.join(' | '));
   }
   for (const r of results) realLog(`${r.ok ? 'OK  ' : 'FAIL'} ${r.name}${r.ok ? '' : `  -> ${r.info}`}`);

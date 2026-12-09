@@ -61,7 +61,7 @@ Widerspricht der Auftrag einem ADR oder der Code einer Spec: melden und entschei
 - Vor jedem Commit mit Code: `npm run check` und die Tests der geänderten Bereiche, z. B. `node test/admin-test.js server.js statistik`. Die volle Reihe (`npm test`) läuft in der CI; ihr Ergebnis vor der Übergabe ansehen.
 - Änderungen an `AuthServer.cmd`, Neustart oder Beenden zusätzlich lokal mit `npm test` prüfen. `authserver-test` läuft nur unter Windows.
 - Tests nutzen Attrappen, ein eigenes Arbeitsverzeichnis und dieselbe Twitch-Drosselung wie der Betrieb, nie Twitch-Chat oder Home Assistant. Neue Tests in `test/run-all.js` eintragen, frühere Fehler als Test festhalten.
-- Vertragstest und Golden Master melden jede neue Route, jedes neue Feld und jede geänderte Ausgabe. Gewollte Abweichungen dort in `ERLAUBT` mit Grund eintragen.
+- Vertragstest und Golden Master melden jede neue Route, jedes neue Feld und jede geänderte Ausgabe. Gewollte Änderungen: Vergleichsdatei im selben PR neu aufnehmen (`node test/vertrag-test.js server.js aufnehmen test/vertrag/basis.json`, ebenso `golden-test.js` mit `golden-basis.json`) und den Diff der Datei prüfen.
 - Auf das Ergebnis warten statt fester Pausen (`waitFor`, `welcome()`, `deliver()` in `admin-test`). Feste Pausen nur für echte Fristen und für „es geschieht nichts“, mit Kommentar.
 
 ## Übergabe
