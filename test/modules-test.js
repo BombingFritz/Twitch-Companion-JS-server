@@ -229,6 +229,23 @@ check('M26 effectTypes: still nur für angemeldete stille Typen, Text vom Modul,
     && out.includes(' mein show') && out.some(l => l.startsWith('Unbekannter Befehl "quatsch"')), JSON.stringify({ crashed, moduleGot, blocked, errors }));
 }
 
+// Rollen und middleware (Issue #157, Schritt 1d): Basismodule nicht abschaltbar, middleware vor allen Widget-Routen, gleich
+// an welcher Stelle das Modul angemeldet ist
+{
+  const roleHost = createModuleHost({ onSwitchable: () => {} });
+  const order = [];
+  roleHost.add({ name: 'zuerst', routes: { widget: app => app.get('/a', () => {}) } });
+  roleHost.add({ name: 'lauscher', role: 'basis', middleware: function lauschen() {}, routes: { widget: app => app.get('/b', () => {}) } });
+  roleHost.mountRoutes({ use: fn => order.push(`use:${fn.name || 'mw'}`), get: p => order.push(`get:${p}`) }, 'widget');
+  const refuseRole = mod => { try { createModuleHost({ onSwitchable: () => {} }).add(mod); return ''; } catch (err) { return err.message; } };
+  const basisSwitch = refuseRole({ name: 'b', role: 'basis', switchable: { name: 'B' } });
+  const badRole = refuseRole({ name: 'c', role: 'kern' });
+  const badMw = refuseRole({ name: 'd', middleware: 'nein' });
+  check('M32 Rollen: Vorgabe zusatz, Basismodul nicht abschaltbar, unbekannte Rolle und middleware ohne Funktion abgelehnt; middleware vor allen Widget-Routen',
+    JSON.stringify(roleHost.roles()) === '{"zuerst":"zusatz","lauscher":"basis"}' && order.join() === 'use:guarded,get:/a,get:/b'
+    && basisSwitch.includes('nicht abschaltbar') && badRole.includes('role muss') && badMw.includes('middleware ist keine Funktion'), JSON.stringify({ order, basisSwitch, badRole, badMw }));
+}
+
 // Lebenszyklus start/stop (Schritt 4): start einmal für alle, danach geschlossen; stop für alle; Fehler mit Modulname, die übrigen laufen weiter
 const lifeChecks = async () => {
   const life = [];

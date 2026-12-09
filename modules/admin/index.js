@@ -170,6 +170,7 @@ function createAdminModule(ctx) {
 
   return {
     name: 'admin',
+    role: 'basis',   // Webkonsole, immer geladen (Issue #157)
     routes: {
       widget: statusRoute,
       // Teile, die server.js einzeln an ihrer bisherigen Stelle einhängt: 0 Seite, Übersicht, Log; 1 Modul-Schalter; 2 Absender; 3 Beenden und Neustart

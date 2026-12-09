@@ -2,10 +2,15 @@
 //
 // Ein Modul ist ein Objekt mit diesen optionalen Teilen:
 //   name                      Kurzname, z. B. 'topics'
+//   role: 'basis' | 'zusatz'  Vorgabe 'zusatz' (Issue #157, Nutzer 09.12.2026). Basismodule sind immer geladen und nicht
+//                             abschaltbar (kein switchable), z. B. Chat-Brücke und Webkonsole. Zusatzmodule lassen sich weglassen
+//                             oder abschalten.
+//   middleware(req, res, next) Hört bei allen Anfragen mit; eingehängt vor allen Routen der Phase 'widget', gleich an welcher
+//                             Stelle das Modul angemeldet ist (z. B. Name und Version der Verbraucher).
 //   routes: { widget(app), admin(app) }
 //                             Endpunkte. 'widget' wird an der Stelle der Widget-Endpunkte eingehängt,
 //                             'admin' erst nach dem Schutz der Webkonsole (app.use('/api/admin', …)).
-//                             Auch als Liste von Funktionen: Teile, die server.js einzeln an ihrer Stelle einhängt (admin).
+//                             Auch als Liste von Funktionen, eingehängt der Reihe nach (admin).
 //   consoleCommands: [{ name, help: [Zeilen], handle(parts) }]
 //                             Konsolenbefehle; die Hilfezeilen erscheinen in der Hilfe (core/console.js).
 //   quiet: { paths, prefixes, getOnly, ignoreCase, debug() }   (Zwischenprüfung Z9, ersetzt isQuiet und pollPaths)
@@ -47,6 +52,8 @@
 // Fehler in Konsolenbefehlen und Routen eines Moduls erscheinen mit Modulname im Log, Routen antworten 500 als JSON (Z4).
 'use strict';
 const { createEvents } = require('./events');
+
+const ROLES = ['basis', 'zusatz'];
 
 // options.events: gemeinsamer Ereignisbus aus core/events.js (server.js gibt ihn mit); ohne: ein eigener
 // options.builtInCommands: Konsolenbefehle, die server.js selbst behandelt; ein Modul darf sie nicht noch einmal anmelden
@@ -173,6 +180,9 @@ function createModuleHost(options = {}) {
         const other = modules.find(m => Object.hasOwn(m.effectTypes || {}, type));
         if (other) throw new Error(`Modul ${mod.name}: Effekttyp ${type} hat schon Modul ${other.name} angemeldet`);
       }
+      if (mod.role !== undefined && !ROLES.includes(mod.role)) throw new Error(`Modul ${mod.name}: role muss ${ROLES.join(' oder ')} sein`);
+      if (mod.role === 'basis' && mod.switchable) throw new Error(`Modul ${mod.name}: ein Basismodul ist nicht abschaltbar (switchable)`);
+      if (mod.middleware !== undefined && typeof mod.middleware !== 'function') throw new Error(`Modul ${mod.name}: middleware ist keine Funktion`);
       if (mod.switchable && typeof mod.switchable.name !== 'string') throw new Error(`Modul ${mod.name}: switchable braucht einen Namen`);
       for (const [key, f] of Object.entries(mod.chatFeatures || {})) {
         if (!f || typeof f.name !== 'string') throw new Error(`Modul ${mod.name}: Chat-Funktion ${key} braucht einen Namen`);
@@ -190,9 +200,12 @@ function createModuleHost(options = {}) {
       for (const [event, fn] of Object.entries(mod.on || {})) events.on(event, mod.name, fn);
       return mod;
     },
-    // Routen einer Phase ('widget' oder 'admin'), je Modul alle Teile (auch eine Liste von Funktionen) der Reihe nach
+    // Routen einer Phase ('widget' oder 'admin'), je Modul alle Teile (auch eine Liste von Funktionen) der Reihe nach.
+    // Vor den Widget-Routen die middleware aller Module; server.js hängt die Phase 'widget' zuerst ein.
     mountRoutes(app, phase) {
-      for (const m of mountOnce(`routes-${phase}`)) {
+      const list = mountOnce(`routes-${phase}`);
+      if (phase === 'widget') for (const m of list) if (m.middleware) guardedApp(app, m.name).use(m.middleware);
+      for (const m of list) {
         for (const fn of [].concat((m.routes || {})[phase] || [])) if (typeof fn === 'function') fn(guardedApp(app, m.name));
       }
     },
@@ -259,6 +272,10 @@ function createModuleHost(options = {}) {
         return true;
       }
       return false;
+    },
+    // Rolle je Modul (Vorgabe 'zusatz'), z. B. für Übersicht und Tests
+    roles() {
+      return Object.fromEntries(modules.map(m => [m.name, m.role || 'zusatz']));
     },
     chatCommandNames() {
       return modules.flatMap(m => chatCommandsOf(m).map(c => c.name));

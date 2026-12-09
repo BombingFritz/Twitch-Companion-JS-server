@@ -32,7 +32,7 @@ check('W1 Text: eine Zeile, ohne Steuerzeichen, gekürzt; leer oder kein Text: n
   const writes = [];
   const mod = createClientsModule({ sanitize: log.sanitize, writeJson: (f, d) => { writes.push(f); fs.writeFileSync(f, JSON.stringify(d)); }, isLocalWidgetRequest: access.isLocalWidgetRequest,
     requireAdminWrite: (req, res, next) => next(), adminJsonLimit: '4kb' });
-  mod.routes.widget(app); mod.routes.admin(app);
+  app.use(mod.middleware); mod.routes.widget(app); mod.routes.admin(app);   // wie der Modul-Host: middleware vor den Routen
   const server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
   const port = server.address().port;
   const call = (method, p, body, headers = {}) => new Promise((ok, fail) => {

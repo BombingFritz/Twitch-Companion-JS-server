@@ -77,8 +77,10 @@ Aufteilung nach ADR 0027: Kern in `core/`, Funktionen ziehen nach und nach in `m
   - Reihenfolge: Die Schalter und Funktionen der Bereiche in `server.js` stehen schon vor den Modulen fest. Damit Konsole, Webkonsole, `modules.json`, `chat_senders.json` und die Startzeile „Bot-Account: …“ gleich bleiben, legen `MODULE_ORDER` und `CHAT_FEATURE_ORDER` in `server.js` die Reihenfolge fest (Nutzer, 29.11.2026). Nicht genannte Schlüssel stehen dahinter.
   - Gespeicherte Werte: `modules.json` und `chat_senders.json` liest der Kern einmal beim Start; ein später angemeldetes Modul bekommt seinen gespeicherten Eintrag aus diesem Stand.
 
+**Rollen (Issue #157, Nutzer 09.12.2026):** `role: 'basis'` für Basismodule, die immer geladen und nicht abschaltbar sind (`chat-bridge`, `clients`, `admin`); alle übrigen sind Zusatzmodule (`role` fehlt oder `'zusatz'`) und lassen sich weglassen oder abschalten. `moduleHost.roles()` nennt die Rolle je Modul. Ein Modul, das bei allen Anfragen mithört, meldet `middleware(req, res, next)` an; der Host hängt sie vor allen Widget-Routen ein (heute `clients`).
+
 **Regeln des Modul-Hosts (Zwischenprüfung Z4, Z5):**
-- **Reihenfolge:** Alle Module werden mit `add()` angemeldet, bevor `server.js` Routen oder EventSub einhängt. Die Reihenfolge der `add()`-Aufrufe ist die Reihenfolge von Routen, Abos, Empfängern, Hilfe und `start()`. Zuerst steht `clients`, weil es bei allen Endpunkten mithört.
+- **Reihenfolge:** Alle Module werden mit `add()` angemeldet, bevor `server.js` Routen oder EventSub einhängt. Die Reihenfolge der `add()`-Aufrufe ist die Reihenfolge von Routen, Abos, Empfängern, Hilfe und `start()`. Wo ein Modul angemeldet ist, zählt fachlich nicht (Issue #157).
 - **Einmal einhängen:** Routen und EventSub werden je Phase genau einmal eingehängt. Danach wirft:
   - ein zweites Einhängen
   - ein weiteres `add()`
