@@ -5,6 +5,7 @@
 // Auswertung: Jeder Test gibt Zeilen "OK  …" oder "FAIL …" aus.
 const { spawnSync } = require('child_process');
 const path = require('path');
+const fs = require('fs');
 
 const server = path.resolve(__dirname, '..', 'server.js');
 const runs = [
@@ -94,6 +95,8 @@ const runs = [
   ['kartei-test.js', ['rimworld']],
   ['kartei-test.js', ['texte']],
 ];
+// Modultests ohne Gesamtserver (Issue #157, Schritt 2): jede Datei test/module/<modul>-test.js läuft ohne Eintrag hier mit
+runs.push(...fs.readdirSync(path.join(__dirname, 'module')).filter(f => f.endsWith('-test.js')).sort().map(f => [path.join('module', f), []]));
 
 let ok = 0, fail = 0;
 const failures = [];
