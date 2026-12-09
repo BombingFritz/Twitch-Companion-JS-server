@@ -1,0 +1,70 @@
+{
+  "name": "topics",
+  "role": "zusatz",
+  "middleware": false,
+  "routes": {
+    "widget": [
+      "GET /api/topics",
+      "GET /api/topics/stream",
+      "POST /api/topics/:action"
+    ],
+    "admin": [
+      "GET /api/admin/topics",
+      "POST /api/admin/topics",
+      "POST /api/admin/topics/action"
+    ]
+  },
+  "help": [
+    " topics show                - Intro-Topics: Liste, Stand, Sichtbarkeit, verbundene Widgets",
+    " topics next|back|toggle|reset - Intro-Topics bedienen (wie die Stream-Deck-Tasten)",
+    " topics debug on|off        - Intro-Topics: Testmodus, zeigt Effekte und Tastendrücke im Log (bis Neustart)",
+    " topics activate|deactivate - Intro-Topics ein- bzw. ausschalten (bleibt nach Neustart)"
+  ],
+  "consoleCommands": [
+    "topics"
+  ],
+  "chatCommands": [],
+  "eventsub": [],
+  "subscriptions": [],
+  "welcomeLog": [],
+  "events": [
+    "module.switched",
+    "stream.new"
+  ],
+  "effectTypes": [
+    {
+      "type": "topic_active",
+      "silent": true
+    },
+    {
+      "type": "topic_done",
+      "silent": true
+    },
+    {
+      "type": "topics_complete",
+      "silent": true
+    }
+  ],
+  "switchable": "Intro-Topics",
+  "chatFeatures": {},
+  "quiet": [
+    {
+      "paths": [
+        "/api/topics",
+        "/api/admin/topics",
+        null
+      ],
+      "prefixes": [
+        "/api/topics/",
+        "/api/admin/topics/"
+      ],
+      "getOnly": false
+    }
+  ],
+  "hooks": [
+    "overview",
+    "showsSilentEffects"
+  ],
+  "statusFields": [],
+  "overviewFields": []
+}

@@ -83,6 +83,7 @@ const runs = [
   ['kern-dienste-test.js', []],
   ['architektur-test.js', []],
   ['vertrag-test.js', []],
+  ['modulvertrag-test.js', []],
   ['golden-test.js', []],
   ['stream-kartei-test.js', []],
   ['uboat-akte-test.js', []],

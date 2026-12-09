@@ -1,0 +1,38 @@
+{
+  "name": "kartei",
+  "role": "zusatz",
+  "middleware": false,
+  "routes": {
+    "widget": [
+      "POST /api/kartei/rimworld"
+    ],
+    "admin": [
+      "POST /api/admin/kartei/publish"
+    ]
+  },
+  "help": [
+    " kartei show|publish        - Stream-Kartei: Stand der Website bzw. jetzt veröffentlichen (nur bei Änderung, Abstand 10 min)",
+    " kartei activate|deactivate - Stream-Kartei ein- bzw. ausschalten (bleibt nach Neustart)"
+  ],
+  "consoleCommands": [
+    "kartei"
+  ],
+  "chatCommands": [],
+  "eventsub": [],
+  "subscriptions": [],
+  "welcomeLog": [],
+  "events": [
+    "module.switched",
+    "privacy.changed",
+    "uboat.crew"
+  ],
+  "effectTypes": [],
+  "switchable": "Stream-Kartei",
+  "chatFeatures": {},
+  "quiet": [],
+  "hooks": [
+    "overview"
+  ],
+  "statusFields": [],
+  "overviewFields": []
+}

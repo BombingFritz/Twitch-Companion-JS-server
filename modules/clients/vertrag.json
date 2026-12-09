@@ -1,0 +1,50 @@
+{
+  "name": "clients",
+  "role": "basis",
+  "middleware": true,
+  "routes": {
+    "widget": [
+      "POST /api/widget/log",
+      "GET /api/widget/settings"
+    ],
+    "admin": [
+      "POST /api/admin/widgets/debug"
+    ]
+  },
+  "help": [
+    " widgets show               - Widgets und Plugins: gemeldet, Version, Debug-Meldungen",
+    " widgets debug <name|alle> on|off - Debug-Meldungen eines Widgets im Log zeigen (bleibt nach Neustart)"
+  ],
+  "consoleCommands": [
+    "widgets"
+  ],
+  "chatCommands": [],
+  "eventsub": [],
+  "subscriptions": [],
+  "welcomeLog": [],
+  "events": [],
+  "effectTypes": [],
+  "switchable": null,
+  "chatFeatures": {},
+  "quiet": [
+    {
+      "paths": [
+        "/api/widget/settings"
+      ],
+      "prefixes": [],
+      "getOnly": true
+    },
+    {
+      "paths": [
+        "/api/widget/log"
+      ],
+      "prefixes": [],
+      "getOnly": false
+    }
+  ],
+  "hooks": [
+    "overview"
+  ],
+  "statusFields": [],
+  "overviewFields": []
+}

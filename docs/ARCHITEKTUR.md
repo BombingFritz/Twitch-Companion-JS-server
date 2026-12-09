@@ -138,6 +138,8 @@ Die Reihenfolge zählt seit Issue #157 nicht mehr: Routen mit verschiedenen Pfad
 
 **Gewollte Änderung:** Vergleichsdatei im selben PR neu aufnehmen, `node test/vertrag-test.js server.js aufnehmen test/vertrag/basis.json`; der Diff der Datei zeigt die Änderung. `ERLAUBT` im Test bleibt für Ausnahmen und ist im Normalfall leer.
 
+**Vertrag je Modul (Issue #157, Schritt 1c):** `test/modulvertrag-test.js` erzeugt jedes Modul ohne Server mit einem Platzhalter-`ctx` (`test/modul-vertrag.js`) und vergleicht, was es anmeldet, mit `modules/<name>/vertrag.json`: Rolle, `middleware`, Routen je Phase, Konsolen- und Chat-Befehle mit Hilfe, EventSub-Typen und Abos (Typ, Version, Felder der Bedingung), Zeilen nach dem Welcome, interne Ereignisse, Effekttypen, Schalter, Chat-Funktionen, stille Pfade, Haken und die Felder von `statusFields` und `overviewFields`. Ein neues Modul bringt seine Datei mit (`node test/modulvertrag-test.js server.js aufnehmen <name>`). Der Vertragstest lässt alles aus, was in diesen Dateien steht, und prüft nur Kern und `server.js`; der Golden Master nimmt neue Zeilen, Abos und Felder hin, die ein Modul angemeldet hat, und prüft alles Bestehende weiter. Probe beim Einführen: Ein Wegwerf-Modul mit Endpunkt, Konsolen- und Chat-Befehl, Abo, Empfänger und Teil der Übersicht änderte nur seinen Ordner und die zwei Zeilen seiner Anmeldung in `server.js`; alle zentralen Tests blieben grün.
+
 **Golden Master (ADR 0027, zweiter Nachtrag, Befund Z1):** `test/golden-test.js` prüft die Inhalte, nicht nur die Form. Er spielt einen festen Ablauf ab:
 - Stream beginnt, Kategorie wechselt
 - Chat mit Whitelist-Begrüßung, `!privat`, `!BdU` und `!soldbuch`

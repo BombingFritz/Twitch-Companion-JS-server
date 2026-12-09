@@ -1,0 +1,44 @@
+{
+  "name": "privacy",
+  "role": "zusatz",
+  "middleware": false,
+  "routes": {
+    "widget": [
+      "GET /api/privacy/optouts"
+    ],
+    "admin": []
+  },
+  "help": [],
+  "consoleCommands": [],
+  "chatCommands": [
+    {
+      "name": "!privat",
+      "modOnly": false,
+      "cooldownMs": 0
+    }
+  ],
+  "eventsub": [],
+  "subscriptions": [],
+  "welcomeLog": [],
+  "events": [],
+  "effectTypes": [],
+  "switchable": null,
+  "chatFeatures": {
+    "privacy": {
+      "name": "!privat-Antwort",
+      "sender": "broadcaster"
+    }
+  },
+  "quiet": [
+    {
+      "paths": [
+        "/api/privacy/optouts"
+      ],
+      "prefixes": [],
+      "getOnly": true
+    }
+  ],
+  "hooks": [],
+  "statusFields": [],
+  "overviewFields": []
+}

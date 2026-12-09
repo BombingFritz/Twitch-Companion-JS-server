@@ -1,0 +1,48 @@
+{
+  "name": "whitelist",
+  "role": "zusatz",
+  "middleware": false,
+  "routes": {
+    "widget": [],
+    "admin": [
+      "GET /api/admin/whitelist",
+      "POST /api/admin/whitelist/add",
+      "POST /api/admin/whitelist/remove"
+    ]
+  },
+  "help": [
+    " whitelist add <id> <name>  - Nutzer per ID zur Whitelist hinzufügen",
+    " whitelist add <id>         - Nutzer per ID zur Whitelist hinzufügen (löst Namen automatisch auf)",
+    " whitelist add @<name>      - Nutzer per Namen zur Whitelist hinzufügen (löst ID automatisch auf)",
+    " whitelist remove <id>      - Nutzer per ID aus der Whitelist entfernen",
+    " whitelist list             - Aktuelle Whitelist anzeigen",
+    " whitelist checks           - Auffälligkeiten der Aktivitätsprüfung anzeigen (live beim Chatten, inaktiv, unklar)"
+  ],
+  "consoleCommands": [
+    "whitelist"
+  ],
+  "chatCommands": [],
+  "eventsub": [
+    "channel.chat.message",
+    "stream.online"
+  ],
+  "subscriptions": [],
+  "welcomeLog": [],
+  "events": [],
+  "effectTypes": [],
+  "switchable": null,
+  "chatFeatures": {
+    "whitelist": {
+      "name": "Whitelist-Begrüßung",
+      "sender": "broadcaster"
+    }
+  },
+  "quiet": [],
+  "hooks": [
+    "statusFields"
+  ],
+  "statusFields": [
+    "whitelist_count"
+  ],
+  "overviewFields": []
+}

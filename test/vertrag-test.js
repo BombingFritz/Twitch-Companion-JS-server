@@ -1,6 +1,8 @@
 // Vertragsschnappschuss (ADR 0027, Nachtrag, Abschnitt 1; Vergleichsbasis seit Issue #157): hält fest, was der Server nach außen
 // zeigt, und vergleicht es mit test/vertrag/basis.json (Stand nach Release 1.3.0 und den Funktionen danach, 09.12.2026).
 // Eine gewollte Änderung nimmt die Vergleichsdatei im selben PR neu auf; der Diff der Datei zeigt sie. ERLAUBT bleibt für Ausnahmen.
+// Seit Schritt 1c (Issue #157) prüft dieser Test nur, was Kern und server.js zeigen: Was ein Modul anmeldet (Routen, Hilfe, Abos,
+// Felder der Übersicht, Zeilen nach dem Welcome), steht in modules/<name>/vertrag.json und prüft test/modulvertrag-test.js.
 // Festgehalten werden: Ausgabe von "help", Routen (Methode, Pfad), EventSub-Abos (Typ, Version, Bedingung),
 // Felder von /api/admin/overview (nur Namen und Typen), Home-Assistant-Payloads je Effekttyp (Felder), Startlog (Zahlen normalisiert).
 // Attrappen: ws, axios, readline; express wird nur umhüllt, um die App zu sehen. Eigenes Arbeitsverzeichnis.
@@ -122,6 +124,25 @@ async function record() {
   return { help, routes, subscriptions, overview, ha, startlog };
 }
 
+// Was die Module selbst anmelden, laut modules/<name>/vertrag.json, gehört nicht in den zentralen Vergleich (Issue #157, Schritt 1c)
+function withoutModules(snap) {
+  const dir = path.join(path.dirname(serverPath), 'modules');
+  const mods = fs.readdirSync(dir).filter(d => fs.existsSync(path.join(dir, d, 'vertrag.json'))).map(d => JSON.parse(fs.readFileSync(path.join(dir, d, 'vertrag.json'), 'utf8')));
+  const help = new Set(mods.flatMap(m => m.help));
+  const routes = new Set(mods.flatMap(m => [...m.routes.widget, ...m.routes.admin]));
+  const subs = new Set(mods.flatMap(m => m.subscriptions.map(s => `${s.type}@${s.version}`)));
+  const lines = new Set(mods.flatMap(m => [...m.help, ...m.welcomeLog].map(normalize)));
+  const fields = new Set(mods.flatMap(m => [m.name, ...m.statusFields, ...m.overviewFields]));
+  return {
+    help: snap.help.filter(l => !help.has(l)),
+    routes: snap.routes.filter(r => !routes.has(r)),
+    subscriptions: snap.subscriptions.filter(s => !subs.has(`${s.type}@${s.version}`)),
+    overview: Object.fromEntries(Object.entries(snap.overview).filter(([k]) => !fields.has(k))),
+    ha: snap.ha,
+    startlog: snap.startlog.filter(l => !lines.has(l)),
+  };
+}
+
 // Unterschiede als lesbare Einträge, je Abschnitt
 function differences(base, now) {
   const out = [];
@@ -158,6 +179,7 @@ function differences(base, now) {
   const results = []; const check = (name, cond, info = '') => results.push({ name, ok: !!cond, info });
   check('V1 Aufnahme vollständig: Hilfe, Routen, Abos, Übersicht, vier Home-Assistant-Payloads', snap.help.length > 10 && snap.routes.length > 20 && snap.subscriptions.length > 10
     && Object.keys(snap.overview).length > 10 && snap.ha.length >= 4, JSON.stringify({ help: snap.help.length, routes: snap.routes.length, subs: snap.subscriptions.length, ha: snap.ha.length }));
+  snap = withoutModules(snap);   // Vollständigkeit oben am ganzen Server, verglichen wird nur, was nicht in den Modulen steht
   if (mode === 'aufnehmen') {
     fs.writeFileSync(outFile, JSON.stringify(snap, null, 2));
     realLog(`Schnappschuss geschrieben: ${outFile}`);

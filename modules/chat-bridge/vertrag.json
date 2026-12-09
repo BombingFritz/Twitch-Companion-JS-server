@@ -1,0 +1,56 @@
+{
+  "name": "chat-bridge",
+  "role": "basis",
+  "middleware": false,
+  "routes": {
+    "widget": [
+      "GET /api/chat/active",
+      "GET /api/twitch/channel",
+      "GET /api/chat/stream",
+      "POST /api/chat/send"
+    ],
+    "admin": []
+  },
+  "help": [],
+  "consoleCommands": [],
+  "chatCommands": [],
+  "eventsub": [
+    "channel.chat.message",
+    "channel.raid"
+  ],
+  "subscriptions": [],
+  "welcomeLog": [],
+  "events": [
+    "poll.result",
+    "privacy.changed"
+  ],
+  "effectTypes": [],
+  "switchable": null,
+  "chatFeatures": {
+    "rimworld": {
+      "name": "RimWorld",
+      "sender": "bot"
+    },
+    "coinflip": {
+      "name": "CoinFlip",
+      "sender": "broadcaster"
+    }
+  },
+  "quiet": [
+    {
+      "paths": [
+        "/api/chat/active",
+        "/api/twitch/channel"
+      ],
+      "prefixes": [],
+      "getOnly": true
+    }
+  ],
+  "hooks": [
+    "overviewFields"
+  ],
+  "statusFields": [],
+  "overviewFields": [
+    "chat_bridge"
+  ]
+}

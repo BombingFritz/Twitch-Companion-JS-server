@@ -1,0 +1,54 @@
+{
+  "name": "raid",
+  "role": "zusatz",
+  "middleware": false,
+  "routes": {
+    "widget": [],
+    "admin": []
+  },
+  "help": [],
+  "consoleCommands": [],
+  "chatCommands": [
+    {
+      "name": "!raidstats",
+      "modOnly": false,
+      "cooldownMs": 0
+    }
+  ],
+  "eventsub": [
+    "channel.raid"
+  ],
+  "subscriptions": [
+    {
+      "type": "channel.raid",
+      "version": "1",
+      "condition": [
+        "to_broadcaster_user_id"
+      ]
+    }
+  ],
+  "welcomeLog": [
+    "Raid-Subscription aktiv"
+  ],
+  "events": [],
+  "effectTypes": [],
+  "switchable": null,
+  "chatFeatures": {
+    "raid": {
+      "name": "Raid-Begrüßung",
+      "sender": "broadcaster"
+    },
+    "raidstats": {
+      "name": "!raidstats",
+      "sender": "broadcaster"
+    }
+  },
+  "quiet": [],
+  "hooks": [
+    "statusFields"
+  ],
+  "statusFields": [
+    "raid_queue_length"
+  ],
+  "overviewFields": []
+}

@@ -1,0 +1,69 @@
+{
+  "name": "subgoal",
+  "role": "zusatz",
+  "middleware": false,
+  "routes": {
+    "widget": [
+      "GET /api/twitch/subcounter"
+    ],
+    "admin": []
+  },
+  "help": [
+    " subgoal refresh            - Sub-Goal-Stand jetzt von Twitch laden",
+    " subgoal show               - Aktuellen gecachten Sub-Goal-Stand anzeigen"
+  ],
+  "consoleCommands": [
+    "subgoal"
+  ],
+  "chatCommands": [],
+  "eventsub": [
+    "channel.goal.begin",
+    "channel.goal.end",
+    "channel.goal.progress",
+    "stream.online"
+  ],
+  "subscriptions": [
+    {
+      "type": "channel.goal.begin",
+      "version": "1",
+      "condition": [
+        "broadcaster_user_id"
+      ]
+    },
+    {
+      "type": "channel.goal.end",
+      "version": "1",
+      "condition": [
+        "broadcaster_user_id"
+      ]
+    },
+    {
+      "type": "channel.goal.progress",
+      "version": "1",
+      "condition": [
+        "broadcaster_user_id"
+      ]
+    }
+  ],
+  "welcomeLog": [
+    "Goal-Subscriptions aktiv (Sub-Goal ohne Abfrage je Sub)"
+  ],
+  "events": [],
+  "effectTypes": [],
+  "switchable": null,
+  "chatFeatures": {},
+  "quiet": [
+    {
+      "paths": [
+        "/api/twitch/subcounter"
+      ],
+      "prefixes": [],
+      "getOnly": true
+    }
+  ],
+  "hooks": [
+    "overview"
+  ],
+  "statusFields": [],
+  "overviewFields": []
+}
