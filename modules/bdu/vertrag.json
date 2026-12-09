@@ -1,0 +1,52 @@
+{
+  "name": "bdu",
+  "role": "zusatz",
+  "middleware": false,
+  "routes": {
+    "widget": [
+      "GET /api/bdu/stream",
+      "POST /api/bdu/answer"
+    ],
+    "admin": []
+  },
+  "help": [
+    " bdu show                   - BdU-Chat: Widget-Verbindung, Funkstille, Limits anzeigen",
+    " bdu silence off            - BdU-Chat: Funkstille sofort aufheben",
+    " bdu activate|deactivate    - BdU-Chat ein- bzw. ausschalten (bleibt nach Neustart)"
+  ],
+  "consoleCommands": [
+    "bdu"
+  ],
+  "chatCommands": [
+    {
+      "name": "!bdu",
+      "modOnly": false,
+      "cooldownMs": 0
+    }
+  ],
+  "eventsub": [
+    "stream.online"
+  ],
+  "subscriptions": [],
+  "welcomeLog": [],
+  "events": [
+    "module.switched"
+  ],
+  "effectTypes": [],
+  "switchable": "BdU-Chat",
+  "chatFeatures": {
+    "bdu": {
+      "name": "BdU-Chat",
+      "sender": "bot"
+    }
+  },
+  "quiet": [],
+  "hooks": [
+    "statusFields"
+  ],
+  "statusFields": [
+    "bdu_silence_until",
+    "bdu_widget_connected"
+  ],
+  "overviewFields": []
+}

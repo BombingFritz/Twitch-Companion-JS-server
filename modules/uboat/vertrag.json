@@ -1,0 +1,58 @@
+{
+  "name": "uboat",
+  "role": "zusatz",
+  "middleware": false,
+  "routes": {
+    "widget": [
+      "GET /api/uboat/crew"
+    ],
+    "admin": []
+  },
+  "help": [
+    " uboat show                 - UBOAT: gelesener Spielstand, Kategorie, Crew und Zuordnungen anzeigen",
+    " uboat reload               - UBOAT: neuesten Spielstand sofort einlesen",
+    " uboat map <login> <Name>   - UBOAT: Twitch-Login einem Crewmitglied (Name im Spiel) zuordnen",
+    " uboat nachlesen            - UBOAT: ältere Spielstände der Kampagne lesen (Feindfahrten, Lebensläufe), nur Vorschau",
+    " uboat nachlesen übernehmen - UBOAT: Vorschau in den Verlauf speichern (… verwerfen: Vorschau verwerfen)",
+    " uboat verlauf <Name>       - UBOAT: frühere Namen, Feindfahrten und Lebenslauf einer Person (aus der Vorschau, sonst dem Verlauf)",
+    " uboat unmap <login>        - UBOAT: Zuordnung entfernen",
+    " uboat activate|deactivate  - UBOAT-Soldbuch ein- bzw. ausschalten (bleibt nach Neustart)"
+  ],
+  "consoleCommands": [
+    "uboat"
+  ],
+  "chatCommands": [
+    {
+      "name": "!soldbuch",
+      "modOnly": false,
+      "cooldownMs": 0
+    }
+  ],
+  "eventsub": [],
+  "subscriptions": [],
+  "welcomeLog": [],
+  "events": [
+    "module.switched"
+  ],
+  "effectTypes": [],
+  "switchable": "UBOAT-Soldbuch",
+  "chatFeatures": {
+    "uboat": {
+      "name": "UBOAT-Soldbuch",
+      "sender": "bot"
+    }
+  },
+  "quiet": [],
+  "hooks": [
+    "statusFields",
+    "start",
+    "stop"
+  ],
+  "statusFields": [
+    "uboat_active",
+    "uboat_enabled",
+    "uboat_save",
+    "uboat_saved_at"
+  ],
+  "overviewFields": []
+}

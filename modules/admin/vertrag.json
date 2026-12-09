@@ -1,0 +1,42 @@
+{
+  "name": "admin",
+  "role": "basis",
+  "middleware": false,
+  "routes": {
+    "widget": [
+      "GET /status"
+    ],
+    "admin": [
+      "USE /TwitchCompanionAdmin",
+      "GET /api/admin/overview",
+      "GET /api/admin/log/stream",
+      "GET /api/admin/log/errors",
+      "POST /api/admin/modules",
+      "POST /api/admin/chat/sender",
+      "POST /api/admin/server/shutdown",
+      "POST /api/admin/server/restart"
+    ]
+  },
+  "help": [],
+  "consoleCommands": [],
+  "chatCommands": [],
+  "eventsub": [],
+  "subscriptions": [],
+  "welcomeLog": [],
+  "events": [],
+  "effectTypes": [],
+  "switchable": null,
+  "chatFeatures": {},
+  "quiet": [
+    {
+      "paths": [
+        "/api/admin/overview"
+      ],
+      "prefixes": [],
+      "getOnly": true
+    }
+  ],
+  "hooks": [],
+  "statusFields": [],
+  "overviewFields": []
+}

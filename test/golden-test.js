@@ -7,6 +7,8 @@
 //   - jede Logzeile
 // Zeitstempel, Dauern, Prozess-ID, Port und die eigene Version werden normalisiert. Verglichen wird als Menge
 // (Reihenfolge egal), weil gleichzeitige Abläufe je Lauf leicht anders verschränkt sind. Schlüsselreihenfolge in JSON zählt nicht.
+// Neue Hilfezeilen, neue Zeilen nach dem Welcome und neue Felder der Übersicht, die ein Modul selbst anmeldet (modules/<name>/vertrag.json),
+// nimmt er hin; die prüft test/modulvertrag-test.js (Issue #157, Schritt 1c). Fehlende oder geänderte Zeilen und Werte meldet er weiter.
 // Eine gewollte Änderung nimmt die Vergleichsdatei im selben PR neu auf. ERLAUBT nur für Ausnahmen; ein Muster, das nichts mehr
 // trifft, ist ein Fehler.
 // Attrappen: ws, axios, readline; Math.random fest auf 0 (Textvarianten). Eigenes Arbeitsverzeichnis.
@@ -254,7 +256,9 @@ async function record() {
 
 // Reine Tagesdaten („26.11.<periode>“) hängen am Tag des Laufs, weil die Attrappen relativ zu jetzt rechnen
 // (z. B. Video vor 3 Tagen); beim Vergleich auf beiden Seiten ersetzen, die Aufnahme bleibt unverändert.
-const withoutDay = x => String(x).replace(/\b\d{1,2}\.\d{1,2}\.<periode>/g, '<tag>');
+const withoutDay = x => String(x).replace(/\b\d{1,2}\.\d{1,2}\.<periode>/g, '<tag>')
+  // Zähler der Twitch-Anfragen in der Übersicht: Jede Anfrage selbst steht unter outgoing; der Zähler änderte sich mit jedem neuen Abo
+  .replace(/(twitch_api\.(?:startup_used|last_minute|waited|queued))=\d+/g, '$1=#');
 
 // Unterschiede als Multimengen je Abschnitt
 function multisetDiff(name, a = [], b = [], out) {
@@ -263,6 +267,26 @@ function multisetDiff(name, a = [], b = [], out) {
   for (const [x, n] of ca) for (let i = 0; i < n - (cb.get(x) || 0); i++) out.push(`${name}: fehlt ${x}`);
   for (const [x, n] of cb) for (let i = 0; i < n - (ca.get(x) || 0); i++) out.push(`${name}: neu ${x}`);
 }
+// Neu hinzugekommen und von einem Modul angemeldet (modules/<name>/vertrag.json): Hilfezeilen, Zeilen nach dem Welcome, Felder der
+// Übersicht. Solche Zugänge meldet der Golden Master nicht, damit ein neues Modul keine zentrale Datei ändert (Issue #157, Schritt 1c).
+function moduleAddition() {
+  const dir = path.join(path.dirname(serverPath), 'modules');
+  const mods = fs.readdirSync(dir).filter(d => fs.existsSync(path.join(dir, d, 'vertrag.json'))).map(d => JSON.parse(fs.readFileSync(path.join(dir, d, 'vertrag.json'), 'utf8')));
+  const digits = l => String(l).replace(/\d+/g, '#');
+  const lines = new Set(mods.flatMap(m => [...m.help, ...m.welcomeLog]).map(digits));
+  const fields = new Set(mods.flatMap(m => [m.name, ...m.statusFields, ...m.overviewFields]));
+  const subs = new Set(mods.flatMap(m => m.subscriptions.map(x => `${x.type}@${x.version}`)));
+  const overview = 'GET /api/admin/overview';
+  return d => {
+    let m = /^logs: neu (.*)$/.exec(d);
+    if (m) return lines.has(digits(m[1]));
+    m = /^outgoing: neu POST \/helix\/eventsub\/subscriptions +(\{.*\})$/.exec(d);   // neues Abo eines Moduls
+    if (m) { try { const b = JSON.parse(m[1]); return subs.has(`${b.type}@${b.version}`); } catch { return false; } }
+    m = new RegExp(`^http: neu ${overview} (.*)$`).exec(d);
+    return Boolean(m) && fields.has(m[1].split(/[.=[]/)[0]);
+  };
+}
+
 function differences(base, now) {
   const out = [];
   multisetDiff('outgoing', base.outgoing, now.outgoing, out);
@@ -292,7 +316,8 @@ function differences(base, now) {
   } else {
     const base = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
     const diffs = differences(base, snap);
-    const unexpected = diffs.filter(d => !ERLAUBT.some(e => e.muster.test(d)));
+    const isModuleAddition = moduleAddition();
+    const unexpected = diffs.filter(d => !ERLAUBT.some(e => e.muster.test(d)) && !isModuleAddition(d));
     const stale = ERLAUBT.filter(e => !diffs.some(d => e.muster.test(d))).map(e => String(e.muster));
     check('G2 Keine unerwartete Abweichung gegenüber test/vertrag/golden-basis.json (ausgehende Anfragen, Chat-Texte, Leseendpunkte, Laufzeitdateien, Logzeilen)', unexpected.length === 0, unexpected.slice(0, 12).join(' | '));
     check('G3 Jede erlaubte Abweichung tritt auch auf (Liste ERLAUBT ist aktuell)', stale.length === 0, stale.join(' | '));

@@ -1,0 +1,123 @@
+{
+  "name": "predictions",
+  "role": "zusatz",
+  "middleware": false,
+  "routes": {
+    "widget": [
+      "GET /api/twitch/prediction/current",
+      "GET /api/twitch/poll/current",
+      "POST /api/twitch/poll/start"
+    ],
+    "admin": [
+      "POST /api/admin/chat/results"
+    ]
+  },
+  "help": [
+    " results show | results <prediction|poll> on|off - Ergebniszeilen für Wette/Abstimmung über den Server"
+  ],
+  "consoleCommands": [
+    "results"
+  ],
+  "chatCommands": [],
+  "eventsub": [
+    "channel.poll.begin",
+    "channel.poll.end",
+    "channel.poll.progress",
+    "channel.prediction.begin",
+    "channel.prediction.end",
+    "channel.prediction.lock",
+    "channel.prediction.progress"
+  ],
+  "subscriptions": [
+    {
+      "type": "channel.poll.begin",
+      "version": "1",
+      "condition": [
+        "broadcaster_user_id"
+      ]
+    },
+    {
+      "type": "channel.poll.end",
+      "version": "1",
+      "condition": [
+        "broadcaster_user_id"
+      ]
+    },
+    {
+      "type": "channel.poll.progress",
+      "version": "1",
+      "condition": [
+        "broadcaster_user_id"
+      ]
+    },
+    {
+      "type": "channel.prediction.begin",
+      "version": "1",
+      "condition": [
+        "broadcaster_user_id"
+      ]
+    },
+    {
+      "type": "channel.prediction.end",
+      "version": "1",
+      "condition": [
+        "broadcaster_user_id"
+      ]
+    },
+    {
+      "type": "channel.prediction.lock",
+      "version": "1",
+      "condition": [
+        "broadcaster_user_id"
+      ]
+    },
+    {
+      "type": "channel.prediction.progress",
+      "version": "1",
+      "condition": [
+        "broadcaster_user_id"
+      ]
+    }
+  ],
+  "welcomeLog": [
+    "channel.poll.begin-Subscription aktiv",
+    "channel.poll.progress-Subscription aktiv",
+    "channel.poll.end-Subscription aktiv",
+    "channel.prediction.begin-Subscription aktiv",
+    "channel.prediction.progress-Subscription aktiv",
+    "channel.prediction.lock-Subscription aktiv",
+    "channel.prediction.end-Subscription aktiv"
+  ],
+  "events": [
+    "broadcaster.login"
+  ],
+  "effectTypes": [],
+  "switchable": null,
+  "chatFeatures": {
+    "prediction": {
+      "name": "Wett-Ergebnis",
+      "sender": "broadcaster"
+    },
+    "poll": {
+      "name": "Abstimmungs-Ergebnis",
+      "sender": "broadcaster"
+    }
+  },
+  "quiet": [
+    {
+      "paths": [
+        "/api/twitch/prediction/current",
+        "/api/twitch/poll/current"
+      ],
+      "prefixes": [],
+      "getOnly": true
+    }
+  ],
+  "hooks": [
+    "overviewFields"
+  ],
+  "statusFields": [],
+  "overviewFields": [
+    "chat_results"
+  ]
+}

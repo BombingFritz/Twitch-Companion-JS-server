@@ -1,0 +1,106 @@
+{
+  "name": "effects",
+  "role": "zusatz",
+  "middleware": false,
+  "routes": {
+    "widget": [
+      "GET /api/homeassistant/events",
+      "GET /api/effects/mode"
+    ],
+    "admin": [
+      "POST /api/admin/effects/mode"
+    ]
+  },
+  "help": [
+    " events show                - Letzte 10 Follow/Sub/Gift-Ereignisse anzeigen",
+    " effects mode <auto|off>   - Effekte ein- bzw. ausschalten",
+    " effects show               - Aktuellen Effekt-Modus & Queue-Status anzeigen"
+  ],
+  "consoleCommands": [
+    "events",
+    "effects"
+  ],
+  "chatCommands": [],
+  "eventsub": [
+    "channel.chat.notification",
+    "channel.follow",
+    "channel.subscribe",
+    "channel.subscription.gift",
+    "channel.subscription.message"
+  ],
+  "subscriptions": [
+    {
+      "type": "channel.chat.notification",
+      "version": "1",
+      "condition": [
+        "broadcaster_user_id",
+        "user_id"
+      ]
+    },
+    {
+      "type": "channel.follow",
+      "version": "2",
+      "condition": [
+        "broadcaster_user_id",
+        "moderator_user_id"
+      ]
+    },
+    {
+      "type": "channel.subscribe",
+      "version": "1",
+      "condition": [
+        "broadcaster_user_id"
+      ]
+    },
+    {
+      "type": "channel.subscription.gift",
+      "version": "1",
+      "condition": [
+        "broadcaster_user_id"
+      ]
+    },
+    {
+      "type": "channel.subscription.message",
+      "version": "1",
+      "condition": [
+        "broadcaster_user_id"
+      ]
+    }
+  ],
+  "welcomeLog": [
+    "channel.subscribe-Subscription aktiv",
+    "channel.subscription.gift-Subscription aktiv",
+    "channel.subscription.message-Subscription aktiv",
+    "Chat-Notification-Subscription aktiv (löst Sub-/Gift-Effekte aus, sobald die Meldung im Chat erscheint)",
+    "Follow-Subscription aktiv"
+  ],
+  "events": [],
+  "effectTypes": [
+    {
+      "type": "follow",
+      "silent": false
+    },
+    {
+      "type": "gift",
+      "silent": false
+    },
+    {
+      "type": "sub",
+      "silent": false
+    }
+  ],
+  "switchable": null,
+  "chatFeatures": {},
+  "quiet": [],
+  "hooks": [
+    "overviewFields",
+    "statusFields"
+  ],
+  "statusFields": [
+    "effect_mode",
+    "effect_queue_length"
+  ],
+  "overviewFields": [
+    "recent_effects"
+  ]
+}
