@@ -194,7 +194,7 @@ async function alleHerkuenfte() {
 
 // Offene Live-Log-Verbindung: sammelt alle Ereignisse in events.
 function openLogStream() {
-  const stream = { events: [], status: null, close: () => {} };
+  const stream = { events: [], status: null, ended: false, close: () => {} };
   const req = http.get({ host: '127.0.0.1', port: PORT, path: LOG_STREAM }, res => {
     stream.status = res.statusCode;
     stream.type = res.headers['content-type'];
@@ -210,6 +210,7 @@ function openLogStream() {
         if (event) stream.events.push({ event, data: JSON.parse(data) });
       }
     });
+    res.on('end', () => { stream.ended = true; });   // der Server hat die Verbindung beendet
   });
   req.on('error', () => {});
   stream.close = () => req.destroy();
@@ -1259,6 +1260,10 @@ async function serverBeenden() {
   await sleep(EXIT_WAIT_MS);   // bewusst fest: geprüft wird, dass der Server nicht bzw. genau einmal endet
   check('D9 Keine dieser Anfragen beendet den Server', exits.length === 0, JSON.stringify(exits));
 
+  // Früherer Fehler (10.12.2026): Mit offenem Live-Log (die Webkonsole hält es immer offen) stürzte das Beenden ab, weil das HTTP-Protokoll
+  // an die eben beendete Live-Log-Verbindung schrieb („write after end“). Ein Absturz beendet hier den Testprozess ohne FAIL-Zeilen.
+  const live = openLogStream();
+  await waitFor(() => live.events.some(e => e.event === 'hello'));
   r = await request(SHUTDOWN, { Origin: OWN[0], ...JSON_TYPE }, 'POST', '{}');
   const d = JSON.parse(r.body);
   check('D10 Beenden: Antwort mit Prozess-ID und Uhrzeit', r.status === 200 && d.ok === true && d.pid === process.pid && !Number.isNaN(Date.parse(d.at)), r.body);
@@ -1268,6 +1273,7 @@ async function serverBeenden() {
   await sleep(EXIT_WAIT_MS);   // bewusst fest: geprüft wird, dass der Server nicht bzw. genau einmal endet
   check('D13 Der Server endet genau einmal mit Code 0', JSON.stringify(exits) === '[0]', JSON.stringify(exits));
   check('D14 Das Ende steht in der Konsole', logs.some(l => l.includes(`[Webkonsole] Server wird beendet (PID ${process.pid})`)));
+  check('D15 Offenes Live-Log: vom Server beendet, kein Absturz', live.ended, JSON.stringify({ ended: live.ended, events: live.events.length }));
 }
 
 async function serverNeustart() {
@@ -1275,6 +1281,8 @@ async function serverNeustart() {
   check('E1 Mit AuthServer.cmd: can_restart ist true', JSON.parse(r.body).can_restart === true, r.body);
   r = await request(RESTART, JSON_TYPE, 'POST', '{}');
   check('E2 POST ohne Herkunft: 403', r.status === 403, String(r.status));
+  const live = openLogStream();   // wie die Webkonsole; früherer Fehler siehe serverBeenden (D15)
+  await waitFor(() => live.events.some(e => e.event === 'hello'));
   r = await request(RESTART, { Origin: OWN[1], ...JSON_TYPE }, 'POST', '{}');
   const d = JSON.parse(r.body);
   check('E3 Neustart: Antwort mit Prozess-ID und Uhrzeit', r.status === 200 && d.ok === true && d.pid === process.pid && !Number.isNaN(Date.parse(d.at)), r.body);
@@ -1283,6 +1291,7 @@ async function serverNeustart() {
   await sleep(EXIT_WAIT_MS);   // bewusst fest: geprüft wird, dass der Server nicht bzw. genau einmal endet
   check('E5 Der Server endet genau einmal mit Code 75', JSON.stringify(exits) === '[75]', JSON.stringify(exits));
   check('E6 Der Neustart steht in der Konsole', logs.some(l => l.includes(`[Webkonsole] Server wird neu gestartet (PID ${process.pid})`)));
+  check('E7 Offenes Live-Log: vom Server beendet, kein Absturz, Exit-Code 75 bleibt', live.ended, JSON.stringify({ ended: live.ended, events: live.events.length }));
 }
 
 // Unbehandelte asynchrone Fehler (ADR 0027, Nachtrag, Abschnitt 10): Ohne Fänger hätte schon die erste Ablehnung

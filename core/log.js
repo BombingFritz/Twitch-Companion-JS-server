@@ -3,6 +3,7 @@
 'use strict';
 const fs = require('fs');
 const util = require('util');
+const { writeSse } = require('../lib/sse');
 
 // Werte, die im Live-Log nie erscheinen dürfen: Secrets, die Webhook-Adresse samt Host und Webhook-ID
 function redactedValues({ secrets = [], webhookUrl, loopbackHostnames = [] }) {
@@ -52,8 +53,9 @@ function createLog({ redactions = [], redactedText, privateAddressText, bufferLi
     }
   }
 
+  // Nur auf noch offene Live-Log-Verbindungen (lib/sse.js): beim Beenden steht eine eben beendete noch in clients
   function writeEntry(res, entry) {
-    res.write(`event: line\ndata: ${JSON.stringify(entry)}\n\n`);
+    writeSse(res, `event: line\ndata: ${JSON.stringify(entry)}\n\n`);
   }
 
   function record(level, args) {

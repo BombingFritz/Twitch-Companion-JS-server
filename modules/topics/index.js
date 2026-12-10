@@ -4,7 +4,7 @@
 const fs = require('fs');
 const express = require('express');
 const { createTopics } = require('../../lib/topics');
-const { createSsePinger } = require('../../lib/sse');
+const { createSsePinger, writeSse } = require('../../lib/sse');
 
 const TOPICS_FILE = './topics.json';              // Themenliste und Anzeige-Einstellungen; Fortschritt nur im Arbeitsspeicher
 const TOPICS_AUTO_HIDE_MS = 5000;                 // so lange bleibt die fertige Liste stehen
@@ -43,7 +43,7 @@ function createTopicsModule(ctx) {
 
   function broadcast(state) {
     const frame = `event: state\ndata: ${JSON.stringify(state)}\n\n`;
-    for (const client of clients) client.res.write(frame);
+    for (const client of clients) writeSse(client.res, frame);   // nicht auf schon beendete Verbindungen (stop())
   }
 
   const topics = createTopics({

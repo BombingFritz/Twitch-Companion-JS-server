@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Fixed
+- Neustart und Beenden aus der Webkonsole stürzten seit #174 ab („write after end“, Exit 1 statt 75), weil das HTTP-Protokoll an die eben beendete Live-Log-Verbindung schrieb. Ereignisströme schreiben jetzt nur noch auf offene Verbindungen (`writeSse` in `lib/sse.js`: Live-Log, Topics, Chat-Brücke, BdU); der BdU-Chat nimmt nach `stop()` keine Anfragen mehr an. Tests `admin-test server-beenden` D15 und `server-neustart` E7 mit offenem Live-Log, `lebenszyklus-test` mit echtem Live-Log. Eintrag in `docs/BUGS.md`.
 - Stream-Kartei: Ist der Stand nach einem Neustart schon so auf der Website, steht das jetzt im Log („Stand unverändert gegenüber der Website – nichts hochgeladen“). Bisher endete „RimWorld-Stand angenommen … Veröffentlichung jetzt“ ohne weitere Zeile. Test T1b.
 - Konsolenhilfe: `effects mode` und `help` stehen in derselben Spalte wie die übrigen Befehle.
 
