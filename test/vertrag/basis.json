@@ -14,8 +14,7 @@
     "GET /login",
     "GET /login-bot",
     "GET /callback",
-    "GET /token",
-    "GET /api/deck"
+    "GET /token"
   ],
   "subscriptions": [
     {

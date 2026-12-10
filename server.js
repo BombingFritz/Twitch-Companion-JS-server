@@ -36,6 +36,7 @@ const { createRaidModule } = require('./modules/raid');
 const { createStatsModule } = require('./modules/stats');
 const { createAdminModule, ADMIN_PAGE_PATH } = require('./modules/admin');
 const { createClientsModule } = require('./modules/clients');
+const { createDeckModule, DECK_PATH } = require('./modules/deck');
 const { isCountedChatter } = require('./lib/stats');
 
 const app = express();
@@ -66,8 +67,6 @@ const MODULE_OFF_TEXT = {};   // Hinweis beim Ausschalten, sonst: Befehle im Cha
 
 // Stream-Kartei (ADR 0026, docs/specs/stream-kartei.md): Modul modules/kartei (ADR 0027), Konstanten dort
 
-// Stream-Deck-Anbindung (ADR 0020, docs/specs/stream-deck.md); Intro-Topics ist ein Modul (modules/topics, ADR 0027)
-const DECK_PATH = '/api/deck';
 
 // !privat (ADR 0022): Modul modules/privacy (ADR 0027), Konstanten dort; PRIVACY_ANON_NAME kommt von dort auch für die Statistik
 
@@ -275,7 +274,13 @@ moduleHost.add(createTopicsModule({
   isLocalWidgetRequest,
   requireAdminWrite,
   adminJsonLimit: ADMIN_JSON_LIMIT,
-  deckPath: DECK_PATH,
+  deckPath: DECK_PATH,   // still im HTTP-Protokoll wie die Topics-Endpunkte (Spec intro-topics.md)
+}));
+// Stream-Deck-Übersicht GET /api/deck (ADR 0020, Issue #157 Schritt 3)
+moduleHost.add(createDeckModule({
+  state,
+  isLocalWidgetRequest,
+  version: APP_VERSION,
 }));
 // Sub-Goal (ADR 0027, Schritt 3d, Pilot für EventSub-Anmeldung durch Module)
 moduleHost.add(createSubgoalModule({
@@ -439,19 +444,6 @@ moduleHost.add(createAdminModule({
 // Kennung, die bei allen Endpunkten mithört); danach Login und Token (core/auth.js)
 moduleHost.mountRoutes(app, 'widget');
 auth.routes(app);   // /login, /login-bot, /callback, /token
-
-// Übersicht für das Stream-Deck-Plugin (docs/specs/stream-deck.md)
-app.get(DECK_PATH, (req, res) => {
-  if (!isLocalWidgetRequest(req, DECK_PATH)) return res.status(403).json({ ok: false, error: 'Nur für lokale Aufrufe über localhost oder 127.0.0.1' });
-  res.json({
-    server: 'twitch-companion-js-server',
-    version: APP_VERSION,
-    actions: {
-      topics: { enabled: Boolean(state.isEnabled('topics')) },
-      clip: { enabled: false, stream_live: state.isLive() },   // folgt mit Fahrplan-Schritt 7
-    },
-  });
-});
 
 // ═══════════════════════════════════════════════════════════════════
 // WEBKONSOLE – nur am Streaming-PC (ADR 0018, docs/specs/webkonsole.md)
