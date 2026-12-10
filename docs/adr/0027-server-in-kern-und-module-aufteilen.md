@@ -55,7 +55,7 @@
   - die Module in fester Reihenfolge anmelden
   - den Server starten
 
-  Ziel: unter 200 Zeilen.
+  Ziel: unter 200 Zeilen. Am 10.12.2026 neu gefasst als prüfbare Regeln statt einer Zeilenzahl, siehe Nachtrag „Z3 neu gefasst“ am Ende.
 - **Kern** (`core/`): was jede Funktion braucht und was ohne Module laufen muss.
 
 | Datei | Inhalt |
@@ -516,3 +516,13 @@ Ergänzt „Während des Umbaus“:
 - Von Claude festgelegt: Die Rolle steht im Modul (`role`, Vorgabe `zusatz`), der Modul-Host lehnt ein abschaltbares Basismodul ab. Module, die bei allen Anfragen mithören, nutzen den Haken `middleware`; der Host hängt ihn vor allen Widget-Routen ein. Damit zählt die Reihenfolge der Anmeldung nirgends mehr. Eine Rolle „früh“ oder „spät“ für die Reihenfolge gibt es bewusst nicht, weil kein Modul vom anderen abhängt.
 
 **Vergleichsdatei je Modul (Issue #157, Schritt 1c), von Claude festgelegt:** Was ein Modul anmeldet, steht in `modules/<name>/vertrag.json` und wird ohne Server geprüft. Die zentralen Vergleichstests prüfen nur Kern und `server.js`; der Golden Master meldet weiter jede fehlende oder geänderte Zeile und jeden geänderten Wert, nimmt aber neue Zeilen, Abos und Felder hin, die ein Modul angemeldet hat. Damit ist Ziel Z2 für Testdateien erreicht: Die Probe mit einem neuen Modul änderte nur dessen Ordner und die Anmeldung in `server.js`.
+
+**Z3 neu gefasst (Nutzer, 10.12.2026, Issue #157, Schritt 3):** Das Ziel aus Abschnitt 1 bleibt: `server.js` setzt nur zusammen. Statt „unter 200 Zeilen“ gelten drei prüfbare Regeln:
+1. **Keine eigene Logik:** `server.js` deklariert keine Funktionen und hängt keine eigenen Routen oder Ereignisempfänger ein. Pfeilfunktionen sind nur erlaubt, um Dienste miteinander zu verbinden, etwa `isLive: () => stats.session.snapshot().status === 'live'`. Der Rückruf von `listen` gehört zum Start.
+2. **Kein Aufruf einzelner Module:** Die Rückgabe von `moduleHost.add(…)` wird nicht aufbewahrt. Was ein Modul beim Start, in einer Logzeile oder in der Übersicht beitragen will, meldet es über einen Haken an.
+3. **Ein neues Modul** braucht in `server.js` nur seine `require`-Zeile und seinen Anmeldeblock `moduleHost.add(create…Module({ … }))`.
+
+Die Zeilenzahl wird weiter gemessen, aber nur zur Information. Nach Schritt 3 werden es voraussichtlich 400 bis 450 Zeilen sein: Aufbau des Kerns und Anmeldung der Module, jedes mit seinem eigenen `ctx`.
+- **Grund:** Die Messung vom 10.12.2026 (612 Zeilen) zeigt, was nach Schritt 3 bleibt: Aufbau des Kerns (rund 135 Zeilen) und Anmeldung der Module (rund 170 Zeilen). Ein Modul bekommt in `ctx` nur, was es braucht (AGENTS.md), und das kostet Zeilen. Unter 200 käme man nur, wenn diese Verdrahtung in weitere Dateien wandert. Unabhängiger würden die Module dadurch nicht.
+- **Verworfen:** unter 200 Zeilen durch `core/kern.js` (Aufbau des Kerns) und `modules/index.js` (Liste der Module). Das verschiebt die Verdrahtung nur, und man muss an einer Stelle mehr suchen.
+- **Prüfung:** Der Architekturtest prüft die drei Regeln, sobald Schritt 3 umgesetzt ist. Vorher schlüge er an: Kategorie, Chat-Abo, `/api/deck`, Hilfsfunktionen und Startanzeige stehen noch in `server.js`, und `server.js` ruft die Module UBOAT und Kartei direkt auf.

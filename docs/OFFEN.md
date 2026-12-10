@@ -39,7 +39,7 @@ Issues: Sicherheitsprüfung #57, Datenschutz #58.
   - benanntes Einhängen der Module in `server.js` abbauen, damit Module weggelassen werden können
   - Vergleichstests je Modul statt gegen `5e44516`, damit eine neue Funktion keine zentralen Testdaten ändert
   - Modultests ohne Server
-  - `server.js` von 715 auf unter 200 Zeilen: Kategorie, Chat-Abo, `/api/deck`, Startanzeige
+  - `server.js` nur Zusammensetzung (Z3, am 10.12.2026 in ADR 0027 neu gefasst): Kategorie, Chat-Abo, `/api/deck`, Startanzeige in Kern oder Module, kein direkter Aufruf einzelner Module
   - Timer und SSE-Pings aller Module zwischen `start()` und `stop()`
 - **Zwischenstände der Abstimmung** (Stream 20.11.2026): SpargelPoll zeigte zeitweise andere Stände als Twitch, das Endergebnis stimmte. Möglich sind Verzögerung von Twitch und Widget oder ein älteres `channel.poll.progress`, das der Server für dieselbe Abstimmung ohne Prüfung der Reihenfolge übernimmt (`lib/live-state.js`, `accept`) [UNGEKLÄRT]. Im Teststream beobachten (#96); Schutz und Diagnose vorgeschlagen.
 - **`events.json`:** wird bei jedem Effekt geschrieben, die Übersicht der Webkonsole liest die Datei alle 5 s. Im Arbeitsspeicher halten und gebündelt schreiben (Projektordner in der Cloud).

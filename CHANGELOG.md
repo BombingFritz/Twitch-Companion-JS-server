@@ -9,6 +9,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 - Konsolenhilfe: `effects mode` und `help` stehen in derselben Spalte wie die übrigen Befehle.
 
 ### Changed
+- Ziel Z3 aus ADR 0027 neu gefasst (Entscheidung des Nutzers, Issue #157): `server.js` setzt nur zusammen. Geprüft wird das mit drei Regeln statt „unter 200 Zeilen“: keine eigene Logik, kein Aufruf einzelner Module, ein neues Modul braucht nur `require` und Anmeldeblock (Nachtrag in ADR 0027).
 - Modultests ohne Gesamtserver, fünfter und letzter Teil (Issue #157, Schritt 2): UBOAT-Soldbuch mit erzeugten Spielständen (U1–U16) und Stream-Kartei mit GitHub-Attrappe und echtem UBOAT-Modul als Quelle (K1–K14, auch der Neustart aus #163). Damit hat jedes Modul einen Test ohne Gesamtserver; die Verbraucher-Kennung hatte ihn schon (`test/clients-test.js`).
 - Modultests ohne Gesamtserver, vierter Teil (Issue #157, Schritt 2): BdU-Chat (B1–B14, auch Funkstille und „gescheiterte Anfrage zählt nicht“) und Webkonsole (A1–A13, auch Beenden mit Attrappe für `process.exit`).
 - Modultests ohne Gesamtserver, dritter Teil (Issue #157, Schritt 2): Effekte (E1–E11), Statistik mit dem echten Statistik-Dienst (T1–T12) und Intro-Topics (O1–O18).
