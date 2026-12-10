@@ -5,6 +5,7 @@
 'use strict';
 const express = require('express');
 const chatBridge = require('../../lib/chat-bridge');
+const { createSsePinger } = require('../../lib/sse');
 
 const CHAT_BRIDGE_STREAM_PATH = '/api/chat/stream';
 const CHAT_BRIDGE_SEND_PATH = '/api/chat/send';
@@ -29,7 +30,8 @@ const CHAT_BRIDGE_FEATURES = {
 //      excludedChatters (Logins, die nicht als Chatter zählen), isCountedChatter(evt) (Regel der Statistik, ADR 0019),
 //      serverCommands() (Chat-Befehle von server.js und den Modulen: gehen nicht an Verbraucher)
 function createChatBridgeModule(ctx) {
-  const clients = [];               // {res, client, commands, prefixes, ping, connectedAt}
+  const clients = [];               // {res, client, commands, prefixes, connectedAt}
+  const pinger = createSsePinger({ targets: () => clients.map(c => c.res), intervalMs: CHAT_BRIDGE_PING_MS });   // start()/stop()
   const lastSend = new Map();       // feature -> Zeitpunkt des letzten Versands
   const featureKeys = Object.keys(CHAT_BRIDGE_FEATURES);
 
@@ -111,11 +113,9 @@ function createChatBridgeModule(ctx) {
       const client = { res, ...sub, connectedAt: Date.now() };
       const bot = ctx.loadBotConfig();
       writeEvent(client, 'hello', { server: 'twitch-companion-js-server', version: ctx.version, client: sub.client, commands: sub.commands, prefixes: sub.prefixes, botLogin: bot ? bot.bot_login : null });
-      client.ping = setInterval(() => res.write(': ping\n\n'), CHAT_BRIDGE_PING_MS);
       clients.push(client);
       console.log(`[Chat-Brücke] ${sub.client} verbunden (${[...sub.commands, ...sub.prefixes.map(p => `${p}…`)].join(', ')}; verbunden: ${clients.length})`);
       req.on('close', () => {
-        clearInterval(client.ping);
         const i = clients.indexOf(client);
         if (i >= 0) clients.splice(i, 1);
         console.log(`[Chat-Brücke] ${sub.client} getrennt (verbunden: ${clients.length})`);
@@ -162,6 +162,9 @@ function createChatBridgeModule(ctx) {
       },
     },
     // Wer gerade verbunden ist, für das Licht in der Webkonsole (Name und Version folgen mit #70)
+    // Lebenszeichen auf allen Verbindungen; stop() beendet sie (ADR 0027, Abschnitt 7)
+    start: () => pinger.start(),
+    stop: () => pinger.stop(),
     overviewFields: () => ({ chat_bridge: { clients: clients.map(c => ({ client: c.client, connectedAt: new Date(c.connectedAt).toISOString() })) } }),
   };
 }

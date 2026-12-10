@@ -51,7 +51,7 @@ function createStatsService(ctx) {
   });
 
   const counters = createStats({ enabled: c.STATS_ENABLED, stream: session });
-  setInterval(() => session.tick(), c.STREAM_TICK_MS).unref();
+  let tickTimer = null;   // Takt der Stream-Session (Speichern, Fristen, Zuschauerminuten); zwischen start() und stop()
   session.ensureArchived();   // z. B. wenn der Abschluss vor dem Speichern des Berichts endete
 
   return {
@@ -60,6 +60,9 @@ function createStatsService(ctx) {
     snapshot: counters.snapshot,
     session,    // Stream-Ablauf: onOnline, onOffline, noteChatter, snapshot, … (lib/stream-session.js)
     reports,    // abgeschlossene Streams: list, text, remove, anonymize, … (lib/stream-reports.js)
+    // Lebenszyklus (ADR 0027, Abschnitt 7; Issue #157, Schritt 4): bis hier lief der Takt ab dem Erzeugen bis zum Ende des Prozesses
+    start() { if (!tickTimer) tickTimer = setInterval(() => session.tick(), c.STREAM_TICK_MS); },   // ohne unref: stop() muss ihn beenden (lebenszyklus-test)
+    stop() { if (tickTimer) { clearInterval(tickTimer); tickTimer = null; } },
   };
 }
 

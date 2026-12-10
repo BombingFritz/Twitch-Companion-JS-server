@@ -4,6 +4,7 @@
 const fs = require('fs');
 const express = require('express');
 const { createTopics } = require('../../lib/topics');
+const { createSsePinger } = require('../../lib/sse');
 
 const TOPICS_FILE = './topics.json';              // Themenliste und Anzeige-Einstellungen; Fortschritt nur im Arbeitsspeicher
 const TOPICS_AUTO_HIDE_MS = 5000;                 // so lange bleibt die fertige Liste stehen
@@ -20,6 +21,7 @@ function createTopicsModule(ctx) {
   const isEnabled = () => ctx.state.isEnabled(KEY);
   let debug = false;                       // Testschalter "topics debug on": Topic-Effekte und Tastendrücke erscheinen im Log
   const clients = [];                      // offene Events-Verbindungen (Widgets, Stream-Deck-Plugin)
+  const pinger = createSsePinger({ targets: () => clients.map(c => c.res), intervalMs: TOPICS_SSE_PING_MS });   // start()/stop()
 
   function debugLog(message) {
     if (debug) console.log(`[Topics] ${message}`);
@@ -93,11 +95,9 @@ function createTopicsModule(ctx) {
       res.write('retry: 5000\n\n');
       res.write(`event: state\ndata: ${JSON.stringify(topics.getState())}\n\n`);
       const client = { res, origin: req.headers.origin || '-' };
-      client.ping = setInterval(() => res.write(': ping\n\n'), TOPICS_SSE_PING_MS);
       clients.push(client);
       debugLog(`Widget/Plugin verbunden (Herkunft: ${client.origin}, verbunden: ${clients.length})`);
       req.on('close', () => {
-        clearInterval(client.ping);
         const i = clients.indexOf(client);
         if (i >= 0) clients.splice(i, 1);
         debugLog(`Widget/Plugin getrennt (verbunden: ${clients.length})`);
@@ -205,6 +205,9 @@ function createTopicsModule(ctx) {
       debug: () => debug,
     },
     showsSilentEffects: () => debug,
+    // Lebenszeichen auf allen Verbindungen; stop() beendet sie (ADR 0027, Abschnitt 7)
+    start: () => pinger.start(),
+    stop: () => pinger.stop(),
     overview: () => {
       const { visible, step, total, complete, current } = topics.getState();
       return { visible, step, total, complete, current, clients: clients.length };

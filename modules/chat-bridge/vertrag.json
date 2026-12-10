@@ -47,7 +47,9 @@
     }
   ],
   "hooks": [
-    "overviewFields"
+    "overviewFields",
+    "start",
+    "stop"
   ],
   "statusFields": [],
   "overviewFields": [

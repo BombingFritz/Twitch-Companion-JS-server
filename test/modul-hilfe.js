@@ -149,7 +149,7 @@ function createHarness() {
     // Ereignisstrom (SSE): sammelt { event, data } bis close()
     function sse(p, headers = {}) {
       const got = [];
-      let status = null;
+      let status = null, ended = false;
       const req = http.get({ host: '127.0.0.1', port, path: p, headers, agent: false }, r => {
         status = r.statusCode;
         let buf = ''; r.setEncoding('utf8');
@@ -162,9 +162,10 @@ function createHarness() {
             if (ev) { let parsed = data ? data[1] : null; try { parsed = JSON.parse(parsed); } catch { /* Text */ } got.push({ event: ev[1], data: parsed }); }
           }
         });
+        r.on('end', () => { ended = true; });   // der Server hat die Verbindung beendet
       });
       req.on('error', () => {});
-      return { events: got, status: () => status, of: name => got.filter(e => e.event === name).map(e => e.data), close: () => req.destroy() };
+      return { events: got, status: () => status, ended: () => ended, of: name => got.filter(e => e.event === name).map(e => e.data), close: () => req.destroy() };
     }
 
     // EventSub-Nachricht an die Empfänger, der Reihe nach wie core/eventsub.js; Fehler eines Empfängers wie dort nur im Log
@@ -192,13 +193,18 @@ function createHarness() {
     };
   }
 
-  async function done() {
+  // Ergebnis ausgeben, Server schließen und aufräumen, ohne den Prozess zu beenden (Test „Prozess endet nach stop() von selbst“)
+  function finish() {
     for (const s of servers) s.close();
-    console.log = realLog;
+    console.log = console.warn = console.error = console.info = realLog;
     for (const x of results) realLog(`${x.ok ? 'OK  ' : 'FAIL'} ${x.name}${x.ok ? '' : `  -> ${x.info}`}`);
     process.chdir(os.tmpdir());
     try { fs.rmSync(work, { recursive: true, force: true }); } catch { /* egal */ }
-    process.exit(results.length && results.every(x => x.ok) ? 0 : 1);
+    return results.length > 0 && results.every(x => x.ok);
+  }
+
+  async function done() {
+    process.exit(finish() ? 0 : 1);
   }
 
   return {
@@ -209,7 +215,7 @@ function createHarness() {
     readJson: f => JSON.parse(fs.readFileSync(path.join(work, f), 'utf8')),
     writeJson: (f, v) => fs.writeFileSync(path.join(work, f), JSON.stringify(v)),
     logsSince: n => logs.slice(n),
-    check, waitFor, sleep, mount, chatEvent, done,
+    check, waitFor, sleep, mount, chatEvent, done, finish,
   };
 }
 

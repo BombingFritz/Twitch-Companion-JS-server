@@ -3,6 +3,7 @@
 // Die Antwort selbst erzeugt das Enigma-Widget mit seiner KI und seinem Kontext.
 'use strict';
 const express = require('express');
+const { createSsePinger } = require('../../lib/sse');
 
 const BDU_COMMAND = '!bdu';
 const BDU_MAX_INPUT_CHARS = 200;                  // Text nach "!BdU" wird darauf gekürzt
@@ -31,6 +32,7 @@ function formatClock(ts) {
 function createBduModule(ctx) {
   const KEY = 'bdu';                      // Schlüssel des Modul-Schalters und Chat-Funktion für den Absender
   const clients = [];                     // offene Events-Verbindungen der Widgets (zuletzt verbundenes erhält Anfragen)
+  const pinger = createSsePinger({ targets: () => clients.map(c => c.res), intervalMs: BDU_SSE_PING_MS });   // start()/stop()
   const pending = new Map();              // id -> { messageId, userLogin, userKey, acceptedAt, prevLastAcceptedAt, dailyKey, timer }
   const acceptedByUser = new Map();       // user_id -> [Zeitpunkte angenommener Anfragen]
   let lastAcceptedAt = 0;
@@ -221,11 +223,9 @@ function createBduModule(ctx) {
       res.write('retry: 5000\n\n');
       res.write(`event: hello\ndata: ${JSON.stringify({ server: 'twitch-companion-js-server', bduChat: true })}\n\n`);
       const client = { res, connectedAt: Date.now(), origin: req.headers.origin || '-' };
-      client.ping = setInterval(() => res.write(': ping\n\n'), BDU_SSE_PING_MS);
       clients.push(client);
       console.log(`[BdU] Enigma-Widget verbunden (Herkunft: ${client.origin}, verbunden: ${clients.length})`);
       req.on('close', () => {
-        clearInterval(client.ping);
         const i = clients.indexOf(client);
         if (i >= 0) clients.splice(i, 1);
         console.log(`[BdU] Enigma-Widget getrennt (verbunden: ${clients.length})`);
@@ -323,6 +323,9 @@ function createBduModule(ctx) {
     startLines: () => [`BdU-Chat: ${ctx.state.stateLabel(KEY)}`],
     // Für /status und die Webkonsole (Felder bdu_widget_connected, bdu_silence_until; Spec bdu-chat.md).
     // isSilenceActive() räumt eine abgelaufene Funkstille ab, sonst stünde dort die alte Uhrzeit (K9).
+    // Lebenszeichen auf allen Widget-Verbindungen; stop() beendet sie und verwirft offene Anfragen (ADR 0027, Abschnitt 7)
+    start: () => pinger.start(),
+    stop: () => { pinger.stop(); dropPending(); },
     statusFields: () => ({
       bdu_widget_connected: clients.length > 0,
       bdu_silence_until: isSilenceActive() ? (silenceUntil === Infinity ? 'bis Streamstart' : new Date(silenceUntil).toISOString()) : null,

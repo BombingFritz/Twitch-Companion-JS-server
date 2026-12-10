@@ -383,6 +383,7 @@ moduleHost.add(createAdminModule({
     streamSession.flush();
     moduleHost.stop();   // Timer und Dateibeobachtung der Module beenden (ADR 0027, Abschnitt 7)
     auth.stop();         // Prüftimer der Tokens
+    stats.stop();        // Takt der Stream-Session
     clock.stop();        // Messtakt des Zeitversatzes
   },
 }));
@@ -451,8 +452,9 @@ createStart({
   botFeatureLabels,
   startLines: moduleHost.startLines,
   loadTokens,
-  // Zeitversatz alle 10 min (core/clock.js), Prüftimer der Tokens (core/auth.js), Timer und Dateibeobachtung der Module (ADR 0027, Abschnitt 7)
-  services: [clock, auth, moduleHost],
+  // Zeitversatz alle 10 min (core/clock.js), Prüftimer der Tokens (core/auth.js), Takt der Statistik (core/stats.js),
+  // Timer, Lebenszeichen und Dateibeobachtung der Module (ADR 0027, Abschnitt 7)
+  services: [clock, auth, stats, moduleHost],
   connect: () => eventsub.connect(),
   printHelp: () => serverConsole.printHelp(),
 }).listen();
