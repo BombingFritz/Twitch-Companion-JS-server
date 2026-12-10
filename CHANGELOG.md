@@ -9,6 +9,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 - Konsolenhilfe: `effects mode` und `help` stehen in derselben Spalte wie die übrigen Befehle.
 
 ### Changed
+- Modultests ohne Gesamtserver, vierter Teil (Issue #157, Schritt 2): BdU-Chat (B1–B14, auch Funkstille und „gescheiterte Anfrage zählt nicht“) und Webkonsole (A1–A13, auch Beenden mit Attrappe für `process.exit`).
 - Modultests ohne Gesamtserver, dritter Teil (Issue #157, Schritt 2): Effekte (E1–E11), Statistik mit dem echten Statistik-Dienst (T1–T12) und Intro-Topics (O1–O18).
 - Modultests ohne Gesamtserver, zweiter Teil (Issue #157, Schritt 2): Wette und Abstimmung (P1–P21, auch Abstimmung im Auftrag eines Verbrauchers), Sub-Goal (S1–S12) und `!privat` (V1–V7).
 - Modultests ohne Gesamtserver (Issue #157, Schritt 2, erster Teil): `test/modul-hilfe.js` setzt ein Modul allein in den Modul-Host an eine eigene Express-App, mit echtem Twitch-Client und Drosselung über einer HTTP-Attrappe. Erste Tests für Chat-Brücke, Raid und Whitelist in `test/module/`; `npm test` nimmt jede Datei dort von selbst mit.
