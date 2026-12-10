@@ -7,7 +7,8 @@
 const Module = require('module'), path = require('path'), fs = require('fs'), os = require('os'), http = require('http');
 const { EventEmitter } = require('events');
 const { spawnSync } = require('child_process');
-const MODULES = ['topics', 'subgoal', 'bdu', 'uboat', 'whitelist', 'privacy', 'kartei', 'predictions', 'effects', 'chat-bridge', 'raid', 'stats', 'admin'];
+// Nachprüfung 07.12.2026: clients ergänzt; Nachmessung 11.12.2026: deck ergänzt
+const MODULES = ['clients', 'topics', 'deck', 'subgoal', 'bdu', 'uboat', 'whitelist', 'privacy', 'kartei', 'predictions', 'effects', 'chat-bridge', 'raid', 'stats', 'admin'];
 
 if (!process.argv[3]) {
   const server = path.resolve(process.argv[2]);
