@@ -82,6 +82,7 @@ const runs = [
   ['core-test.js', []],
   ['modules-test.js', []],
   ['kanal-test.js', []],   // core/channel.js: Kategorie und Chat-Abo (Issue #157, Schritt 3)
+  ['lebenszyklus-test.js', []],   // Takte und Verbindungen nur zwischen start() und stop(); Prozess endet danach von selbst (Schritt 4)
   ['kern-dienste-test.js', []],
   ['architektur-test.js', []],
   ['vertrag-test.js', []],

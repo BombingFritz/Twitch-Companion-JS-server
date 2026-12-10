@@ -9,6 +9,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 - Konsolenhilfe: `effects mode` und `help` stehen in derselben Spalte wie die übrigen Befehle.
 
 ### Changed
+- Takte und Verbindungen nur noch zwischen `start()` und `stop()` (Issue #157, Schritt 4, Ziel Z14):
+  - **Ereignisströme:** Die Lebenszeichen von Intro-Topics, BdU-Chat, Chat-Brücke und Live-Log laufen als ein Takt je Modul (`lib/sse.js`). Beim Beenden und Neustart aus der Webkonsole schließt der Server die offenen Verbindungen.
+  - **Statistik-Takt:** Der Takt der Statistik startet mit dem Server und endet beim Beenden.
+  - **Test:** neu `lebenszyklus-test`. Nach `stop()` endet der Prozess von selbst.
+  - **Für Widgets:** Ein Lebenszeichen kommt weiter alle 30 s, jetzt für alle Verbindungen gleichzeitig statt je Verbindung ab dem Verbinden.
 - Doku auf den Stand nach Schritt 3 von Issue #157 gebracht:
   - **README:** neuer Abschnitt „Aufbau“; Funktionen seit dem 27.11. ergänzt (Zeitversatz der Uhr, Name und Version der Widgets, Meldungen der Widgets, RimWorld in der Stream-Kartei, Stream-Deck-Übersicht); `docs/VERBRAUCHER.md` in der Liste.
   - **AGENTS.md:** Regel für `server.js` und Schwelle von 300 Zeilen.

@@ -5,6 +5,7 @@
 'use strict';
 const express = require('express');
 const path = require('path');
+const { createSsePinger } = require('../../lib/sse');
 
 const ADMIN_DIR = path.join(__dirname, '..', '..', 'public', 'admin');   // nur dieser Ordner wird ausgeliefert, nie der Server-Ordner
 const ADMIN_PAGE_PATH = '/TwitchCompanionAdmin';  // Adresse der Webkonsole im Browser (Groß-/Kleinschreibung egal)
@@ -31,6 +32,7 @@ const SERVER_RESTART_EXIT_CODE = 75;              // AuthServer.cmd startet den 
 function createAdminModule(ctx) {
   const { server, access, log, state, chat, auth, parts } = ctx;
   let exitRequested = false;
+  const pinger = createSsePinger({ targets: () => [...log.clients], intervalMs: ADMIN_LOG_PING_MS });   // Live-Log, start()/stop()
 
   // Anmeldestand für /status und die Webkonsole (setzt vorhandene Tokens voraus)
   function authStatus(tokens) {
@@ -115,12 +117,8 @@ function createAdminModule(ctx) {
       res.write('retry: 5000\n\n');
       res.write(`event: hello\ndata: ${JSON.stringify({ pid: process.pid, started_at: server.startedAt })}\n\n`);
       log.buffer.forEach(entry => log.writeEntry(res, entry));
-      const ping = setInterval(() => res.write(': ping\n\n'), ADMIN_LOG_PING_MS);
       log.clients.add(res);
-      req.on('close', () => {
-        clearInterval(ping);
-        log.clients.delete(res);
-      });
+      req.on('close', () => log.clients.delete(res));
     });
 
     app.get(ADMIN_ERROR_LOG_PATH, (req, res) => {
@@ -178,6 +176,9 @@ function createAdminModule(ctx) {
     },
     // Die Webkonsole fragt alle paar Sekunden ab; erfolgreiche Abfragen würden die Konsole fluten (auch im Testmodus "http debug on")
     quiet: { paths: [ADMIN_OVERVIEW_PATH], debug: () => false },
+    // Lebenszeichen auf den Live-Log-Verbindungen; stop() beendet sie (ADR 0027, Abschnitt 7)
+    start: () => pinger.start(),
+    stop: () => pinger.stop(),
   };
 }
 

@@ -63,6 +63,8 @@
   ],
   "hooks": [
     "overview",
+    "start",
+    "stop",
     "showsSilentEffects"
   ],
   "statusFields": [],

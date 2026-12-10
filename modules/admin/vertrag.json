@@ -36,7 +36,10 @@
       "getOnly": true
     }
   ],
-  "hooks": [],
+  "hooks": [
+    "start",
+    "stop"
+  ],
   "statusFields": [],
   "overviewFields": []
 }
