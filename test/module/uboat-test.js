@@ -26,8 +26,8 @@ const { createUboatModule } = require('../../modules/uboat');
   const mod = createUboatModule(ctx);
   const a = await h.mount(mod);
   check('U1 Schalter, Chat-Funktion mit Vorgabe Bot, Startzeile; vor dem Einlesen kein Spielstand', h.state.isEnabled('uboat') === true && a.features.uboat.sender === 'bot'
-    && mod.startLine() === `UBOAT-Soldbuch: an (Spielstände: ${savesDir})` && JSON.stringify(a.host.statusFields()) === '{"uboat_enabled":true,"uboat_active":false,"uboat_save":null,"uboat_saved_at":null}',
-    [mod.startLine(), a.host.statusFields()]);
+    && JSON.stringify(mod.startLines()) === JSON.stringify([`UBOAT-Soldbuch: an (Spielstände: ${savesDir})`]) && JSON.stringify(a.host.statusFields()) === '{"uboat_enabled":true,"uboat_active":false,"uboat_save":null,"uboat_saved_at":null}',
+    [mod.startLines(), a.host.statusFields()]);
 
   await a.console('uboat reload');
   const st = a.host.statusFields();
@@ -99,7 +99,7 @@ const { createUboatModule } = require('../../modules/uboat');
   await a.console('uboat deactivate');
   await a.chat('!soldbuch', { user: 'cora' });
   check('U12 Aus: !soldbuch ignoriert, Spielstand bleibt gelesen', h.logs.includes('[UBOAT] !soldbuch von @cora ignoriert – UBOAT-Soldbuch deaktiviert')
-    && mod.categoryNote() === ' – UBOAT-Soldbuch deaktiviert' && a.host.statusFields().uboat_save === 'Versenkung.save' && mod.startLine().endsWith('– deaktiviert ("uboat activate" schaltet ein)'));
+    && mod.categoryNote() === ' – UBOAT-Soldbuch deaktiviert' && a.host.statusFields().uboat_save === 'Versenkung.save' && mod.startLines()[0].endsWith('– deaktiviert ("uboat activate" schaltet ein)'));
   await a.console('uboat activate');
 
   // ── Verlauf und Nachlesen (Stream-Kartei 1c): Kommandos ohne Vorschau ──

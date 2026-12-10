@@ -31,7 +31,8 @@
   "chatFeatures": {},
   "quiet": [],
   "hooks": [
-    "overview"
+    "overview",
+    "startLines"
   ],
   "statusFields": [],
   "overviewFields": []

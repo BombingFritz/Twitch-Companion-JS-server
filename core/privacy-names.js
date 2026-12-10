@@ -53,7 +53,13 @@ function createPrivacyNames(ctx) {
     }
   }
 
-  return { remember, privateNames, isPrivateLogin };
+  // Namen merken, sobald ein Zuschauer !privat umschaltet. server.js ruft das an der Stelle auf, an der der Empfänger bisher stand:
+  // nach der Chat-Brücke, vor der Stream-Kartei, die die Namen beim Veröffentlichen braucht (Katalog in docs/ARCHITEKTUR.md).
+  function listenTo(events) {
+    events.on('privacy.changed', 'privacy-names', ({ userId, login, name }) => remember(userId, login, name));
+  }
+
+  return { remember, privateNames, isPrivateLogin, listenTo };
 }
 
 module.exports = { createPrivacyNames };

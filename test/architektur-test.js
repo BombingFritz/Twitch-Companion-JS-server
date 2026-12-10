@@ -252,5 +252,47 @@ check('T16 Leere Liste SERVER_CHAT_COMMANDS erkannt', JSON.stringify(chatSampleE
 check('R12 SERVER_CHAT_COMMANDS nennt genau die Chat-Befehle, die server.js selbst behandelt', chatUsage.listed
   && !chatUsage.listed.includes(undefined) && JSON.stringify(chatUsage.listed) === JSON.stringify(chatUsage.handled), JSON.stringify(chatUsage));
 
+// server.js setzt nur zusammen (ADR 0027, Nachtrag „Z3 neu gefasst“, 10.12.2026): keine eigene Logik, kein Aufruf einzelner Module,
+// und die Anmeldung der Module bleibt unter der Schwelle, ab der der Nutzer über Module entscheidet, die sich selbst anmelden.
+const MODULE_REGISTRATION_LIMIT = 300;   // Zeilen; darüber den Nutzer fragen (Nutzer, 10.12.2026)
+function compositionIssues(src) {
+  const code = stripComments(src);
+  const out = [];
+  for (const m of code.matchAll(/\bfunction\b[^(]*\(/g)) out.push(`eigene Funktion: ${m[0].trim()}`);
+  for (const m of code.matchAll(/\bapp\.(get|post|put|patch|delete|all)\s*\(/g)) out.push(`eigene Route: app.${m[1]}(`);
+  for (const m of code.matchAll(/\bapp\.use\s*\(([^,)]*)/g)) if (!/^\s*(access\.|'\/api\/admin')/.test(m[1])) out.push(`eigene Middleware: app.use(${m[1].trim()}`);
+  for (const m of code.matchAll(/\b(eventsub|events)\.(on|afterWelcome)\s*\(/g)) out.push(`eigener Empfänger: ${m[1]}.${m[2]}(`);
+  for (const m of code.matchAll(/(?:const|let|var)\s+(\w+)\s*=\s*moduleHost\.add\s*\(/g)) out.push(`Modul aufbewahrt: ${m[1]}`);
+  return out;
+}
+// Zeilen der Anmeldung: require-Zeilen der Module und jeder Block moduleHost.add(…) bis zur schließenden Klammer
+function moduleRegistrationLines(src) {
+  const lines = src.split('\n');
+  let count = lines.filter(l => /require\(\s*['"]\.\/modules\//.test(l)).length;
+  for (let i = 0; i < lines.length; i++) {
+    const at = lines[i].indexOf('moduleHost.add(');
+    if (at < 0) continue;
+    let depth = 0, j = i, started = false;
+    for (; j < lines.length; j++) {
+      for (const ch of (j === i ? lines[j].slice(at) : lines[j])) {
+        if (ch === '(') { depth += 1; started = true; } else if (ch === ')') depth -= 1;
+      }
+      if (started && depth <= 0) break;
+    }
+    count += j - i + 1;
+    i = j;
+  }
+  return count;
+}
+const compSample = compositionIssues("const a = require('x'); // function im Kommentar\nfunction f() {}\nasync function g() {}\napp.get('/x', h);\napp.use(access.requestLogger(q));\napp.use('/api/admin', access.requireAdminApi);\napp.use(cors());\neventsub.on('t', 'o', fn);\nevents.on('e', 'o', fn);\nconst uboat = moduleHost.add(createX({}));\nmoduleHost.add(createY({}));\nconst z = () => 1;\n");
+check('T17 Zusammensetzung erkannt: Funktionen, Routen, fremde Middleware, Empfänger, aufbewahrtes Modul; Kommentare, Kern-Middleware und Pfeilfunktionen nicht',
+  JSON.stringify(compSample) === JSON.stringify(['eigene Funktion: function f(', 'eigene Funktion: function g(', 'eigene Route: app.get(', 'eigene Middleware: app.use(cors(', 'eigener Empfänger: eventsub.on(', 'eigener Empfänger: events.on(', 'Modul aufbewahrt: uboat']), JSON.stringify(compSample));
+check('T18 Anmeldung gezählt: require der Module und mehrzeilige Blöcke', moduleRegistrationLines("const { a } = require('./modules/a');\nconst c = require('./core/c');\nmoduleHost.add(createA({\n  x: (y) => y,\n}));\nmoduleHost.add(createB({ z }));\nfoo();\n") === 5);
+const comp = compositionIssues(files['server.js']);
+check('R13 server.js setzt nur zusammen: keine eigene Funktion, Route oder Empfänger, kein aufbewahrtes Modul (Z3)', comp.length === 0, comp.join(' | '));
+const registration = moduleRegistrationLines(files['server.js']);
+check(`R14 Anmeldung der Module in server.js höchstens ${MODULE_REGISTRATION_LIMIT} Zeilen (jetzt ${registration})`, registration > 0 && registration <= MODULE_REGISTRATION_LIMIT,
+  `${registration} Zeilen: Schwelle aus ADR 0027 (Nachtrag „Z3 neu gefasst“) erreicht – den Nutzer fragen, ob Module ab jetzt ihre Dienste selbst nennen und sich selbst anmelden (Issue #170)`);
+
 for (const r of results) console.log(`${r.ok ? 'OK  ' : 'FAIL'} ${r.name}${r.ok ? '' : `  -> ${r.info}`}`);
 process.exit(results.every(r => r.ok) ? 0 : 1);

@@ -37,6 +37,14 @@ module.exports = {
   LOOPBACK_ADDRESSES: ['127.0.0.1', '::1', '::ffff:127.0.0.1'],   // /token nur von diesem Rechner
   LOOPBACK_HOSTNAMES: ['localhost', '127.0.0.1', '[::1]'],        // erlaubte Host-Header für /token
 
+  // Erreichbarkeit (Nutzer, 14.11.2026; ADR 0013, Nachtrag): nur auf diesem PC. Home Assistant bekommt nur Webhooks und fragt
+  // nicht ab. IPv6-Loopback zusätzlich, weil manche Programme „localhost“ als ::1 auflösen. LAN später nur mit Schlüssel (#57).
+  // Bis Issue #157 (Schritt 3) in server.js; genutzt von core/start.js.
+  SERVER_HOST: '127.0.0.1',
+  SERVER_HOST_V6: '::1',
+  SERVER_SUPERVISED: process.env.TWITCH_COMPANION_SUPERVISED === '1',   // gesetzt von AuthServer.cmd (Neustart aus der Webkonsole)
+  ADMIN_JSON_LIMIT: '1kb',                    // Aktionen der Webkonsole und lokaler Verbraucher senden nur kurze JSON-Objekte
+
   // Login, Tokens und Bot (ADR 0013, 0017, 0024)
   TOKEN_FILE: './tokens.json',
   BOT_FILE: './bot.json',                     // nur ID und Name des Bots, keine Tokens

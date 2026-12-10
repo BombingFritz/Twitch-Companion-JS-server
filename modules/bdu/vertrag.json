@@ -42,7 +42,8 @@
   },
   "quiet": [],
   "hooks": [
-    "statusFields"
+    "statusFields",
+    "startLines"
   ],
   "statusFields": [
     "bdu_silence_until",

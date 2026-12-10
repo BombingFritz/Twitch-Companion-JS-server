@@ -66,7 +66,7 @@ async function snapshotModule(root, dir) {
       switchable: m.switchable ? m.switchable.name : null,
       chatFeatures: Object.fromEntries(Object.entries(m.chatFeatures || {}).map(([k, f]) => [k, { name: f.name, sender: f.sender || 'broadcaster' }])),
       quiet: [].concat(m.quiet || []).map(q => ({ paths: q.paths || [], prefixes: q.prefixes || [], getOnly: q.getOnly !== false })),
-      hooks: ['overview', 'overviewFields', 'statusFields', 'categoryNote', 'start', 'stop', 'showsSilentEffects'].filter(h => typeof m[h] === 'function'),
+      hooks: ['overview', 'overviewFields', 'statusFields', 'categoryNote', 'startLines', 'start', 'stop', 'showsSilentEffects'].filter(h => typeof m[h] === 'function'),
       statusFields: keysOf('statusFields'),
       overviewFields: keysOf('overviewFields'),
     };

@@ -52,8 +52,8 @@ const { createKarteiModule } = require('../../modules/kartei');
   const mod = createKarteiModule(ctx);
   const a = await h.mount(mod, [uboat]);
   let mark = h.logs.length;
-  mod.printStart();
-  check('K1 Schalter, Startzeile mit Repository und Zweig', h.state.isEnabled('kartei') === true && h.logsSince(mark)[0] === 'Stream-Kartei: an (Repository besitzer/kartei, Zweig data)');
+  check('K1 Schalter, Startzeile mit Repository und Zweig (Haken startLines)', h.state.isEnabled('kartei') === true
+    && JSON.stringify(a.host.startLines()) === JSON.stringify(['UBOAT-Soldbuch: an (Spielstände: ' + savesDir + ')', 'Stream-Kartei: an (Repository besitzer/kartei, Zweig data)']), a.host.startLines());
 
   a.console('kartei publish');
   await waitFor(() => a.host.overview().kartei.last_skip);
@@ -156,8 +156,8 @@ const { createKarteiModule } = require('../../modules/kartei');
   const c = await h.mount(bare);
   const callsBefore = gh.calls.length;
   mark = h.logs.length;
-  bare.printStart();
-  createKarteiModule({ ...ctx, repo: 'ohne-schraegstrich' }).printStart();
+  const bareLines = bare.startLines();
+  const halfLines = createKarteiModule({ ...ctx, repo: 'ohne-schraegstrich' }).startLines();
   r = await c.post('/api/kartei/rimworld', rimBody());
   const adm = await c.post('/api/admin/kartei/publish', {});
   c.console('kartei publish');
@@ -165,7 +165,7 @@ const { createKarteiModule } = require('../../modules/kartei');
   out = h.logsSince(mark);
   check('K14 Ohne Repository und Token: keine Startzeile, Warnung bei halber Einrichtung, RimWorld 503, Webkonsole 409, Konsole und Einschalten mit Hinweis, nichts an GitHub',
     r.status === 503 && r.json.reason === 'not_configured' && adm.status === 409 && bare.overview().configured === false && gh.calls.length === callsBefore
-    && out[0] === 'Stream-Kartei: aus – STREAM_KARTEI_REPO (Form Besitzer/Name) und STREAM_KARTEI_TOKEN müssen beide gesetzt sein'
+    && bareLines.length === 0 && JSON.stringify(halfLines) === JSON.stringify([{ level: 'warn', text: 'Stream-Kartei: aus – STREAM_KARTEI_REPO (Form Besitzer/Name) und STREAM_KARTEI_TOKEN müssen beide gesetzt sein' }])
     && out.includes('Stream-Kartei: nicht eingerichtet (STREAM_KARTEI_REPO und STREAM_KARTEI_TOKEN in .env)')
     && out.includes('[Kartei] Hinweis: STREAM_KARTEI_REPO und STREAM_KARTEI_TOKEN sind nicht gesetzt – es wird nichts veröffentlicht (.env, Neustart nötig)'), [r.body, adm.status, out]);
   await h.done();

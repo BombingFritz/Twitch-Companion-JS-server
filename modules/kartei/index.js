@@ -250,10 +250,11 @@ function createKarteiModule(ctx) {
         }
       },
     },
-    // Startanzeige, an der bisherigen Stelle (server.js)
-    printStart: () => {
-      if (configured) console.log(`Stream-Kartei: an (Repository ${repo}, Zweig ${STREAM_KARTEI_BRANCH})${ctx.state.isEnabled(KEY) ? '' : ' – deaktiviert ("kartei activate" schaltet ein)'}`);
-      else if (token || repo) console.warn('Stream-Kartei: aus – STREAM_KARTEI_REPO (Form Besitzer/Name) und STREAM_KARTEI_TOKEN müssen beide gesetzt sein');
+    // Zeile der Startanzeige (Haken startLines, core/start.js); ohne jede Einrichtung keine Zeile
+    startLines: () => {
+      if (configured) return [`Stream-Kartei: an (Repository ${repo}, Zweig ${STREAM_KARTEI_BRANCH})${ctx.state.isEnabled(KEY) ? '' : ' – deaktiviert ("kartei activate" schaltet ein)'}`];
+      if (token || repo) return [{ level: 'warn', text: 'Stream-Kartei: aus – STREAM_KARTEI_REPO (Form Besitzer/Name) und STREAM_KARTEI_TOKEN müssen beide gesetzt sein' }];
+      return [];
     },
   };
 }

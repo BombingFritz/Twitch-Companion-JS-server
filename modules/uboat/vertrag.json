@@ -46,6 +46,7 @@
   "hooks": [
     "statusFields",
     "categoryNote",
+    "startLines",
     "start",
     "stop"
   ],
