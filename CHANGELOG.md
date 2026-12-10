@@ -9,6 +9,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 - Konsolenhilfe: `effects mode` und `help` stehen in derselben Spalte wie die übrigen Befehle.
 
 ### Changed
+- `GET /api/deck` (Übersicht für das Stream-Deck-Plugin) ist ein Zusatzmodul `modules/deck/` statt einer Route in `server.js` (Issue #157, Schritt 3). Antwort unverändert (Golden Master ohne Abweichung), Modultest D1–D5.
 - Twitch-Kategorie und Chat-Abo aus `server.js` in den Kern (`core/channel.js`, Issue #157, Schritt 3). Den Hinweis an der Logzeile der Kategorie (Stand des Soldbuchs) liefert das UBOAT-Modul über den neuen Haken `categoryNote`; `server.js` ruft es dafür nicht mehr direkt auf. Datumsformat in `lib/format.js`. Ausgaben, Abos und Reihenfolge unverändert (Vertragstest und Golden Master ohne Abweichung). Neuer Test `kanal-test` (C1–C8).
 - Ziel Z3 aus ADR 0027 neu gefasst (Entscheidung des Nutzers, Issue #157): `server.js` setzt nur zusammen. Geprüft wird das mit drei Regeln statt „unter 200 Zeilen“: keine eigene Logik, kein Aufruf einzelner Module, ein neues Modul braucht nur `require` und Anmeldeblock (Nachtrag in ADR 0027).
 - Modultests ohne Gesamtserver, fünfter und letzter Teil (Issue #157, Schritt 2): UBOAT-Soldbuch mit erzeugten Spielständen (U1–U16) und Stream-Kartei mit GitHub-Attrappe und echtem UBOAT-Modul als Quelle (K1–K14, auch der Neustart aus #163). Damit hat jedes Modul einen Test ohne Gesamtserver; die Verbraucher-Kennung hatte ihn schon (`test/clients-test.js`).

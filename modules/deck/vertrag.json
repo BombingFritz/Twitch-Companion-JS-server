@@ -1,0 +1,25 @@
+{
+  "name": "deck",
+  "role": "zusatz",
+  "middleware": false,
+  "routes": {
+    "widget": [
+      "GET /api/deck"
+    ],
+    "admin": []
+  },
+  "help": [],
+  "consoleCommands": [],
+  "chatCommands": [],
+  "eventsub": [],
+  "subscriptions": [],
+  "welcomeLog": [],
+  "events": [],
+  "effectTypes": [],
+  "switchable": null,
+  "chatFeatures": {},
+  "quiet": [],
+  "hooks": [],
+  "statusFields": [],
+  "overviewFields": []
+}
