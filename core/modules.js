@@ -24,6 +24,8 @@
 //   overviewFields()          ebenso, aber als Felder direkt in der Übersicht (z. B. stream, chat_results); seit Schritt 4, admin
 //   statusFields()            Felder direkt in /status und in der Übersicht (z. B. whitelist_count); seit Schritt 4, admin
 //                             Ein Fehler in einem dieser drei lässt nur den Teil des Moduls weg (Logzeile einmal je Text).
+//   categoryNote()            Hinweis am Ende der Logzeile „[Kategorie] Twitch-Kategorie: …“ (core/channel.js), z. B.
+//                             „ – UBOAT-Soldbuch aktiv“; leer oder ohne Haken: kein Hinweis (Issue #157, Schritt 3)
 //   on: { '<ereignis>': fn }  Reaktion auf interne Ereignisse (core/events.js), z. B. 'stream.new', 'module.switched';
 //                             beim Anmelden in den Ereignisbus eingetragen, Katalog in docs/ARCHITEKTUR.md
 //   chatCommands: [{ name: '!befehl', modOnly, cooldownMs, handle(evt, args) }]   (seit 3d)
@@ -168,7 +170,7 @@ function createModuleHost(options = {}) {
       for (const [type, fn] of Object.entries(es.on || {})) if (typeof fn !== 'function') throw new Error(`Modul ${mod.name}: Empfänger für EventSub ${type} ist keine Funktion`);
       for (const hook of ['start', 'stop']) if (mod[hook] !== undefined && typeof mod[hook] !== 'function') throw new Error(`Modul ${mod.name}: ${hook} ist keine Funktion`);
       for (const old of ['isQuiet', 'pollPaths']) if (mod[old] !== undefined) throw new Error(`Modul ${mod.name}: ${old} gibt es nicht mehr, stattdessen quiet (Z9)`);
-      for (const hook of ['overview', 'overviewFields', 'statusFields']) if (mod[hook] !== undefined && typeof mod[hook] !== 'function') throw new Error(`Modul ${mod.name}: ${hook} ist keine Funktion`);
+      for (const hook of ['overview', 'overviewFields', 'statusFields', 'categoryNote']) if (mod[hook] !== undefined && typeof mod[hook] !== 'function') throw new Error(`Modul ${mod.name}: ${hook} ist keine Funktion`);
       for (const q of mod.quiet === undefined ? [] : [].concat(mod.quiet)) {
         const listOk = v => v === undefined || (Array.isArray(v) && v.every(x => typeof x === 'string'));
         if (!q || typeof q !== 'object' || !listOk(q.paths) || !listOk(q.prefixes) || (q.debug !== undefined && typeof q.debug !== 'function')) {
@@ -314,6 +316,8 @@ function createModuleHost(options = {}) {
     // Felder direkt in der Übersicht bzw. in /status und Übersicht, alle Module zusammen
     overviewFields: () => Object.assign({}, ...modules.map(m => contribution(m, 'overviewFields'))),
     statusFields: () => Object.assign({}, ...modules.map(m => contribution(m, 'statusFields'))),
+    // Hinweise der Module zur Logzeile der Kategorie, in der Reihenfolge der Anmeldung aneinandergehängt
+    categoryNote: () => modules.map(m => contribution(m, 'categoryNote')).filter(n => typeof n === 'string').join(''),
   };
 }
 

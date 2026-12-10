@@ -19,6 +19,8 @@ const { createClock } = require('./core/clock');
 const { createStatsService } = require('./core/stats');
 const { createEffects } = require('./core/effects');
 const { createPrivacyNames } = require('./core/privacy-names');
+const { createChannel, isModOrBroadcaster } = require('./core/channel');
+const { formatDateDe } = require('./lib/format');
 // Module (ADR 0027): melden Endpunkte, Konsolenbefehle und ihren Teil der Webkonsole über core/modules.js an
 const { createTopicsModule } = require('./modules/topics');
 const { createSubgoalModule } = require('./modules/subgoal');
@@ -245,6 +247,16 @@ const effects = createEffects({
 // Zeitversatz der PC-Uhr gegenüber Twitch (core/clock.js, Issue #77): misst an der Twitch-Zeit jeder EventSub-Nachricht
 const clock = createClock({ config });
 const eventsub = createEventSub({ config, WebSocket, twitchApi, getValidAccessToken, onMessageTime: clock.sample });
+// Eigener Kanal (core/channel.js, Issue #157 Schritt 3): Twitch-Kategorie und Chat-Abo. Den Hinweis zur Kategorie und die
+// Chat-Befehle liefern die Module über den Modul-Host.
+const channel = createChannel({
+  state,
+  session: streamSession,
+  twitch: { twitchApi, getValidAccessToken, loadTokens },
+  createSubscription: eventsub.createSubscription,
+  categoryNote: moduleHost.categoryNote,
+  handleChat: moduleHost.handleChat,
+});
 
 // Reihenfolge der Anmeldung = Reihenfolge, in der Routen, Abos, Empfänger, Hilfe und start() eingehängt werden (Issue #157).
 // Name und Version der Widgets und Plugins (docs/specs/verbraucher-kennung.md); es hört über den Haken middleware bei allen Anfragen mit
@@ -286,8 +298,8 @@ const privacyNames = createPrivacyNames({
   cacheMs: config.PRIVACY_NAMES_CACHE_MS,
   logIfChanged,
 });
-// UBOAT-Soldbuch (ADR 0027, Schritt 4). Übergang, solange Kategorie-Logzeile und Startzeile hier stehen: server.js liest
-// über uboatModule (categoryNote, startLine). Neue Spielstände und Zuordnungen meldet das Modul als 'uboat.crew'.
+// UBOAT-Soldbuch (ADR 0027, Schritt 4). Übergang, solange die Startzeile hier steht: server.js liest sie über uboatModule
+// (startLine). Neue Spielstände und Zuordnungen meldet das Modul als 'uboat.crew'.
 const uboatModule = moduleHost.add(createUboatModule({
   state,
   sendChat: sendChatMessage,
@@ -382,7 +394,7 @@ moduleHost.add(createRaidModule({
   sendChat: sendChatMessage,
   sendShoutout,
   writeJson: writeJsonAtomic,
-  isMod: isModOrBroadcaster,
+  isMod: isModOrBroadcaster,   // core/channel.js
 }));
 // Statistik: Bedienteile des Kerndienstes core/stats.js (ADR 0019, 0023, ADR 0027 Schritt 4)
 moduleHost.add(createStatsModule({
@@ -455,80 +467,15 @@ moduleHost.mountRoutes(app, 'admin');
 // EVENTSUB – ANMELDUNG (core/eventsub.js): Verbindung, Keepalive, Wiederverbindung und Entdopplung liegen im Kern
 // ═══════════════════════════════════════════════════════════════════
 
-// EventSub-Abo über die gemeinsame Twitch-API (Drosselung, Token; ADR 0024); Kurzname für die subscribeTo…-Funktionen
-const createEventSubSubscription = (sessionId, type, version, condition) => eventsub.createSubscription(sessionId, type, version, condition);
-
-// Nach jedem frischen session_welcome: zuerst die Abos und der Ausgangsstand von server.js (Chat, Kategorie), dann die Schritte der
-// Module in der Reihenfolge ihrer Anmeldung. Die Kategorie ist so bekannt, bevor die Statistik den Stream-Status abgleicht.
-eventsub.afterWelcome('chat', subscribeToChat);
-eventsub.afterWelcome('state', subscribeToChannelUpdate);
-eventsub.afterWelcome('state', () => refreshChannelCategory());
+// Nach jedem frischen session_welcome: zuerst Chat-Abo, Kategorie-Abo und Abruf der Kategorie (core/channel.js), dann die
+// Schritte der Module in der Reihenfolge ihrer Anmeldung.
+channel.mountWelcome(eventsub);
 moduleHost.mountEventSub(eventsub, 'welcome');
 
-// Empfänger je Ereignistyp: zuerst die der Module in der Reihenfolge ihrer Anmeldung, danach die Chat-Befehle.
-// Geprüft (Issue #157): Kein Empfänger hängt von einem anderen derselben Nachricht ab. Die Chat-Brücke etwa trägt !privat-
-// Zuschauer in keiner Reihenfolge als aktive Chatter ein (Test B18 in admin-test chat-bruecke). Über Nachrichten hinweg gilt die
-// Reihenfolge des Eintreffens (core/eventsub.js, Befund B1).
+// Empfänger je Ereignistyp: zuerst die der Module in der Reihenfolge ihrer Anmeldung, danach Chat-Befehle und Kategorie
+// (core/channel.js). Über Nachrichten hinweg gilt die Reihenfolge des Eintreffens (core/eventsub.js, Befund B1).
 moduleHost.mountEventSub(eventsub, 'handlers');
-eventsub.on('channel.chat.message', 'chat', evt => moduleHost.handleChat(evt, { isMod: isModOrBroadcaster }));
-eventsub.on('channel.update', 'state', evt => {
-  setCurrentCategory(evt.category_name || null, 'channel.update');
-});
-
-async function subscribeToChat(sessionId) {
-  try {
-    await getValidAccessToken();
-    const tokens = loadTokens();
-    await createEventSubSubscription(sessionId, 'channel.chat.message', '1', { broadcaster_user_id: tokens.broadcaster_id, user_id: tokens.broadcaster_id });
-    console.log('Chat-Message-Subscription aktiv (für Mod-Befehle & Whitelist)');
-  } catch (err) {
-    console.error('Fehler beim Abonnieren von channel.chat.message:', err.response?.data || err.message);
-  }
-}
-
-function isModOrBroadcaster(evt) {
-  const badges = evt.badges || [];
-  return badges.some(b => b.set_id === 'moderator' || b.set_id === 'broadcaster');
-}
-
-// sendChatMessage (Chat-Versand mit Bot-Absender und Rückfall auf den Broadcaster) liegt in core/chat.js
-
-// sendShoutout (Helix, von Raid-Begrüßung und Whitelist genutzt) liegt ebenfalls in core/chat.js
-
-function formatDateDe(iso) {
-  return new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-}
-
-// Twitch-Kategorie des eigenen Kanals: core/state.js (state.category(), Zeitpunkte für /api/twitch/channel)
-
-function setCurrentCategory(name, source) {
-  if (!state.setCategory(name)) return;   // bestätigt wird sie auch ohne Änderung
-  streamSession.setCategory(name);
-  console.log(`[Kategorie] Twitch-Kategorie: ${name || 'unbekannt'} (${source})${uboatModule.categoryNote()}`);
-}
-
-// Kategorie beim Verbindungsaufbau holen; danach hält channel.update sie aktuell.
-async function refreshChannelCategory() {
-  try {
-    await getValidAccessToken();
-    const tokens = loadTokens();
-    const res = await twitchApi.get(`/channels?broadcaster_id=${tokens.broadcaster_id}`);
-    setCurrentCategory(res.data?.data?.[0]?.game_name || null, 'Abruf');
-  } catch (err) {
-    console.warn('[Kategorie] Abruf der Twitch-Kategorie gescheitert:', err.response?.data || err.message);
-  }
-}
-
-async function subscribeToChannelUpdate(sessionId) {
-  try {
-    await getValidAccessToken();
-    const tokens = loadTokens();
-    await createEventSubSubscription(sessionId, 'channel.update', '2', { broadcaster_user_id: tokens.broadcaster_id });
-    console.log('Channel-Update-Subscription aktiv (Kategorie für das UBOAT-Soldbuch)');
-  } catch (err) {
-    console.error('Fehler beim Abonnieren von channel.update:', err.response?.data || err.message);
-  }
-}
+channel.mountHandlers(eventsub);
 
 // ═══════════════════════════════════════════════════════════════════
 // KONSOLE (core/console.js): Befehle der Module und des Kerns (help, http, bot)
