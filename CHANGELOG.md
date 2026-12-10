@@ -9,6 +9,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 - Konsolenhilfe: `effects mode` und `help` stehen in derselben Spalte wie die übrigen Befehle.
 
 ### Changed
+- Doku auf den Stand nach Schritt 3 von Issue #157 gebracht:
+  - **README:** neuer Abschnitt „Aufbau“; Funktionen seit dem 27.11. ergänzt (Zeitversatz der Uhr, Name und Version der Widgets, Meldungen der Widgets, RimWorld in der Stream-Kartei, Stream-Deck-Übersicht); `docs/VERBRAUCHER.md` in der Liste.
+  - **AGENTS.md:** Regel für `server.js` und Schwelle von 300 Zeilen.
+  - **Modulregeln von BdU und UBOAT:** Testlisten.
+  - **Specs:** sieben Angaben, wo etwas im Code steht, korrigiert bzw. auf `docs/ARCHITEKTUR.md` verwiesen.
+  - **KONTEXT.md:** Widget-Versionen.
+  - **OFFEN.md:** drei überholte Punkte.
 - `server.js` setzt nur noch zusammen (Issue #157, Schritt 3, Ziel Z3):
   - **Start in `core/start.js`:** Lauschen auf 127.0.0.1 und ::1, Startanzeige, Start von Diensten und Modulen. Die Zeilen der Module (BdU, UBOAT, Stream-Kartei) kommen über den neuen Haken `startLines`. Ausgaben und Reihenfolge unverändert (Vertragstest und Golden Master ohne Abweichung).
   - **Weitere Umzüge:** Host-Adressen, `SERVER_SUPERVISED` und `ADMIN_JSON_LIMIT` nach `core/config.js`; der Empfänger der `!privat`-Namen als `listenTo` nach `core/privacy-names.js`, an derselben Stelle der Reihenfolge.

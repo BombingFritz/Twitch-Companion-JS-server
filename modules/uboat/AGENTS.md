@@ -10,8 +10,8 @@ Ergänzt die zentrale `AGENTS.md` im Hauptordner (ADR 0027, Nachtrag, Abschnitt 
   - `uboat-history.js`: Verlauf je Kampagne
 - Tests:
   - mit Server: `test/uboat-test.js an|aus|verlauf`
-  - ohne Server: `uboat-akte-test.js`, `uboat-history-test.js`
-  - Stream-Kartei: `kartei-test.js an|ohne`, `stream-kartei-test.js`
+  - ohne Server: `module/uboat-test.js` (das Modul), `uboat-akte-test.js`, `uboat-history-test.js`, `uboat-einlesen-test.js`
+  - Stream-Kartei: `module/kartei-test.js`, `kartei-test.js an|ohne`, `stream-kartei-test.js`
 
 ## Laufzeitdateien
 - `uboat_crew_map.json`: Login → Name im Spiel. Wird nur bei `uboat map`/`unmap` geschrieben.

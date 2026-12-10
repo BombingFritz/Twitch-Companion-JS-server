@@ -5,7 +5,7 @@ Ergänzt die zentrale `AGENTS.md` im Hauptordner (ADR 0027, Nachtrag, Abschnitt 
 ## Wo was steht
 - Schnittstelle, Limits, Texte, Akzeptanzkriterien: `docs/specs/bdu-chat.md`. Entscheidungen: ADR 0014 (Antwort über das Enigma-Widget), ADR 0017 (Versand über DerBdu).
 - Gegenstück: Enigma-Widget im Repository `BombingFritz/Uboat-Widget` (Spec `chat-modus.md` dort). Wünsche an das Widget gehen dort als Issue hin, nicht als Änderung hier.
-- Test: `test/bdu-test.js`; `/status`-Feld der Funkstille: `test/k9-test.js`.
+- Tests: ohne Server `test/module/bdu-test.js`, mit Server `test/bdu-test.js`; `/status`-Feld der Funkstille: `test/k9-test.js`.
 
 ## Grenzen
 - Die KI, der Prompt und der Funkverlauf liegen im Widget. Der Server reicht nur angenommene Anfragen weiter und postet die Antwort. Kein KI-Aufruf und kein API-Schlüssel im Server.

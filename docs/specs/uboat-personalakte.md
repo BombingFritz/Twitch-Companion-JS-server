@@ -111,7 +111,7 @@ Zuschauer sind im Spiel UBOAT Crewmitglieder. Mit `!soldbuch` bekommt ein Zuscha
 
 ## Berührte Funktionen/Dateien
 - Neu: `lib/uboat-save.js` (Parser, ohne Twitch-Bezug), `lib/uboat-crew.js` (Einlesen, Beobachtung, Zuordnung, Text), `test/uboat-fixture.js`, `test/uboat-test.js`.
-- Seit Schritt 4 von ADR 0027 in `modules/uboat/index.js`: Konstanten, `!soldbuch`, Zuordnungs- und Verlaufsdatei, `GET /api/uboat/crew`, Konsolenbefehle, Start und Ende der Dateibeobachtung (`start`/`stop`). `server.js` hängt das Modul an den bisherigen Stellen ein und liest daraus `/status`, die Kategorie-Logzeile, die Startzeile und den Stand für die Stream-Kartei. Schnittstelle, Texte und Logzeilen unverändert.
+- Seit Schritt 4 von ADR 0027 in `modules/uboat/index.js`: Konstanten, `!soldbuch`, Zuordnungs- und Verlaufsdatei, `GET /api/uboat/crew`, Konsolenbefehle, Start und Ende der Dateibeobachtung (`start`/`stop`). Seit Issue #157 hängt der Modul-Host es ein; `/status`-Felder, Hinweis an der Logzeile der Kategorie und Startzeile meldet das Modul über Haken, den Stand für die Stream-Kartei sendet es als Ereignis `uboat.crew`. Wo was im Code steht: `docs/ARCHITEKTUR.md`. Schnittstelle, Texte und Logzeilen unverändert.
 - Bis dahin `server.js`: Konstanten, `UBOAT_SAVES_DIR`, `subscribeToChannelUpdate`, `refreshChannelCategory`/`setCurrentCategory` (Kategorieabruf im `session_welcome`, `channel.update`), `handleUboatCommand`, `sendChatMessage` um optionale Reply-ID und `CHAT_MAX_CHARS` erweitert, `loadUboatCrewMap`/`saveUboatCrewMap`, `GET /api/uboat/crew`, `/status`, Startanzeige, Konsolenbefehle.
 - `test/keepalive-test.js`: erwartet eine Subscription mehr (9 statt 8).
 

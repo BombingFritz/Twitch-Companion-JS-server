@@ -67,7 +67,7 @@ BdU-Antworten (inkl. Warnung und Funkstille-Ansage) und Soldbuch-Antworten ersch
 - Startanzeige: `Bot-Account: DerBdu (BdU-Chat, UBOAT-Soldbuch)` bzw. `Bot-Account: nicht eingerichtet – http://localhost:<PORT>/login-bot`.
 - `/status`: `bot_configured`, `bot_login`, `bot_features`.
 
-### Konstanten (oben in `server.js`)
+### Konstanten (heute in `core/config.js` und `core/chat.js`; die Vorgaben je Funktion melden die Module über `chatFeatures`, Stand siehe `docs/ARCHITEKTUR.md`)
 `BOT_FILE = './bot.json'`, `BOT_SCOPES = 'user:bot user:write:chat'`, ~~`BOT_FEATURES = ['bdu', 'uboat']`~~ seit 14.11.2026 `CHAT_SENDERS_FILE = './chat_senders.json'`, `CHAT_FEATURES` (Namen), `CHAT_SENDER_DEFAULTS = {bdu: 'bot', uboat: 'bot'}`, `LOGIN_STATE_TTL_MS = 10 min`, `APP_TOKEN_REFRESH_MARGIN_MS = 5 min`.
 
 ## Nicht-Ziele (vorerst)
