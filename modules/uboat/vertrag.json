@@ -45,6 +45,7 @@
   "quiet": [],
   "hooks": [
     "statusFields",
+    "categoryNote",
     "start",
     "stop"
   ],

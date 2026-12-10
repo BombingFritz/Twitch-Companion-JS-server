@@ -334,8 +334,9 @@ function createUboatModule(ctx) {
       uboat_save: crew ? crew.getState().source : null,
       uboat_saved_at: crew && crew.getState().savedAt ? new Date(crew.getState().savedAt).toISOString() : null,
     }),
-    // Übergang für server.js, solange die Kategorie-Logzeile und die Startzeile dort stehen
+    // Hinweis an der Logzeile der Kategorie (Haken categoryNote, core/channel.js)
     categoryNote: () => (crew ? ` – UBOAT-Soldbuch ${!ctx.state.isEnabled(KEY) ? 'deaktiviert' : isCategoryActive() ? 'aktiv' : 'inaktiv'}` : ''),
+    // Übergang für server.js, solange die Startanzeige dort steht
     startLine: () => `UBOAT-Soldbuch: ${crew ? `an (Spielstände: ${savesDir})` : 'aus (UBOAT_SAVES_DIR in .env)'}${ctx.state.isEnabled(KEY) ? '' : ' – deaktiviert ("uboat activate" schaltet ein)'}`,
   };
 }

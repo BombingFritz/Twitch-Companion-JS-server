@@ -81,6 +81,7 @@ const runs = [
   ['widget-log-test.js', []],
   ['core-test.js', []],
   ['modules-test.js', []],
+  ['kanal-test.js', []],   // core/channel.js: Kategorie und Chat-Abo (Issue #157, Schritt 3)
   ['kern-dienste-test.js', []],
   ['architektur-test.js', []],
   ['vertrag-test.js', []],
