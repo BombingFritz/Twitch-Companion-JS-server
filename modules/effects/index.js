@@ -226,7 +226,7 @@ function createEffectsModule(ctx) {
       {
         name: 'effects',
         help: [
-          ' effects mode <auto|off>   - Effekte ein- bzw. ausschalten',
+          ' effects mode <auto|off>    - Effekte ein- bzw. ausschalten',
           ' effects show               - Aktuellen Effekt-Modus & Queue-Status anzeigen',
         ],
         handle: handleEffects,

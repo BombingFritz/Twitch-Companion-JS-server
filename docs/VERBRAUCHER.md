@@ -14,6 +14,8 @@ Für alle, die ein Widget, Plugin oder eine Mod an diesen Server anbinden. Verbi
 ## Wer was nutzt
 Stand 05.12.2026, aus dem Code der Repositories gelesen.
 
+Zuletzt gemeldete Versionen (Testlauf am 09.12.2026, `[Verbraucher] … meldet sich`): SpargelPoll 1.1.2, Wetten-Widget 0.8.4, CoinFlip 0.8.0, CheckTalk 0.3.1, Enigma 1.5.0, RimWorld-Mod 0.1.0. Die Endpunkte in der Tabelle sind für diese Versionen nicht neu gelesen.
+
 | Verbraucher | Repository | `client` | Endpunkte | Fragt Twitch selbst |
 |---|---|---|---|---|
 | SpargelPoll 1.1.0 | `TwitchPoll` | `spargelpoll` | `/api/twitch/poll/current`, `/token` | nur an älteren Servern |

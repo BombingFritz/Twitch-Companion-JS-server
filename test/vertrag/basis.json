@@ -7,7 +7,7 @@
     " bot remove                 - Bot-Account vergessen (danach sendet wieder der Broadcaster)",
     " bot sender [<f> bot|broadcaster] - Absender je Chat-Funktion zeigen bzw. umstellen",
     " clock show|sync            - Zeitversatz der PC-Uhr zu Twitch zeigen bzw. sofort neu messen",
-    " help                      - Diese Hilfe anzeigen",
+    " help                       - Diese Hilfe anzeigen",
     ""
   ],
   "routes": [
@@ -178,7 +178,7 @@
     " bot remove                 - Bot-Account vergessen (danach sendet wieder der Broadcaster)",
     " bot sender [<f> bot|broadcaster] - Absender je Chat-Funktion zeigen bzw. umstellen",
     " clock show|sync            - Zeitversatz der PC-Uhr zu Twitch zeigen bzw. sofort neu messen",
-    " help                      - Diese Hilfe anzeigen",
+    " help                       - Diese Hilfe anzeigen",
     "",
     "EventSub WebSocket verbunden, Session: <id>",
     "Chat-Message-Subscription aktiv (für Mod-Befehle & Whitelist)",

@@ -49,6 +49,8 @@ const results = []; const check = (name, cond, info = '') => results.push({ name
     log: (level, msg) => logs.push(msg) });
   await sch.request();
   check('T1 Start: veröffentlichter Stand gleich, nichts hochgeladen', published.length === 0 && !sch.snapshot().pending);
+  // Früherer Fehler (Testlauf 09.12.2026): nach „Veröffentlichung jetzt“ kam beim unveränderten Stand keine Zeile mehr
+  check('T1b Start: Logzeile „unverändert gegenüber der Website“', logs.length === 1 && logs[0] === '[Kartei] Stand unverändert gegenüber der Website – nichts hochgeladen', logs.join(' | '));
   content = { v: 2 };
   await sch.request();
   check('T2 Änderung: sofort veröffentlicht', published.length === 1 && published[0].v === 2 && sch.snapshot().lastPublishedAt);
@@ -61,6 +63,9 @@ const results = []; const check = (name, cond, info = '') => results.push({ name
   check('T4 Nach Ablauf: nur der neueste Stand', published.length === 2 && published[1].v === 4, JSON.stringify(published));
   await sch.request();
   check('T5 Unveränderter Inhalt: nichts', published.length === 2);
+  await advance(600000);
+  check('T5b Nach Ablauf verglichen, unverändert: nichts hochgeladen, keine weitere Logzeile (nur nach dem Start)',
+    published.length === 2 && !sch.snapshot().pending && logs.length === 1, logs.join(' | '));
   content = { v: 5 };
   await sch.request({ urgent: true });
   check('T6 Dringend (!privat): ohne Abstand', published.length === 3 && published[2].v === 5);

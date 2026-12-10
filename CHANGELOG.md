@@ -4,6 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 
 ## [Unreleased]
 
+### Fixed
+- Stream-Kartei: Ist der Stand nach einem Neustart schon so auf der Website, steht das jetzt im Log („Stand unverändert gegenüber der Website – nichts hochgeladen“). Bisher endete „RimWorld-Stand angenommen … Veröffentlichung jetzt“ ohne weitere Zeile. Test T1b.
+- Konsolenhilfe: `effects mode` und `help` stehen in derselben Spalte wie die übrigen Befehle.
+
 ### Changed
 - Modultests ohne Gesamtserver (Issue #157, Schritt 2, erster Teil): `test/modul-hilfe.js` setzt ein Modul allein in den Modul-Host an eine eigene Express-App, mit echtem Twitch-Client und Drosselung über einer HTTP-Attrappe. Erste Tests für Chat-Brücke, Raid und Whitelist in `test/module/`; `npm test` nimmt jede Datei dort von selbst mit.
 - Vergleichsdatei je Modul (Issue #157, Schritt 1c): `modules/<name>/vertrag.json` hält fest, was ein Modul anmeldet; `test/modulvertrag-test.js` prüft es ohne Server. Vertragstest und Golden Master prüfen nur noch Kern und `server.js` bzw. nehmen neue Zeilen, Abos und Felder von Modulen hin. Ein neues Modul ändert damit keine zentrale Testdatei mehr (Probe mit einem Wegwerf-Modul). Der Golden Master vergleicht die Zähler der Twitch-Anfragen in der Übersicht nicht mehr; jede Anfrage selbst prüft er weiter.
