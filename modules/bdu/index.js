@@ -3,7 +3,7 @@
 // Die Antwort selbst erzeugt das Enigma-Widget mit seiner KI und seinem Kontext.
 'use strict';
 const express = require('express');
-const { createSsePinger } = require('../../lib/sse');
+const { createSsePinger, writeSse } = require('../../lib/sse');
 
 const BDU_COMMAND = '!bdu';
 const BDU_MAX_INPUT_CHARS = 200;                  // Text nach "!BdU" wird darauf gekürzt
@@ -194,7 +194,7 @@ function createBduModule(ctx) {
     }, BDU_ANSWER_TIMEOUT_MS);
     pending.set(id, entry);
     const client = clients[clients.length - 1];
-    client.res.write(`event: request\ndata: ${JSON.stringify({ id, text })}\n\n`);
+    writeSse(client.res, `event: request\ndata: ${JSON.stringify({ id, text })}\n\n`);   // nicht auf eine schon beendete Verbindung (stop())
     console.log(`[BdU] !BdU von @${login} angenommen (${id}, heute ${dailyCount}${BDU_DAILY_LIMIT ? '/' + BDU_DAILY_LIMIT : ''}): ${text}`);
   }
 
@@ -323,9 +323,10 @@ function createBduModule(ctx) {
     startLines: () => [`BdU-Chat: ${ctx.state.stateLabel(KEY)}`],
     // Für /status und die Webkonsole (Felder bdu_widget_connected, bdu_silence_until; Spec bdu-chat.md).
     // isSilenceActive() räumt eine abgelaufene Funkstille ab, sonst stünde dort die alte Uhrzeit (K9).
-    // Lebenszeichen auf allen Widget-Verbindungen; stop() beendet sie und verwirft offene Anfragen (ADR 0027, Abschnitt 7)
+    // Lebenszeichen auf allen Widget-Verbindungen; stop() beendet sie und verwirft offene Anfragen (ADR 0027, Abschnitt 7).
+    // Die Liste wird gleich geleert: Sonst nähme !BdU bis zum Schließen noch Anfragen an und startete deren Frist (120 s).
     start: () => pinger.start(),
-    stop: () => { pinger.stop(); dropPending(); },
+    stop: () => { pinger.stop(); clients.length = 0; dropPending(); },
     statusFields: () => ({
       bdu_widget_connected: clients.length > 0,
       bdu_silence_until: isSilenceActive() ? (silenceUntil === Infinity ? 'bis Streamstart' : new Date(silenceUntil).toISOString()) : null,

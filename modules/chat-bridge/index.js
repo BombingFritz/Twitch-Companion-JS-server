@@ -5,7 +5,7 @@
 'use strict';
 const express = require('express');
 const chatBridge = require('../../lib/chat-bridge');
-const { createSsePinger } = require('../../lib/sse');
+const { createSsePinger, writeSse } = require('../../lib/sse');
 
 const CHAT_BRIDGE_STREAM_PATH = '/api/chat/stream';
 const CHAT_BRIDGE_SEND_PATH = '/api/chat/send';
@@ -41,7 +41,7 @@ function createChatBridgeModule(ctx) {
   }
 
   function writeEvent(client, event, data) {
-    try { client.res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); } catch { /* Verbindung schon zu; close räumt auf */ }
+    try { writeSse(client.res, `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); } catch { /* Verbindung schon zu; close räumt auf */ }
   }
 
   function forwardChat(evt) {

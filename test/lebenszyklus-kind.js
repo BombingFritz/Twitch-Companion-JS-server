@@ -6,6 +6,7 @@
 const { createHarness } = require('./modul-hilfe');
 const { createStatsService } = require('../core/stats');
 const { writeJsonAtomic, writeTextAtomic } = require('../core/store');
+const { createLog } = require('../core/log');
 const { createTopicsModule } = require('../modules/topics');
 const { createBduModule } = require('../modules/bdu');
 const { createChatBridgeModule } = require('../modules/chat-bridge');
@@ -17,13 +18,23 @@ const { createAdminModule } = require('../modules/admin');
   const config = require('../core/config');   // nach createHarness: Arbeitsverzeichnis des Tests
   const stats = createStatsService({ config: { ...config, STATS_ENABLED: true }, writeJson: writeJsonAtomic, writeText: writeTextAtomic,
     isPrivate: () => false, anonName: 'anonymer Schlaumeier' });
-  const logClients = new Set();
+  // Echtes Live-Log (core/log.js, ohne installConsole). Früherer Fehler (Neustart aus der Webkonsole, 10.12.2026): Das HTTP-Protokoll
+  // schrieb seine Zeile „GET /api/admin/log/stream -> 200“ auch an die eben beendete Live-Log-Verbindung, „write after end“ beendete
+  // den Prozess mit Exit 1 statt 75. Die Attrappe „protokoll“ unten schreibt wie das HTTP-Protokoll beim Ende jeder Antwort eine Zeile.
+  const log = createLog({ redactions: [], redactedText: '<…>', privateAddressText: '<…>', bufferLines: 50, maxChars: 500,
+    errorLogFile: 'error_log.json', errorLogMax: 10, writeJson: writeJsonAtomic });
+  const logClients = log.clients;
+  let nextLine = 1;
+  const protokoll = { name: 'protokoll', middleware: (req, res, next) => {
+    res.on('finish', () => { for (const r of logClients) log.writeEntry(r, { id: nextLine++, level: 'info', text: `[HTTP] ${req.method} ${req.path} -> ${res.statusCode}` }); });
+    next();
+  } };
   let host = null;
   const admin = createAdminModule({
     server: { version: '0.0.0-test', port: '0', startedAt: new Date().toISOString(), supervised: false, haConfigured: false },
     access: { adminPageGuard: () => (req, res, next) => next(), requireAdminWrite: h.ctx.requireAdminWrite, corsAllowAll: false, allowedOrigins: new Set() },
     adminJsonLimit: '1kb',
-    log: { buffer: [], clients: logClients, errorLog: [], writeEntry: () => {} },
+    log,
     errorLogMax: 10, state: h.state,
     chat: { botFeatures: () => [], chatSenderList: () => [], hasFeature: () => false, setChatSender: () => false },
     chatSenderValues: ['bot', 'broadcaster'],
@@ -33,7 +44,7 @@ const { createAdminModule } = require('../modules/admin');
     beforeExit: () => {},
   });
   const topics = createTopicsModule({ ...h.ctx, effects: { schedule: () => {} }, deckPath: '/api/deck' });
-  const a = await h.mount(admin, [topics, createBduModule(h.ctx), createChatBridgeModule(h.ctx)]);
+  const a = await h.mount(admin, [protokoll, topics, createBduModule(h.ctx), createChatBridgeModule(h.ctx)]);
   host = a.host;
   host.start();
   stats.start();
@@ -51,6 +62,10 @@ const { createAdminModule } = require('../modules/admin');
 
   host.stop();
   stats.stop();
+  // Gleich danach senden die Module noch etwas, bevor die Verbindungen ganz zu sind (wie ein Ereignis während des Beendens)
+  h.events.emit('stream.new');                                                          // Topics: neuer Stand an alle
+  h.events.emit('privacy.changed', { userId: '1', login: 'x', name: 'x', on: false });  // Chat-Brücke: Ereignis an alle
+  await a.chat('!BdU Funkspruch beim Beenden', { user: 'anna' });                      // BdU: Anfrage an das Widget
   const closed = await waitFor(() => Object.values(streams).every(s => s.ended()));
   check('L2 stop(): Der Server beendet alle Verbindungen, die Module zählen keine mehr', closed && logClients.size === 0 && host.overview().topics.clients === 0
     && host.statusFields().bdu_widget_connected === false && host.overviewFields().chat_bridge.clients.length === 0,
