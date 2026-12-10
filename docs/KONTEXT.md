@@ -49,9 +49,9 @@ Startreihenfolge laut Kontext: zuerst der Server, danach mit zeitlichem Abstand 
 ### OBS-Widgets
 | Widget | Zweck | Status laut Kontext |
 |---|---|---|
-| Polling-Widget (SpargelPoll) | Abstimmungen mit Branding, Animation, Sound; Referenz für neue Widgets. Repository `BombingFritz/TwitchPoll` (öffentlich), Stand 1.0.1 (24.11.2026): Stand der Abstimmung über `/api/twitch/poll/current`, die Ergebniszeile sendet der Server | aktiv |
-| Wetten-Widget | Wetten (Predictions) mit Quoten, Handelsschluss und Ergebnis. Repository `BombingFritz/TwitchPredictionWidget`, Stand 0.8.0: Stand über `/api/twitch/prediction/current`, die Ergebniszeile sendet der Server | aktiv |
-| Coinflip-Widget | Entscheidungshilfe, auch bei Poll-Gleichstand. Repository `BombingFritz/CoinFlip` (privat), Stand 0.4.0 (24.11.2026) | aktiv |
+| Polling-Widget (SpargelPoll) | Abstimmungen mit Branding, Animation, Sound; Referenz für neue Widgets. Repository `BombingFritz/TwitchPoll` (öffentlich), Stand 1.1.2 (am Server gemeldet, 09.12.2026): Stand der Abstimmung über `/api/twitch/poll/current`, die Ergebniszeile sendet der Server | aktiv |
+| Wetten-Widget | Wetten (Predictions) mit Quoten, Handelsschluss und Ergebnis. Repository `BombingFritz/TwitchPredictionWidget`, Stand 0.8.4 (gemeldet 09.12.2026): Stand über `/api/twitch/prediction/current`, die Ergebniszeile sendet der Server | aktiv |
+| Coinflip-Widget | Entscheidungshilfe, auch bei Poll-Gleichstand. Repository `BombingFritz/CoinFlip` (privat), Stand 0.8.0 (gemeldet 09.12.2026), Chat über die Chat-Brücke des Servers | aktiv |
 | Enigma-Widget | immersive Kommunikation für U-Boot-Streams; Repository `BombingFritz/Uboat-Widget` (öffentlich, MIT ab 1.3.1). Ab 1.2.0 Chat-Modus über den Server (`!BdU`, ADR 0014), Stand 1.5.0 (24.11.2026); funktioniert ohne Server, der Chat-Modus ist dort optional und eingeklappt | aktiv |
 | Companion-Widget | Anzeige und Steuerung von Sub-Goals, Effekten, Server-Daten | geplant / in Arbeit |
 | CheckTalk-Widget (Intro-Topics) | abhakbare Themenliste fürs Intro, Steuerung per Stream Deck über den Server; Repository `BombingFritz/CheckTalk-Widget` (MIT), Fahrplan in [FAHRPLAN.md](FAHRPLAN.md) | Widget 0.3.0, in OBS in Betrieb (Nutzer, 13.11.2026) |

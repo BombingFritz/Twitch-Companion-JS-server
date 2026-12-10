@@ -156,7 +156,7 @@ Die Einstellungen aller Module und Plugins kommen in einen gemeinsamen Reiter. D
 - Dateien kommen aus `path.join(__dirname, 'public', 'admin')`, verwiesen wird mit relativen Pfaden (`admin.js`; die Adresse ohne `/` am Ende leitet weiter, der Pfad steht so nur in `ADMIN_PAGE_PATH`), versteckte Dateien werden nicht ausgeliefert. `__dirname` statt Arbeitsverzeichnis, weil die Tests in einem eigenen Ordner laufen.
 - Keine Tokens, Secrets, Webhook-Adressen oder privaten Netzwerkadressen in Antworten oder auf der Seite.
 
-## Konstanten (oben in `server.js`)
+## Konstanten (heute in `modules/admin/index.js` und `core/config.js`, Endpunkte der übrigen Bereiche in deren Modulen; Stand siehe `docs/ARCHITEKTUR.md`)
 `ADMIN_POLL_MS` wird der Seite über `/api/admin/overview` mitgegeben (`poll_ms`), damit der Wert nur an einer Stelle steht. `ADMIN_DIR`, `ADMIN_PAGE_PATH`, `ADMIN_OVERVIEW_PATH`, `ADMIN_RECENT_EFFECTS = 5`, `ADMIN_CSP`, `ADMIN_SHUTDOWN_PATH`, `ADMIN_RESTART_PATH`, `ADMIN_EXIT_DELAY_MS = 300`, `SERVER_RESTART_EXIT_CODE = 75`, `SERVER_SUPERVISED`, `ADMIN_LOG_STREAM_PATH`, `ADMIN_LOG_BUFFER_LINES = 1000`, `ADMIN_LOG_MAX_CHARS = 4000`, `ADMIN_LOG_PING_MS`, `LOG_REDACTED`, `LOG_PRIVATE_ADDRESS`, `ADMIN_ERROR_LOG_PATH`, `ERROR_LOG_MAX_ENTRIES = 1000`, `ERROR_LOG_FILE`, `ADMIN_WHITELIST_PATH`, `ADMIN_MODULES_PATH`, `ADMIN_EFFECT_MODE_PATH`, `ADMIN_EFFECT_CONFIRM_PATH`, `EFFECT_MODES`, `ADMIN_JSON_LIMIT = '1kb'`, `TWITCH_LOGIN_PATTERN`, `TWITCH_ID_PATTERN`.
 
 ## Nicht-Ziele Stufe 1

@@ -29,7 +29,7 @@ Widerspricht der Auftrag einem ADR oder der Code einer Spec: melden und entschei
 ## Aufbau (ADR 0027)
 | Ort | Inhalt |
 |---|---|
-| `server.js` | verdrahtet Kern und Module; keine neuen Funktionen hier |
+| `server.js` | setzt nur zusammen: Kern erzeugen, Module anmelden, starten. Keine eigenen Funktionen, Routen oder Empfänger, kein Modul aufbewahren und aufrufen (Architekturtest R13). Übersteigt die Anmeldung der Module 300 Zeilen (R14), den Nutzer fragen (ADR 0027, Nachtrag Z3; #170) |
 | `core/` | Dienste, die mehrere Bereiche brauchen |
 | `modules/<name>/` | je Funktionsbereich ein Modul, `create…Module(ctx)` |
 | `lib/` | reine Logik ohne Express und Twitch |
