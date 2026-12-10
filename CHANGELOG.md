@@ -9,6 +9,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 - Konsolenhilfe: `effects mode` und `help` stehen in derselben Spalte wie die übrigen Befehle.
 
 ### Changed
+- `server.js` setzt nur noch zusammen (Issue #157, Schritt 3, Ziel Z3):
+  - **Start in `core/start.js`:** Lauschen auf 127.0.0.1 und ::1, Startanzeige, Start von Diensten und Modulen. Die Zeilen der Module (BdU, UBOAT, Stream-Kartei) kommen über den neuen Haken `startLines`. Ausgaben und Reihenfolge unverändert (Vertragstest und Golden Master ohne Abweichung).
+  - **Weitere Umzüge:** Host-Adressen, `SERVER_SUPERVISED` und `ADMIN_JSON_LIMIT` nach `core/config.js`; der Empfänger der `!privat`-Namen als `listenTo` nach `core/privacy-names.js`, an derselben Stelle der Reihenfolge.
+  - **Aufgeräumt:** Altlast-Kommentare und leere Platzhalter entfernt. `server.js` hat jetzt 458 Zeilen.
+  - **Architekturtest:** R13 (keine eigene Funktion, Route oder Empfänger, kein aufbewahrtes Modul) und R14 (Anmeldung der Module höchstens 300 Zeilen, sonst den Nutzer fragen).
 - `GET /api/deck` (Übersicht für das Stream-Deck-Plugin) ist ein Zusatzmodul `modules/deck/` statt einer Route in `server.js` (Issue #157, Schritt 3). Antwort unverändert (Golden Master ohne Abweichung), Modultest D1–D5.
 - Twitch-Kategorie und Chat-Abo aus `server.js` in den Kern (`core/channel.js`, Issue #157, Schritt 3). Den Hinweis an der Logzeile der Kategorie (Stand des Soldbuchs) liefert das UBOAT-Modul über den neuen Haken `categoryNote`; `server.js` ruft es dafür nicht mehr direkt auf. Datumsformat in `lib/format.js`. Ausgaben, Abos und Reihenfolge unverändert (Vertragstest und Golden Master ohne Abweichung). Neuer Test `kanal-test` (C1–C8).
 - Ziel Z3 aus ADR 0027 neu gefasst (Entscheidung des Nutzers, Issue #157): `server.js` setzt nur zusammen. Geprüft wird das mit drei Regeln statt „unter 200 Zeilen“: keine eigene Logik, kein Aufruf einzelner Module, ein neues Modul braucht nur `require` und Anmeldeblock (Nachtrag in ADR 0027).

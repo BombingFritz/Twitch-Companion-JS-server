@@ -16,7 +16,8 @@ const { createBduModule } = require('../../modules/bdu');
   const instance = () => { const m = createBduModule(ctx); delete m.switchable; return h.mount(m); };
 
   const a = await h.mount(createBduModule(ctx));
-  check('B1 Schalter BdU-Chat an; Chat-Funktion bdu mit Vorgabe Bot', h.state.isEnabled('bdu') === true && a.features.bdu.name === 'BdU-Chat' && a.features.bdu.sender === 'bot', a.features);
+  check('B1 Schalter BdU-Chat an; Chat-Funktion bdu mit Vorgabe Bot; Startzeile', h.state.isEnabled('bdu') === true && a.features.bdu.name === 'BdU-Chat' && a.features.bdu.sender === 'bot'
+    && JSON.stringify(a.host.startLines()) === '["BdU-Chat: aktiviert"]', [a.features, a.host.startLines()]);
 
   await a.chat('!BdU Lage?', { user: 'anna' });
   check('B2 Ohne Widget: still ignoriert', sent.length === 0 && h.logs.includes('[BdU] !BdU von @anna ignoriert – kein Enigma-Widget verbunden'));

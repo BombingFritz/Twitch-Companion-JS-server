@@ -20,6 +20,7 @@ const { createStatsService } = require('./core/stats');
 const { createEffects } = require('./core/effects');
 const { createPrivacyNames } = require('./core/privacy-names');
 const { createChannel, isModOrBroadcaster } = require('./core/channel');
+const { createStart } = require('./core/start');
 const { formatDateDe } = require('./lib/format');
 // Module (ADR 0027): melden Endpunkte, Konsolenbefehle und ihren Teil der Webkonsole über core/modules.js an
 const { createTopicsModule } = require('./modules/topics');
@@ -43,11 +44,8 @@ const app = express();
 const {
   SERVER_STARTED_AT,
   APP_VERSION,
-  CLIENT_ID,
   CLIENT_SECRET,
-  REDIRECT_URI,
   PORT,
-  SCOPES,
   HA_WEBHOOK_URL,
   CORS_ORIGINS,
   UBOAT_SAVES_DIR,
@@ -56,57 +54,15 @@ const {
   ERROR_LOG_MAX_ENTRIES,
 } = config;
 
-// raids.json: Modul modules/raid (ADR 0027), Konstanten dort
-// events.json, effect_mode.json, stream_stats.json und stream_reports/: Dateinamen in core/config.js (core/effects.js, core/stats.js)
-// modules.json und privacy_optouts.json: Dateinamen in core/config.js, Stand in core/state.js
-// Per Konsole und Webkonsole schaltbare Bereiche, die noch hier stehen, Standard: an. Umgezogene Module melden ihren Schalter
-// selbst an (Haken switchable). MODULE_ORDER legt nur die Reihenfolge der Anzeige fest (Konsole, Webkonsole, modules.json).
+// Laufzeitdateien und Konstanten stehen in core/config.js (Kern) bzw. in den Modulen; Übersicht in docs/DATENKATALOG.md.
+// Reihenfolge der Anzeige der Modul-Schalter (Konsole, Webkonsole, modules.json); Namen und Hinweise melden die Module (switchable)
 const MODULE_ORDER = ['bdu', 'uboat', 'topics', 'kartei'];
-const MODULE_NAMES = {};      // seit dem Umzug der Stream-Kartei melden alle schaltbaren Bereiche ihren Schalter selbst an
-const MODULE_OFF_TEXT = {};   // Hinweis beim Ausschalten, sonst: Befehle im Chat werden ignoriert
-
-// Stream-Kartei (ADR 0026, docs/specs/stream-kartei.md): Modul modules/kartei (ADR 0027), Konstanten dort
-
-
-// !privat (ADR 0022): Modul modules/privacy (ADR 0027), Konstanten dort; PRIVACY_ANON_NAME kommt von dort auch für die Statistik
-
-// Bot-Account „DerBdu“ (ADR 0017, docs/specs/bot-account.md): Datei, Scopes und Freigabe in core/auth.js
-// Absender je Chat-Funktion (Spec bot-account.md, „Absender je Funktion“): Bot oder Broadcaster, einstellbar per Konsole und Webkonsole.
-// Datei, erlaubte Werte und Längengrenze in core/config.js, Versand in core/chat.js. Hier stehen die Funktionen der Bereiche,
-// die noch in server.js sind; umgezogene Module melden ihre selbst an (Haken chatFeatures). CHAT_FEATURE_ORDER legt nur die
-// Reihenfolge fest (bot sender, Webkonsole, chat_senders.json, Startzeile „Bot-Account: …“).
+// Reihenfolge der Chat-Funktionen (bot sender, Webkonsole, chat_senders.json, Startzeile „Bot-Account: …“); Namen und Vorgaben
+// melden die Module (chatFeatures)
 const CHAT_FEATURE_ORDER = ['bdu', 'uboat', 'raid', 'whitelist', 'raidstats', 'privacy', 'prediction', 'poll', 'rimworld', 'coinflip'];
-const CHAT_FEATURES = {};   // seit dem Umzug der Raid-Begrüßung melden alle Chat-Funktionen ihr Modul an
-// Chat-Brücke samt aktiven Chattern, Kanal-Infos und den Funktionen rimworld und coinflip: Modul modules/chat-bridge (ADR 0027), Konstanten dort
-// Wette, Abstimmung, Ergebniszeilen und Abstimmung für Verbraucher (Teil C): Modul modules/predictions (ADR 0027), Konstanten dort
-const CHAT_SENDER_DEFAULTS = {};   // alle hier: Broadcaster; Vorgaben der Module (bdu, uboat, rimworld) melden diese selbst an
-const { CHAT_SENDER_VALUES } = config;
-// Login-, Token-, Bot- und Twitch-API-Konstanten (ADR 0013, 0017, 0024) stehen in core/config.js
-
-// Erreichbarkeit (Nutzer, 14.11.2026; ADR 0013, Nachtrag): nur auf diesem PC. Home Assistant bekommt nur Webhooks und fragt nicht ab.
-// IPv6-Loopback zusätzlich, weil manche Programme „localhost“ als ::1 auflösen. Zugang aus dem LAN später nur mit Schlüssel (#57).
-const SERVER_HOST = '127.0.0.1';
-const SERVER_HOST_V6 = '::1';
-
-// Raid-Begrüßung, Shoutout nach dem Raid, Raid-Statistik und !raidstats: Modul modules/raid (ADR 0027), Konstanten dort
-
-// Bündeln, Mindestabstand und Effekt-Modus der Effekte: core/config.js und core/effects.js
-
-// Follow-, Sub- und Gift-Effekte samt Entdoppelung je Nutzer: Modul modules/effects (ADR 0027), Konstanten dort
-
-// EventSub-WebSocket: Adresse, Keepalive und Wiederverbindung in core/config.js und core/eventsub.js
-
-// Webkonsole (ADR 0018, docs/specs/webkonsole.md): Modul modules/admin (ADR 0027), Konstanten dort; Schutz in core/http.js
-const SERVER_SUPERVISED = process.env.TWITCH_COMPANION_SUPERVISED === '1';  // gesetzt von AuthServer.cmd
-const ADMIN_JSON_LIMIT = '1kb';                   // Webkonsole-Aktionen senden nur kurze JSON-Objekte
-
-// BdU-Chat (!BdU, ADR 0014, docs/specs/bdu-chat.md): Modul modules/bdu (ADR 0027), Konstanten dort
-
-// UBOAT-Soldbuch (!soldbuch, ADR 0016, docs/specs/uboat-personalakte.md): Modul modules/uboat (ADR 0027), Konstanten dort
-
-// Befehle, die server.js selbst beantwortet: gehen nicht über die Chat-Brücke an Verbraucher (Nutzer, 20.11.2026);
-// die Befehle der Module (z. B. !bdu, !soldbuch, !privat, !raidstats) kommen über moduleHost.chatCommandNames() dazu.
-// Seit dem Umzug von !raidstats (modules/raid) beantwortet server.js keinen Chat-Befehl mehr selbst.
+const { CHAT_SENDER_VALUES, ADMIN_JSON_LIMIT } = config;
+// Chat-Befehle, die server.js selbst beantwortet: keine mehr (seit !raidstats in modules/raid). Der Modul-Host sperrt sie für
+// Module, die Chat-Brücke gibt sie nicht weiter; die Befehle der Module kommen über moduleHost.chatCommandNames() dazu.
 const SERVER_CHAT_COMMANDS = [];
 
 // ═══════════════════════════════════════════════════════════════════
@@ -119,14 +75,12 @@ const events = createEvents();
 // Gemeinsamer Stand (core/state.js): Modul-Schalter, Kategorie, !privat-Liste, Stream live
 const state = createState({
   config,
-  modules: MODULE_NAMES,
   order: MODULE_ORDER,
-  offTexts: MODULE_OFF_TEXT,
   events,
   writeJson: writeJsonAtomic,
   isLive: () => stats.session.snapshot().status === 'live',   // stats entsteht erst danach, weil es die !privat-Liste braucht
 });
-const { isPrivateUser, stateLabel: moduleStateLabel } = state;
+const { isPrivateUser } = state;
 
 // Statistik als Kerndienst (core/stats.js): Zähler, Stream-Ablauf samt stream_stats.json, Berichte.
 // Vor dem Umhüllen von console, zählt die Fehler mit.
@@ -172,7 +126,7 @@ const access = createAccess({
 });
 app.use(access.requestLogger((req, res) => moduleHost.isQuiet(req, res, serverConsole.httpDebug())));
 access.install(app);
-const { corsAllowAll, allowedOrigins, isLocalWidgetRequest, requireAdminWrite } = access;
+const { isLocalWidgetRequest, requireAdminWrite } = access;
 
 // ═══════════════════════════════════════════════════════════════════
 // TOKENS, LOGIN, BOT-FREIGABE, TWITCH-ZUGRIFF (core/auth.js; ADR 0013, 0017, 0024, 0027)
@@ -197,9 +151,7 @@ const { twitchApi, loadTokens, getValidAccessToken, loadBotConfig } = auth;
 // Chat-Versand und Absender je Chat-Funktion (core/chat.js; ADR 0017, 0027): die Funktionen und Vorgaben kommen von hier
 const chat = createChat({
   config,
-  features: CHAT_FEATURES,
   order: CHAT_FEATURE_ORDER,
-  defaults: CHAT_SENDER_DEFAULTS,
   auth,
   onBotMessageSent: () => stats.count('bot_messages'),
 });
@@ -303,9 +255,8 @@ const privacyNames = createPrivacyNames({
   cacheMs: config.PRIVACY_NAMES_CACHE_MS,
   logIfChanged,
 });
-// UBOAT-Soldbuch (ADR 0027, Schritt 4). Übergang, solange die Startzeile hier steht: server.js liest sie über uboatModule
-// (startLine). Neue Spielstände und Zuordnungen meldet das Modul als 'uboat.crew'.
-const uboatModule = moduleHost.add(createUboatModule({
+// UBOAT-Soldbuch (ADR 0027, Schritt 4). Neue Spielstände und Zuordnungen meldet das Modul als 'uboat.crew'.
+moduleHost.add(createUboatModule({
   state,
   sendChat: sendChatMessage,
   writeJson: writeJsonAtomic,
@@ -350,9 +301,9 @@ moduleHost.add(createChatBridgeModule({
   isCountedChatter: evt => isCountedChatter(evt, config.STATS_EXCLUDED_CHATTERS),   // Regel der Statistik (lib/stats.js)
   serverCommands: () => [...SERVER_CHAT_COMMANDS, ...moduleHost.chatCommandNames()],
 }));
-events.on('privacy.changed', 'privacy-names', ({ userId, login, name }) => privacyNames.remember(userId, login, name));
+privacyNames.listenTo(events);   // Namen merken bei 'privacy.changed': nach der Chat-Brücke, vor der Stream-Kartei
 // Stream-Kartei (ADR 0026, ADR 0027 Schritt 4): nach den Empfängern oben, damit 'privacy.changed' in der bisherigen Reihenfolge ankommt
-const karteiModule = moduleHost.add(createKarteiModule({
+moduleHost.add(createKarteiModule({
   state,
   http: axios,
   repo: STREAM_KARTEI_REPO,
@@ -415,7 +366,7 @@ moduleHost.add(createStatsModule({
 }));
 // Webkonsole (ADR 0018, ADR 0027 Schritt 4): sammelt nur ein, was Kern und Module melden (parts)
 moduleHost.add(createAdminModule({
-  server: { version: APP_VERSION, port: PORT, startedAt: SERVER_STARTED_AT, supervised: SERVER_SUPERVISED, haConfigured: Boolean(HA_WEBHOOK_URL) },
+  server: { version: APP_VERSION, port: PORT, startedAt: SERVER_STARTED_AT, supervised: config.SERVER_SUPERVISED, haConfigured: Boolean(HA_WEBHOOK_URL) },
   access,
   adminJsonLimit: ADMIN_JSON_LIMIT,
   log,
@@ -482,70 +433,26 @@ const serverConsole = createConsole({
 });
 
 // ═══════════════════════════════════════════════════════════════════
-// SERVER START
+// SERVER START (core/start.js): 127.0.0.1 und ::1, Startanzeige mit den Zeilen der Module (startLines), Dienste und Module starten,
+// EventSub verbinden, Hilfe der Konsole
 // ═══════════════════════════════════════════════════════════════════
 
-const PORT_NUM = parseInt(PORT);
-
-// Zweiter Zugang über den IPv6-Loopback. Fehlt IPv6 oder ist ::1 belegt, läuft der Server über 127.0.0.1 weiter.
-function listenOnIpv6Loopback() {
-  const v6 = http.createServer(app);
-  v6.on('error', err => console.warn(`[Start] Kein Zugang über ${SERVER_HOST_V6} (${err.code || err.message}); der Server ist über ${SERVER_HOST} erreichbar.`));
-  v6.listen(PORT_NUM, SERVER_HOST_V6);
-}
-// Express 5 ruft diese Funktion auch bei einem Startfehler auf (z. B. Port belegt), dann mit `err`.
-// Ohne diese Prüfung liefe ein zweiter Server ohne HTTP-Teil, aber mit eigener EventSub-Verbindung
-// (doppelte Chat-Ausgaben, Widgets verbunden mit dem anderen Server).
-app.listen(PORT_NUM, SERVER_HOST, (err) => {
-  if (err) {
-    if (err.code === 'EADDRINUSE') {
-      console.error(`FEHLER: Port ${PORT_NUM} ist bereits belegt. Läuft der Server schon in einem anderen Fenster? Dieser Start wird abgebrochen, damit nicht zwei Server parallel laufen.`);
-    } else {
-      console.error(`FEHLER: Server konnte nicht starten: ${err.message}`);
-    }
-    process.exit(1);
-    return;
-  }
-  listenOnIpv6Loopback();
-  console.log('');
-  console.log('═════════════════════════════════════════════');
-  console.log('Twitch Companion JS server');
-  console.log('═════════════════════════════════════════════');
-  console.log(`Server läuft auf: http://localhost:${PORT_NUM} (nur auf diesem PC erreichbar)`);
-  console.log(`Prozess-ID: ${process.pid} (zum Beenden: taskkill /PID ${process.pid} /F)`);
-  console.log(`Login: http://localhost:${PORT_NUM}/login`);
-  console.log(`Status: http://localhost:${PORT_NUM}/status`);
-  console.log(`Webkonsole: http://localhost:${PORT_NUM}${ADMIN_PAGE_PATH}`);
-  console.log('═════════════════════════════════════════════');
-  console.log(`Effekt-Modus beim Start: ${effects.mode().toUpperCase()}`);
-  console.log(`Erlaubte Widget-Herkünfte: ${corsAllowAll ? '* (ALLE – Notschalter aktiv, unsicher!)' : [...allowedOrigins].join(', ')}`);
-  console.log(`Home-Assistant-Webhook: ${HA_WEBHOOK_URL ? 'eingetragen' : 'NICHT eingetragen – Effekte werden nur lokal geloggt (HA_WEBHOOK_URL in .env)'}`);
-  const bot = loadBotConfig();
-  console.log(`Bot-Account: ${bot ? `${bot.bot_name || bot.bot_login} (${botFeatureLabels()})` : `nicht eingerichtet – http://localhost:${PORT_NUM}/login-bot (vorher /mod DerBdu im Chat)`}`);
-  console.log(`BdU-Chat: ${moduleStateLabel('bdu')}`);
-  console.log(uboatModule.startLine());
-  karteiModule.printStart();
-  console.log('═════════════════════════════════════════════');
-  clock.start();               // Zeitversatz alle 10 min neu messen (core/clock.js)
-auth.start();                // Prüftimer der Tokens: rechtzeitig vor Ablauf erneuern (core/auth.js, ADR 0027, Abschnitt 7)
-  moduleHost.start();          // Timer, Dateibeobachtung und Verbindungen der Module (ADR 0027, Abschnitt 7)
-
-  const tokens = loadTokens();
-  if (tokens) {
-    const now = Date.now();
-    const expiresAt = tokens.expires_at || (tokens.obtained_at + tokens.expires_in * 1000);
-    const remainingMinutes = Math.floor((expiresAt - now) / 1000 / 60);
-    console.log(`Authentifiziert als: ${tokens.broadcaster_name || 'unbekannt'}`);
-    console.log(remainingMinutes > 0
-      ? `Token gültig für: ${remainingMinutes} Minuten`
-      : 'Token abgelaufen – wird beim ersten Zugriff automatisch erneuert');
-    console.log(`Auto-Refresh: Aktiviert`);
-    eventsub.connect();
-  } else {
-    console.log('Noch nicht authentifiziert!');
-    console.log(` Öffne: http://localhost:${PORT_NUM}/login`);
-  }
-
-  console.log('═════════════════════════════════════════════');
-  serverConsole.printHelp();
-});
+createStart({
+  app,
+  http,
+  port: PORT,
+  host: config.SERVER_HOST,
+  hostV6: config.SERVER_HOST_V6,
+  adminPagePath: ADMIN_PAGE_PATH,
+  effects,
+  access,
+  haConfigured: Boolean(HA_WEBHOOK_URL),
+  loadBotConfig,
+  botFeatureLabels,
+  startLines: moduleHost.startLines,
+  loadTokens,
+  // Zeitversatz alle 10 min (core/clock.js), Prüftimer der Tokens (core/auth.js), Timer und Dateibeobachtung der Module (ADR 0027, Abschnitt 7)
+  services: [clock, auth, moduleHost],
+  connect: () => eventsub.connect(),
+  printHelp: () => serverConsole.printHelp(),
+}).listen();

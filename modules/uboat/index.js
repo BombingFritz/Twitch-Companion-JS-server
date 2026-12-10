@@ -336,8 +336,8 @@ function createUboatModule(ctx) {
     }),
     // Hinweis an der Logzeile der Kategorie (Haken categoryNote, core/channel.js)
     categoryNote: () => (crew ? ` – UBOAT-Soldbuch ${!ctx.state.isEnabled(KEY) ? 'deaktiviert' : isCategoryActive() ? 'aktiv' : 'inaktiv'}` : ''),
-    // Übergang für server.js, solange die Startanzeige dort steht
-    startLine: () => `UBOAT-Soldbuch: ${crew ? `an (Spielstände: ${savesDir})` : 'aus (UBOAT_SAVES_DIR in .env)'}${ctx.state.isEnabled(KEY) ? '' : ' – deaktiviert ("uboat activate" schaltet ein)'}`,
+    // Zeile der Startanzeige (Haken startLines, core/start.js)
+    startLines: () => [`UBOAT-Soldbuch: ${crew ? `an (Spielstände: ${savesDir})` : 'aus (UBOAT_SAVES_DIR in .env)'}${ctx.state.isEnabled(KEY) ? '' : ' – deaktiviert ("uboat activate" schaltet ein)'}`],
   };
 }
 

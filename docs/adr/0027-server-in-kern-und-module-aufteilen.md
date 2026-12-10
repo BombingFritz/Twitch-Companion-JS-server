@@ -527,3 +527,9 @@ Die Zeilenzahl wird weiter gemessen, aber nur zur Information. Nach Schritt 3 we
 - **Verworfen:** unter 200 Zeilen durch `core/kern.js` (Aufbau des Kerns) und `modules/index.js` (Liste der Module). Das verschiebt die Verdrahtung nur, und man muss an einer Stelle mehr suchen.
 - **Schwelle für mehr Module (Nutzer, 10.12.2026):** Mit jedem Modul wächst die Anmeldung um rund 12 Zeilen. Übersteigt sie 300 Zeilen, fragt Claude den Nutzer, ob Module ab dann ihre Dienste selbst nennen (etwa `needs: ['state', 'sendChat']`) und sich selbst anmelden. Dann bräuchte ein neues Modul keine Zeile mehr in `server.js`. Zur Erinnerung schlägt der Architekturtest ab dieser Schwelle mit dem Hinweis an, den Nutzer zu fragen. Das gilt auch, wenn vorher das Fernziel P3 (Module installieren) ansteht.
 - **Prüfung:** Der Architekturtest prüft die drei Regeln, sobald Schritt 3 umgesetzt ist. Vorher schlüge er an: Kategorie, Chat-Abo, `/api/deck`, Hilfsfunktionen und Startanzeige stehen noch in `server.js`, und `server.js` ruft die Module UBOAT und Kartei direkt auf.
+- **Umgesetzt mit Schritt 3 (Issue #157):**
+  - Kategorie und Chat-Abo in `core/channel.js` mit Haken `categoryNote` (#169)
+  - `/api/deck` als Modul `modules/deck/` (#171)
+  - Startanzeige in `core/start.js` mit Haken `startLines`; dazu ziehen Host-Adressen, `SERVER_SUPERVISED` und `ADMIN_JSON_LIMIT` nach `core/config.js`, der Empfänger der `!privat`-Namen kommt als `listenTo` nach `core/privacy-names.js`, und die Altlast-Kommentare fallen weg
+  - Der Architekturtest prüft Regel 1 und 2 (R13) sowie die Schwelle (R14, mit Hinweis auf #170). Regel 3 ist erfüllt, weil `server.js` keine Logik mehr enthält; ein eigener Test dafür fehlt.
+  - `server.js` hat danach 458 Zeilen, davon 164 für die Anmeldung der Module.

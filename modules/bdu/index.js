@@ -319,6 +319,8 @@ function createBduModule(ctx) {
         },
       },
     },
+    // Zeile der Startanzeige (Haken startLines, core/start.js)
+    startLines: () => [`BdU-Chat: ${ctx.state.stateLabel(KEY)}`],
     // Für /status und die Webkonsole (Felder bdu_widget_connected, bdu_silence_until; Spec bdu-chat.md).
     // isSilenceActive() räumt eine abgelaufene Funkstille ab, sonst stünde dort die alte Uhrzeit (K9).
     statusFields: () => ({
