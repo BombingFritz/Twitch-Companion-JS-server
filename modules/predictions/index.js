@@ -107,6 +107,8 @@ function createPredictionsModule(ctx) {
         : `[Wette] „${s.title}“ – Status: ${s.status}`);
       predictionAnnouncer.observe(s);
     },
+    // Einmal je Wette bzw. Abstimmung (Schlüssel mit ID, Titel wie „1“ wiederholen sich), nicht je verworfenem Stand (Issue #178)
+    onStale: (_old, cur) => ctx.logIfChanged(`prediction-stale:${cur.predictionId}`, `[Wette] „${cur.title}“: älterer Zwischenstand verworfen – Twitch lieferte die Stände in anderer Reihenfolge`),
     onError: err => ctx.logIfChanged('prediction', `[Wette] Abruf bei Twitch gescheitert, letzter Stand bleibt: ${err.response?.data?.message || err.message}`, 'warn'),
   });
 
@@ -125,6 +127,7 @@ function createPredictionsModule(ctx) {
       pollAnnouncer.observe(s);
       deliverConsumerPollResult(s);
     },
+    onStale: (_old, cur) => ctx.logIfChanged(`poll-stale:${cur.pollId}`, `[Abstimmung] „${cur.title}“: älterer Zwischenstand verworfen – Twitch lieferte die Stände in anderer Reihenfolge`),
     onError: err => ctx.logIfChanged('poll', `[Abstimmung] Abruf bei Twitch gescheitert, letzter Stand bleibt: ${err.response?.data?.message || err.message}`, 'warn'),
   });
 

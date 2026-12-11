@@ -104,6 +104,30 @@ function fakeTimers() {
   check('K3 Twitch kennt keine Abstimmung: WAITING', JSON.stringify(t.snapshot()) === '{"status":"WAITING"}');
   t.stop();
 
+  // Issue #178 (Stream vom 20.11.2026): Zwischenstände derselben Abstimmung in vertauschter Reihenfolge
+  let helix2 = null; const stale = [];
+  const t2 = createPollTracker({
+    fetchLatest: async () => helix2, recheckMs: 300000, now: () => clock,
+    onStale: (old, cur) => stale.push(`${old.choices[0].votes}<${cur.choices[0].votes}`),
+    setTimer: fakeTimers().setTimer, clearTimer: () => {},
+  });
+  t2.handleEvent('channel.poll.begin', begin);
+  t2.handleEvent('channel.poll.progress', { ...progress, choices: choices(3, 1) });
+  const older = t2.handleEvent('channel.poll.progress', { ...progress, choices: choices(2, 1) });
+  check('R1 Älteres progress (3 statt 4 Stimmen) wird verworfen, Stand bleibt', older === false && t2.snapshot().choices[0].votes === 3 && stale.length === 1, JSON.stringify({ older, stale, p: t2.snapshot().choices }));
+  t2.handleEvent('channel.poll.progress', { ...progress, choices: choices(4, 2) });
+  check('R2 Neueres progress danach wird übernommen', t2.snapshot().choices[0].votes === 4 && t2.snapshot().choices[1].votes === 2);
+  check('R3 Gleich viele Stimmen werden übernommen (keine Meldung)', t2.handleEvent('channel.poll.progress', { ...progress, choices: choices(2, 4) }) === true && t2.snapshot().choices[0].votes === 2 && stale.length === 1);
+  helix2 = { ...helixActive, id: 'e1', started_at: '2026-11-14T21:00:00Z',
+    choices: [{ id: 'x', title: 'Weiß', votes: 1, channel_points_votes: 0, bits_votes: 0 }, { id: 'y', title: 'Grün', votes: 1, channel_points_votes: 0, bits_votes: 0 }] };
+  await t2.refresh();
+  check('R4 Nachhinkende Helix-Antwort mit weniger Stimmen ersetzt den Stand nicht', t2.snapshot().choices[0].votes === 2 && stale.length === 2);
+  t2.handleEvent('channel.poll.end', { ...end, choices: choices(1, 1) });
+  check('R5 Anderer Status (end) wird unabhängig von der Stimmenzahl übernommen', t2.snapshot().status === 'COMPLETED');
+  t2.handleEvent('channel.poll.begin', { ...begin, id: 'e9', started_at: '2026-11-14T21:10:00Z' });
+  check('R6 Neue Abstimmung mit 0 Stimmen ersetzt die alte', t2.snapshot().pollId === 'e9' && t2.snapshot().choices[0].votes === 0);
+  t2.stop();
+
   for (const r of results) console.log(`${r.ok ? 'OK  ' : 'FAIL'} ${r.name}${r.ok ? '' : `  -> ${r.info}`}`);
   process.exit(results.every(r => r.ok) ? 0 : 1);
 })();
