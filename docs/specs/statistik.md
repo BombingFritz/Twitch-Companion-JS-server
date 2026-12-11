@@ -29,7 +29,7 @@ Für später gemerkt, nicht für den Anfang: eine kurze Textzusammenfassung.
 3. Gemeinsam abwägen, dann umsetzen.
 
 ## Bezug zu anderen Vorhaben
-- **Stream-Bericht und Streamlog** (`stream-bericht.md`, OFFEN.md) brauchen denselben Ablauf von Streambeginn und Streamende, einschließlich der 2-Stunden-Regel, des Knopfs „Streamlog beenden“ und des Abschluss-Raids. Das soll nur einmal gebaut werden.
+- **Stream-Bericht und Streamlog** (`stream-bericht.md`, #186) brauchen denselben Ablauf von Streambeginn und Streamende, einschließlich der 2-Stunden-Regel, des Knopfs „Streamlog beenden“ und des Abschluss-Raids. Das soll nur einmal gebaut werden.
 - **Raid-Statistik** (`raids.json`, `!raidstats`, ADR 0012) bleibt eigenständig.
 
 ## Geprüfte Twitch-Angaben (Twitch-Doku, 09.11.2026)
@@ -122,7 +122,7 @@ Abgebrochene Streams werden immer gespeichert, mit allem bis zum letzten Speiche
   - `POST /api/admin/stream/close` → `{ok, stream}`; 409, wenn gerade nichts erfasst wird.
   - `GET /api/admin/overview` enthält `stream: {status, started_at, ended_at, closes_at, close_reason, report_id, report_deleted, warnings}`; `GET /api/admin/stats` enthält im Bereich `stream` zusätzlich `report_id` (und `report_deleted`).
 - Dateigröße: Ein Bericht ist einige KB groß (Chatter höchstens 1000), geschrieben wird nur einmal je Stream.
-- Geprüft mit `test/stream-reports-test.js`, `test/stream-session-test.js` und dem Szenario `statistik`, im Browser mit Attrappen (auch Handybreite) und am echten Stream vom 11.11.2026 (Co-Stream mit geteiltem Chat): Abschluss nach dem Raid, Bericht gespeichert, der Stream vom 10.11. beim Start nachträglich archiviert. Gegen Twitchs Stream-Übersicht stimmten Dauer und neue Abonnements (Subs + verschenkte Subs); Abweichungen bei Follows und Chattern siehe OFFEN.md.
+- Geprüft mit `test/stream-reports-test.js`, `test/stream-session-test.js` und dem Szenario `statistik`, im Browser mit Attrappen (auch Handybreite) und am echten Stream vom 11.11.2026 (Co-Stream mit geteiltem Chat): Abschluss nach dem Raid, Bericht gespeichert, der Stream vom 10.11. beim Start nachträglich archiviert. Gegen Twitchs Stream-Übersicht stimmten Dauer und neue Abonnements (Subs + verschenkte Subs); Abweichungen bei Follows und Chattern siehe #56.
 
 ## Zuschauerzahl (13.11.2026, ADR 0023)
 - Der Server fragt `GET /helix/streams` alle 30 s (`STREAM_VIEWERS_POLL_MS`), solange der Stream live erfasst wird, und sofort bei `stream.online`. Ohne Statistik (`STATS_ENABLED = false`) fragt er immer, damit Widgets eine Zahl bekommen.

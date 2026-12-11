@@ -61,6 +61,9 @@ BdU-Antworten (inkl. Warnung und Funkstille-Ansage) und Soldbuch-Antworten ersch
   - Konsolenbefehl unter `bot`
   - Wett- und Abstimmungs-Ergebnis erst mit 3b (seitdem in der Liste, Vorgabe Broadcaster)
 
+### Channel-Emotes (Grundsatz, Nutzer 11.12.2026; Entwurf, Umsetzung in Issue #183)
+DerBdu darf die Channel-Emotes von BombingFritz verwenden und soll das in Chat-Antworten tun, wo es passt. Welche Emotes es gibt, holt der Server selbst über die Twitch-API, statt sie fest im Code zu führen. Wo welche Emotes eingesetzt werden, ist noch nicht festgelegt [UNGEKLÄRT].
+
 ### Konsole und Status
 - `bot show`: eingerichtet ja/nein, Name und ID, welche Funktionen über den Bot laufen, letzter Sendefehler, Einrichtungshinweis.
 - `bot remove`: `bot.json` löschen; danach sendet wieder der Broadcaster. Die Freigabe bei Twitch bleibt bestehen (entziehen unter twitch.tv → Einstellungen → Verbindungen, angemeldet als DerBdu).

@@ -10,6 +10,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 - Konsolenhilfe: `effects mode` und `help` stehen in derselben Spalte wie die übrigen Befehle.
 
 ### Changed
+- Doku, Inventur der offenen Punkte (11.12.2026): Alle Punkte aus `docs/OFFEN.md` stehen jetzt als GitHub-Issues (neu #178–#195), geordnet mit den Labels `prio: jetzt`, `prio: bald` und `wartet`. `OFFEN.md` liegt mit einer Zuordnungstabelle unter `docs/archiv/OFFEN-bis-2026-12-11.md`; AGENTS.md, README, KONTEXT, ARCHITEKTUR, BUGS und mehrere Specs verweisen auf die Issues. Spec `bot-account.md`: Grundsatz, dass DerBdu die Channel-Emotes nutzt (Entwurf, #183).
 - Vergleichstests (Issue #157, Befund der Nachmessung): Vertragstest und Golden Master nehmen jetzt auch Modul-Schalter, Chat-Funktionen, `/status`-Felder, Startzeilen und Kategorie-Hinweise hin, die ein Modul in seiner `vertrag.json` anmeldet. Ein neues Modul ändert damit keine zentrale Vergleichsdatei mehr. `vertrag.json` hält dafür neu die Startzeilen fest.
 - Takte und Verbindungen nur noch zwischen `start()` und `stop()` (Issue #157, Schritt 4, Ziel Z14):
   - **Ereignisströme:** Die Lebenszeichen von Intro-Topics, BdU-Chat, Chat-Brücke und Live-Log laufen als ein Takt je Modul (`lib/sse.js`). Beim Beenden und Neustart aus der Webkonsole schließt der Server die offenen Verbindungen.

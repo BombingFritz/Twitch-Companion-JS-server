@@ -464,7 +464,7 @@ Seit ADR 0027 stehen die Konstanten des Kerns in `core/config.js`: `DEFAULT_CORS
 | `PRIVACY_FILE` / `PRIVACY_OPTOUTS_PATH` | `./privacy_optouts.json` / `/api/privacy/optouts` | Liste (`PRIVACY_FILE` in `core/config.js`) und Widget-Endpunkt (`modules/privacy/index.js`, wie die Antworttexte `PRIVACY_TEXT_ON` und `PRIVACY_TEXT_OFF`) |
 | `MODULES_FILE` | `./modules.json` | Modul-Schalter, in `core/config.js` |
 | `RAID_GREETING_MIN_GAP_MS` | 90000 | Abstand zwischen Raid-Begrüßungen |
-| `RAID_SHOUTOUT_MIN_VIEWERS` | 3 | Shoutout nach einem Raid erst ab so vielen Zuschauern; soll später in die Einstellungen (OFFEN.md, Abschnitt 4) |
+| `RAID_SHOUTOUT_MIN_VIEWERS` | 3 | Shoutout nach einem Raid erst ab so vielen Zuschauern; soll später in die Einstellungen (#181) |
 | `RAID_YEARLY_FROM_YEAR` | 2027 | Ab diesem Jahr Raid-Statistik je Kalenderjahr statt je Quartal |
 | `SHOUTOUT_ACTIVITY_WINDOW_DAYS` | 40 | Whitelist-Shoutout nur bei Aktivität in diesem Zeitraum (ADR 0015); diese und die folgenden Whitelist-Konstanten in `modules/whitelist/index.js`, ebenso `ADMIN_WHITELIST_PATH`, `TWITCH_LOGIN_PATTERN` und `TWITCH_ID_PATTERN` |
 | `SHOUTOUT_ACTIVITY_STRICT` | `false` | Testphase: bei unklarer Aktivität (kein Video, API-Fehler) trotzdem Shoutout; später `true` |

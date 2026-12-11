@@ -7,7 +7,7 @@ const RAID_FILE = './raids.json';
 const RAIDSTATS_COMMAND = '!raidstats';
 const RAIDSTATS_COOLDOWN_MS = 30 * 1000;
 const RAID_GREETING_MIN_GAP_MS = 90 * 1000;
-const RAID_SHOUTOUT_MIN_VIEWERS = 3;              // Shoutout nach einem Raid erst ab so vielen Zuschauern; später in den Einstellungen (OFFEN.md, Abschnitt 4)
+const RAID_SHOUTOUT_MIN_VIEWERS = 3;              // Shoutout nach einem Raid erst ab so vielen Zuschauern; später in den Einstellungen (#181)
 const RAID_SHOUTOUT_DELAY_MS = 2000;              // Abstand zwischen Begrüßung und Shoutout
 const RAID_YEARLY_FROM_YEAR = 2027;               // Raid-Statistik ab diesem Jahr je Kalenderjahr statt je Quartal (ADR 0012)
 

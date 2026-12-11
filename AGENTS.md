@@ -80,7 +80,7 @@ Widerspricht der Auftrag einem ADR oder der Code einer Spec: melden und entschei
 | Wer den Server nutzt, Regeln für Verbraucher | `docs/VERBRAUCHER.md` |
 | Begründung einer Entscheidung | `docs/adr/` (Nachfolger verlinken statt überschreiben; nicht für jede Kleinigkeit) |
 | Gespeicherte Daten und Zweck | `docs/DATENKATALOG.md` |
-| Zu tun, zu prüfen, zu entscheiden | GitHub-Issues; `docs/OFFEN.md` bis zur Inventur |
+| Zu tun, zu prüfen, zu entscheiden | GitHub-Issues: `prio: jetzt`, `prio: bald`, `wartet` (reale Prüfung oder Verbraucher); ohne Label Idee oder später. Neue Punkte als Issue, nicht in einer Datei |
 | Reihenfolge über mehrere Repositories | `docs/FAHRPLAN.md` |
 | Ausgeliefert | `CHANGELOG.md`, Releases |
 
