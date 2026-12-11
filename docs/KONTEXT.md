@@ -1,6 +1,6 @@
 # Kontext: Einordnung im Stream-Ökosystem
 
-Quelle: „Genereller Kontext Fritz, Okt. 2026“ (vom Nutzer gepflegtes Word-Dokument, am 08.11.2026 mit dem Stand von Server, Enigma- und Polling-Widget abgeglichen). Die Quelle ist eine lebendige Beschreibung und keine technische Spezifikation. Hier steht nur, was für diesen Server relevant ist. Bei Abweichungen gilt der Code (siehe AGENTS.md); Konflikte stehen in [OFFEN.md](OFFEN.md) unter „Abgleich mit dem Gesamtkontext“.
+Quelle: „Genereller Kontext Fritz, Okt. 2026“ (vom Nutzer gepflegtes Word-Dokument, am 08.11.2026 mit dem Stand von Server, Enigma- und Polling-Widget abgeglichen). Die Quelle ist eine lebendige Beschreibung und keine technische Spezifikation. Hier steht nur, was für diesen Server relevant ist. Bei Abweichungen gilt der Code (siehe AGENTS.md); Konflikte standen bis zur Inventur am 11.12.2026 in [archiv/OFFEN-bis-2026-12-11.md](archiv/OFFEN-bis-2026-12-11.md) bzw. dessen Vorgänger unter „Abgleich mit dem Gesamtkontext“.
 
 ## Ziel des Ökosystems
 
@@ -73,7 +73,7 @@ Weitere Verbraucher (keine OBS-Widgets):
 - Eigenes Twitch-Konto mit „Chat Bot“-Abzeichen und Moderatorrolle im Kanal. Es antwortet als BdU auf `!BdU` (Antwort vom Enigma-Widget) und gibt das Soldbuch aus. Raid- und Whitelist-Shoutouts kommen weiter vom Broadcaster (ADR 0017).
 - Kein eigener Prozess: Der Server sendet im Namen des Bots. Lehnt Twitch den Bot ab, springt der Broadcaster ein.
 - Einmalige Einrichtung: `/mod DerBdu` im Chat und `/login-bot` am Streaming-PC. Ein- und Ausschalten der Chat-Module im Reiter „Einstellungen“ der Webkonsole oder per Konsole (`bdu`/`uboat activate|deactivate`).
-- Später denkbar: weitere Nachrichten über den Bot, Umstellung per Konsole, Bewertungen per Flüstern an den Bot (siehe OFFEN.md).
+- Später denkbar: weitere Nachrichten über den Bot, Umstellung per Konsole, Bewertungen per Flüstern an den Bot (siehe #186).
 
 ### Spiel UBOAT (Soldbuch)
 - Zuschauer sind im Spiel Crewmitglieder. Mit `!soldbuch` erhalten sie die Daten „ihres“ Matrosen aus dem neuesten Spielstand (ADR 0016).

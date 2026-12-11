@@ -1,7 +1,7 @@
 # Spec: Webkonsole (`/TwitchCompanionAdmin`)
 
 ## Ziel
-Eine Oberfläche im Browser des Streaming-PCs, mit der sich der Server ansehen und nach und nach bedienen lässt (OFFEN.md P1, ADR 0018). Die erste Stufe ist eine reine Statusseite, die schon als Hauptseite mit Reitern aufgebaut ist.
+Eine Oberfläche im Browser des Streaming-PCs, mit der sich der Server ansehen und nach und nach bedienen lässt (früher P1, ADR 0018). Die erste Stufe ist eine reine Statusseite, die schon als Hauptseite mit Reitern aufgebaut ist.
 
 ## Stufen (je ein PR)
 | Stufe | Inhalt | Stand |
