@@ -54,5 +54,6 @@
   "statusFields": [],
   "overviewFields": [
     "chat_bridge"
-  ]
+  ],
+  "startLines": []
 }

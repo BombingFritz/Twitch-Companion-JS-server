@@ -51,5 +51,8 @@
     "bdu_silence_until",
     "bdu_widget_connected"
   ],
-  "overviewFields": []
+  "overviewFields": [],
+  "startLines": [
+    "BdU-Chat: "
+  ]
 }

@@ -7,8 +7,9 @@
 //   - jede Logzeile
 // Zeitstempel, Dauern, Prozess-ID, Port und die eigene Version werden normalisiert. Verglichen wird als Menge
 // (Reihenfolge egal), weil gleichzeitige Abläufe je Lauf leicht anders verschränkt sind. Schlüsselreihenfolge in JSON zählt nicht.
-// Neue Hilfezeilen, neue Zeilen nach dem Welcome und neue Felder der Übersicht, die ein Modul selbst anmeldet (modules/<name>/vertrag.json),
-// nimmt er hin; die prüft test/modulvertrag-test.js (Issue #157, Schritt 1c). Fehlende oder geänderte Zeilen und Werte meldet er weiter.
+// Was ein Modul selbst anmeldet (modules/<name>/vertrag.json), nimmt er als Zugang hin: Hilfezeilen, Zeilen nach dem Welcome, Abos,
+// Felder der Übersicht und von /status, Modul-Schalter, Chat-Funktionen, Startzeilen, angehängte Kategorie-Hinweise; das prüfen
+// test/modulvertrag-test.js und die Modultests (Issue #157). Fehlende oder geänderte Zeilen und Werte meldet er weiter.
 // Eine gewollte Änderung nimmt die Vergleichsdatei im selben PR neu auf. ERLAUBT nur für Ausnahmen; ein Muster, das nichts mehr
 // trifft, ist ein Fehler.
 // Attrappen: ws, axios, readline; Math.random fest auf 0 (Textvarianten). Eigenes Arbeitsverzeichnis.
@@ -17,6 +18,7 @@
 'use strict';
 const Module = require('module'), path = require('path'), fs = require('fs'), os = require('os'), http = require('http');
 const { EventEmitter } = require('events');
+const { contractAdditions, keyChatSenders } = require('./modul-vertrag');
 
 const serverPath = path.resolve(process.argv[2]);
 const mode = process.argv[3] || 'vergleichen';
@@ -268,22 +270,25 @@ function multisetDiff(name, a = [], b = [], out) {
   for (const [x, n] of cb) for (let i = 0; i < n - (ca.get(x) || 0); i++) out.push(`${name}: neu ${x}`);
 }
 // Neu hinzugekommen und von einem Modul angemeldet (modules/<name>/vertrag.json): Hilfezeilen, Zeilen nach dem Welcome, Felder der
-// Übersicht. Solche Zugänge meldet der Golden Master nicht, damit ein neues Modul keine zentrale Datei ändert (Issue #157, Schritt 1c).
-function moduleAddition() {
-  const dir = path.join(path.dirname(serverPath), 'modules');
-  const mods = fs.readdirSync(dir).filter(d => fs.existsSync(path.join(dir, d, 'vertrag.json'))).map(d => JSON.parse(fs.readFileSync(path.join(dir, d, 'vertrag.json'), 'utf8')));
+// Übersicht und von /status, Abos, Modul-Schalter, Chat-Funktionen, Startzeilen. Solche Zugänge meldet der Golden Master nicht, damit
+// ein neues Modul keine zentrale Datei ändert (Issue #157, Schritt 1c; Schalter bis Startzeilen seit der Nachmessung 11.12.2026).
+// Kategorie-Hinweise: siehe contractAdditions().pairCategoryNotes.
+function moduleAddition(contracts) {
+  const mods = contracts.mods;
   const digits = l => String(l).replace(/\d+/g, '#');
   const lines = new Set(mods.flatMap(m => [...m.help, ...m.welcomeLog]).map(digits));
-  const fields = new Set(mods.flatMap(m => [m.name, ...m.statusFields, ...m.overviewFields]));
   const subs = new Set(mods.flatMap(m => m.subscriptions.map(x => `${x.type}@${x.version}`)));
-  const overview = 'GET /api/admin/overview';
   return d => {
     let m = /^logs: neu (.*)$/.exec(d);
-    if (m) return lines.has(digits(m[1]));
+    if (m) return lines.has(digits(m[1])) || contracts.isStartLine(m[1]) || contracts.isChatFeatureLine(m[1]);
     m = /^outgoing: neu POST \/helix\/eventsub\/subscriptions +(\{.*\})$/.exec(d);   // neues Abo eines Moduls
     if (m) { try { const b = JSON.parse(m[1]); return subs.has(`${b.type}@${b.version}`); } catch { return false; } }
-    m = new RegExp(`^http: neu ${overview} (.*)$`).exec(d);
-    return Boolean(m) && fields.has(m[1].split(/[.=[]/)[0]);
+    m = /^files: neu modules\.json ([\w-]+)=/.exec(d);   // gespeicherter Stand eines Modul-Schalters
+    if (m) return contracts.isSwitchKey(m[1]);
+    if (!d.startsWith('http: neu ')) return false;
+    if (contracts.isSwitchOrSender(d)) return true;
+    m = /^http: neu GET (?:\/api\/admin\/overview|\/status) (.*)$/.exec(d);
+    return Boolean(m) && contracts.isField(m[1].split(/[.=[]/)[0]);
   };
 }
 
@@ -293,7 +298,7 @@ function differences(base, now) {
   multisetDiff('logs', base.logs, now.logs, out);
   if (JSON.stringify(base.timing) !== JSON.stringify(now.timing)) out.push(`timing: ${JSON.stringify(base.timing)} -> ${JSON.stringify(now.timing)}`);
   for (const k of new Set([...Object.keys(base.http), ...Object.keys(now.http)])) {
-    multisetDiff('http', (base.http[k] || []).map(l => `${k} ${l}`), (now.http[k] || []).map(l => `${k} ${l}`), out);
+    multisetDiff('http', keyChatSenders(base.http[k] || []).map(l => `${k} ${l}`), keyChatSenders(now.http[k] || []).map(l => `${k} ${l}`), out);
   }
   for (const k of new Set([...Object.keys(base.files), ...Object.keys(now.files)])) {
     multisetDiff('files', (base.files[k] || []).map(l => `${k} ${l}`), (now.files[k] || []).map(l => `${k} ${l}`), out);
@@ -315,8 +320,9 @@ function differences(base, now) {
     realLog(`Aufnahme geschrieben: ${outFile}`);
   } else {
     const base = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
-    const diffs = differences(base, snap);
-    const isModuleAddition = moduleAddition();
+    const contracts = contractAdditions(path.dirname(serverPath));
+    const diffs = contracts.pairCategoryNotes(differences(base, snap), 'logs');
+    const isModuleAddition = moduleAddition(contracts);
     const unexpected = diffs.filter(d => !ERLAUBT.some(e => e.muster.test(d)) && !isModuleAddition(d));
     const stale = ERLAUBT.filter(e => !diffs.some(d => e.muster.test(d))).map(e => String(e.muster));
     check('G2 Keine unerwartete Abweichung gegenüber test/vertrag/golden-basis.json (ausgehende Anfragen, Chat-Texte, Leseendpunkte, Laufzeitdateien, Logzeilen)', unexpected.length === 0, unexpected.slice(0, 12).join(' | '));

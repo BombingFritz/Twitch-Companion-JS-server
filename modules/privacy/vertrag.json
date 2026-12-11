@@ -40,5 +40,6 @@
   ],
   "hooks": [],
   "statusFields": [],
-  "overviewFields": []
+  "overviewFields": [],
+  "startLines": []
 }

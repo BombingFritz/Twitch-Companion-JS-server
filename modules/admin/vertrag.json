@@ -41,5 +41,6 @@
     "stop"
   ],
   "statusFields": [],
-  "overviewFields": []
+  "overviewFields": [],
+  "startLines": []
 }

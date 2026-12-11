@@ -3,6 +3,7 @@
 // Eine gewollte Änderung nimmt die Vergleichsdatei im selben PR neu auf; der Diff der Datei zeigt sie. ERLAUBT bleibt für Ausnahmen.
 // Seit Schritt 1c (Issue #157) prüft dieser Test nur, was Kern und server.js zeigen: Was ein Modul anmeldet (Routen, Hilfe, Abos,
 // Felder der Übersicht, Zeilen nach dem Welcome), steht in modules/<name>/vertrag.json und prüft test/modulvertrag-test.js.
+// Neue Startzeilen, Modul-Schalter und Kategorie-Hinweise eines Moduls nimmt er als Zugang hin (Nachmessung 11.12.2026).
 // Festgehalten werden: Ausgabe von "help", Routen (Methode, Pfad), EventSub-Abos (Typ, Version, Bedingung),
 // Felder von /api/admin/overview (nur Namen und Typen), Home-Assistant-Payloads je Effekttyp (Felder), Startlog (Zahlen normalisiert).
 // Attrappen: ws, axios, readline; express wird nur umhüllt, um die App zu sehen. Eigenes Arbeitsverzeichnis.
@@ -11,6 +12,7 @@
 'use strict';
 const Module = require('module'), path = require('path'), fs = require('fs'), os = require('os'), http = require('http');
 const { EventEmitter } = require('events');
+const { contractAdditions } = require('./modul-vertrag');
 
 const serverPath = path.resolve(process.argv[2]);
 const mode = process.argv[3] || 'vergleichen';
@@ -185,7 +187,16 @@ function differences(base, now) {
     realLog(`Schnappschuss geschrieben: ${outFile}`);
   } else {
     const base = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
-    const diffs = differences(base, snap);
+    // Zugänge, die ein Modul in seiner vertrag.json anmeldet: Startzeilen, Modul-Schalter in der Übersicht, angehängte Kategorie-Hinweise
+    // (Nachmessung 11.12.2026). Fehlendes und Geändertes meldet der Test weiter.
+    const contracts = contractAdditions(path.dirname(serverPath));
+    const isModuleAddition = d => {
+      let m = /^startlog: neu (.*)$/.exec(d);
+      if (m) return contracts.isStartLine(m[1]);
+      m = /^overview: neues Feld modules\.([\w-]+)$/.exec(d);
+      return Boolean(m) && contracts.isSwitchKey(m[1]);
+    };
+    const diffs = contracts.pairCategoryNotes(differences(base, snap), 'startlog').filter(d => !isModuleAddition(d));
     const unexpected = diffs.filter(d => !ERLAUBT[d]);
     const stale = Object.keys(ERLAUBT).filter(d => !diffs.includes(d));
     check('V2 Keine unerwartete Abweichung gegenüber test/vertrag/basis.json (Hilfe, Routen, Abos, Übersicht, Home Assistant, Startlog)', unexpected.length === 0, unexpected.slice(0, 15).join(' | '));
