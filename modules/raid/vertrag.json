@@ -50,5 +50,6 @@
   "statusFields": [
     "raid_queue_length"
   ],
-  "overviewFields": []
+  "overviewFields": [],
+  "startLines": []
 }

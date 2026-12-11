@@ -56,5 +56,8 @@
     "uboat_save",
     "uboat_saved_at"
   ],
-  "overviewFields": []
+  "overviewFields": [],
+  "startLines": [
+    "UBOAT-Soldbuch: aus (UBOAT_SAVES_DIR in .env)"
+  ]
 }

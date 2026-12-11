@@ -44,5 +44,6 @@
   "statusFields": [
     "whitelist_count"
   ],
-  "overviewFields": []
+  "overviewFields": [],
+  "startLines": []
 }

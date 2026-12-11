@@ -21,5 +21,6 @@
   "quiet": [],
   "hooks": [],
   "statusFields": [],
-  "overviewFields": []
+  "overviewFields": [],
+  "startLines": []
 }

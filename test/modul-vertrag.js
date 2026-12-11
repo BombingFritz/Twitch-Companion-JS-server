@@ -69,6 +69,10 @@ async function snapshotModule(root, dir) {
       hooks: ['overview', 'overviewFields', 'statusFields', 'categoryNote', 'startLines', 'start', 'stop', 'showsSilentEffects'].filter(h => typeof m[h] === 'function'),
       statusFields: keysOf('statusFields'),
       overviewFields: keysOf('overviewFields'),
+      // Zeilen der Startanzeige mit Platzhalter-ctx; die Vergleichstests nehmen neue Zeilen mit demselben Anfang („BdU-Chat:“) hin
+      startLines: (() => {
+        try { return [].concat(typeof m.startLines === 'function' ? m.startLines() || [] : []).map(l => normalize(typeof l === 'string' ? l : (l && l.text) || '')); } catch { return ['?']; }
+      })(),
     };
   } finally {
     Object.assign(console, keep);
@@ -81,4 +85,50 @@ function moduleDirs(root) {
   return fs.readdirSync(path.join(root, 'modules')).filter(d => fs.existsSync(path.join(root, 'modules', d, 'index.js'))).sort();
 }
 
-module.exports = { snapshotModule, moduleDirs };
+// Was Vertragstest und Golden Master als Zugang eines Moduls hinnehmen (Issue #157, Nachmessung 11.12.2026): neben Hilfe, Abos,
+// Welcome-Zeilen und Feldern der Übersicht auch Modul-Schalter, Chat-Funktionen, /status-Felder, Startzeilen und Kategorie-Hinweise.
+// Nur Zugänge: Fehlt etwas oder ändert es sich, melden die Tests das weiter.
+function contractAdditions(root) {
+  const dir = path.join(root, 'modules');
+  const mods = moduleDirs(root).filter(d => fs.existsSync(path.join(dir, d, 'vertrag.json')))
+    .map(d => JSON.parse(fs.readFileSync(path.join(dir, d, 'vertrag.json'), 'utf8')));
+  const label = l => { const i = l.indexOf(':'); return i > 0 ? l.slice(0, i + 1) : null; };
+  const switchKeys = new Set(mods.filter(m => m.switchable).map(m => m.name));
+  const chatFeatures = new Set(mods.flatMap(m => Object.keys(m.chatFeatures || {})));
+  const startLabels = [...new Set(mods.flatMap(m => (m.startLines || []).map(label)).filter(Boolean))];
+  const fields = new Set(mods.flatMap(m => [m.name, ...m.statusFields, ...m.overviewFields]));
+  const withNotes = mods.some(m => (m.hooks || []).includes('categoryNote'));
+  return {
+    mods,
+    // Zeile der Startanzeige eines Moduls (Haken startLines); line wie im Test normalisiert (Ziffern als #)
+    isStartLine: line => startLabels.some(p => normalize(line).startsWith(p)),
+    // Zeile von „bot show“/„bot sender“ zu einer Chat-Funktion eines Moduls: „[Bot]   probe      Probe: Broadcaster“
+    isChatFeatureLine: line => { const r = /^\[Bot\] {3}(\S+) +/.exec(line); return Boolean(r) && chatFeatures.has(r[1]); },
+    // Eintrag eines Modul-Schalters („modules.probe=true“) oder einer Chat-Funktion („chat_senders[probe].…“, siehe keyChatSenders)
+    isSwitchOrSender: text => { const s = / modules\.([\w-]+)=/.exec(` ${text}`); const c = /chat_senders\[([^\]]+)\]\./.exec(text);
+      return Boolean((s && switchKeys.has(s[1])) || (c && chatFeatures.has(c[1]))); },
+    isSwitchKey: key => switchKeys.has(key),
+    isField: key => fields.has(key),
+    // Kategorie-Hinweise: „[Kategorie] … (Abruf)“ fehlt und „[Kategorie] … (Abruf) – Probe da“ ist neu → ein angehängter Hinweis
+    pairCategoryNotes: (diffs, section) => {
+      if (!withNotes) return diffs;
+      const pre = `${section}: `, gone = new Set();
+      const missing = diffs.filter(d => d.startsWith(`${pre}fehlt [Kategorie] `));
+      for (const added of diffs.filter(d => d.startsWith(`${pre}neu [Kategorie] `))) {
+        const text = added.slice(`${pre}neu `.length);
+        const match = missing.find(f => !gone.has(f) && text.startsWith(`${f.slice(`${pre}fehlt `.length)} – `));
+        if (match) { gone.add(match); gone.add(added); }
+      }
+      return diffs.filter(d => !gone.has(d));
+    },
+  };
+}
+
+// chat_senders[3].feature="probe" → chat_senders[probe]…, damit eine neue Chat-Funktion die Nummern der übrigen nicht verschiebt
+function keyChatSenders(lines) {
+  const byIndex = {};
+  for (const l of lines) { const r = /chat_senders\[(\d+)\]\.feature="([^"]*)"/.exec(l); if (r) byIndex[r[1]] = r[2]; }
+  return lines.map(l => String(l).replace(/chat_senders\[(\d+)\]/g, (x, i) => (byIndex[i] ? `chat_senders[${byIndex[i]}]` : x)));
+}
+
+module.exports = { snapshotModule, moduleDirs, contractAdditions, keyChatSenders };
