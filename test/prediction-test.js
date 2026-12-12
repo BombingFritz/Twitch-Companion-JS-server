@@ -135,6 +135,23 @@ function fakeTimers() {
   check('P10 Twitch kennt keine Wette: WAITING unverändert', JSON.stringify(t.snapshot()) === '{"status":"WAITING"}');
   t.stop();
 
+  // Issue #178: Zwischenstände derselben Wette in vertauschter Reihenfolge
+  const stale = [];
+  const t2 = createPredictionTracker({
+    fetchLatest: async () => null, recheckMs: 300000, now: () => clock,
+    onStale: (old, cur) => stale.push(`${old.outcomes[0].channelPoints}<${cur.outcomes[0].channelPoints}`),
+    setTimer: fakeTimers().setTimer, clearTimer: () => {},
+  });
+  t2.handleEvent('channel.prediction.begin', begin);
+  t2.handleEvent('channel.prediction.progress', progress);
+  const older = t2.handleEvent('channel.prediction.progress', { ...progress, outcomes: outcomes(null, [2, 1], [2000, 1000]) });
+  check('R1 Älteres progress (3000 statt 4000 Kanalpunkte) wird verworfen', older === false && t2.snapshot().outcomes[0].channelPoints === 3000 && stale.length === 1, JSON.stringify(stale));
+  t2.handleEvent('channel.prediction.progress', { ...progress, outcomes: outcomes(null, [4, 2], [3500, 1200]) });
+  check('R2 Neueres progress danach wird übernommen', t2.snapshot().outcomes[0].channelPoints === 3500 && t2.snapshot().outcomes[1].users === 2);
+  t2.handleEvent('channel.prediction.lock', lock);
+  check('R3 lock wird unabhängig von den Kanalpunkten übernommen', t2.snapshot().status === 'LOCKED');
+  t2.stop();
+
   for (const r of results) console.log(`${r.ok ? 'OK  ' : 'FAIL'} ${r.name}${r.ok ? '' : `  -> ${r.info}`}`);
   process.exit(results.every(r => r.ok) ? 0 : 1);
 })();

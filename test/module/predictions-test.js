@@ -74,6 +74,19 @@ const { createPredictionsModule } = require('../../modules/predictions');
     && h.calls.chat[1].text === 'Die Umfrage "Längster Spargel?" wurde beendet und hier sind eure Ergebnisse. Den längsten Spargel hat "Weiß" mit 75 Prozent der Stimmen, gefolgt von "Grün" mit 25 Prozent der Stimmen.'
     && pollNow.status === 'ARCHIVED' && pollNow.duration === 60, [h.calls.chat, pollNow.status]);
 
+  // ── Issue #178: älterer Zwischenstand derselben Abstimmung kommt nach einem neueren ──
+  // Die Attrappe von logIfChanged unterdrückt keine Wiederholungen; das tut im Betrieb core/log.js. Hier zählt der Text.
+  const us = { ...u, id: 'uv', title: 'Vertauscht?', started_at: iso(t0 + 65000), ends_at: iso(t0 + 125000) };
+  await a.eventsub('channel.poll.begin', { ...us, choices: choices(0, 0) });
+  await a.eventsub('channel.poll.progress', { ...us, choices: choices(5, 2) });
+  const markStale = h.logs.length;
+  await a.eventsub('channel.poll.progress', { ...us, choices: choices(4, 2) });
+  await a.eventsub('channel.poll.progress', { ...us, choices: choices(3, 2) });
+  const staleNow = (await a.get('/api/twitch/poll/current')).json;
+  const staleLogs = h.logsSince(markStale).filter(l => l.includes('älterer Zwischenstand verworfen'));
+  check('P8b Älterer Zwischenstand: Endpunkt behält den neueren, Logzeile je verworfenem Stand', staleNow.pollId === 'uv' && staleNow.choices[0].votes === 5
+    && staleLogs.length === 2 && staleLogs.every(l => l === '[Abstimmung] „Vertauscht?“: älterer Zwischenstand verworfen – Twitch lieferte die Stände in anderer Reihenfolge'), [staleNow.choices, staleLogs]);
+
   // ── Schalter der Ergebniszeilen: Konsole, Datei, Webkonsole, Übersicht ──
   let mark = h.logs.length;
   a.console('results poll off');
