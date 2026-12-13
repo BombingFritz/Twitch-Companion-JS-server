@@ -42,7 +42,7 @@ Startreihenfolge laut Kontext: zuerst der Server, danach mit zeitlichem Abstand 
 ## Nachbarsysteme und Schnittstellen
 
 ### Home Assistant
-- Empfängt Webhooks im Schema `{type, count, meta, timestamp}` (siehe ARCHITEKTUR.md, Abschnitt 8) und leitet sie an Scripts, WLED und Matter weiter.
+- Empfängt Webhooks im Schema `{type, count, meta, timestamp}` (siehe ARCHITEKTUR.md, „Home Assistant“) und leitet sie an Scripts, WLED und Matter weiter.
 - WLED wird über HA-Entities gesteuert, nicht direkt über die WLED-API. Der Server spricht deshalb nur Home Assistant an.
 - Geplant: aufwendigere Lichtszenen je Eventtyp, Nebelmaschine, Aktoren für Interaktions-Gags. Für den Server heißt das: neue `type`-Werte über den Effektdienst `effects.schedule()` (`core/effects.js`), das Schema bleibt gleich.
 
