@@ -76,7 +76,7 @@ function createEventSub(ctx) {
   // Synchrone Empfänger laufen ohne Unterbrechung hintereinander, eine im selben Takt eintreffende Nachricht kann
   // also nicht zwischen sie geraten (B1). Beispiel: Ein eingehender Raid wird gezählt, bevor ein direkt folgender
   // ausgehender Raid die Stream-Erfassung schließt. Eine Warteschlange für ganze Nachrichten gibt es weiterhin nicht
-  // (Entscheidung des Nutzers vom 29.11.2026, docs/ARCHITEKTUR.md, Abschnitt 6).
+  // (Entscheidung des Nutzers vom 29.11.2026, docs/ARCHITEKTUR.md, „Twitch und EventSub“).
   async function dispatch(msg) {
     const subType = msg.metadata.subscription_type;
     if (isDuplicateMessage(msg.metadata.message_id)) {

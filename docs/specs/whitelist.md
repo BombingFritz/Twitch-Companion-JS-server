@@ -5,7 +5,7 @@ Bestimmte Streamer beim ersten Chat-Beitrag je Session automatisch shouten.
 
 ## Verhalten
 - Speicher: `whitelist.json` (`userId` → `userName`).
-- Verwaltung über Konsolenbefehle (siehe docs/ARCHITEKTUR.md) und den Reiter „Whitelist“ der Webkonsole (Spec `webkonsole.md`, Stufe 5).
+- Verwaltung über Konsolenbefehle (`whitelist …`, siehe `help` in der Server-Konsole) und den Reiter „Whitelist“ der Webkonsole (Spec `webkonsole.md`, Stufe 5).
 - `handleWhitelistShoutout` prüft jede Chat-Nachricht. Ein gelisteter Nutzer wird einmal je Session geshoutet, `shoutedOutThisSession` merkt das.
 - Vor dem Shoutout prüft `getChannelActivity()` den Kanal (ADR 0015):
   - selbst gerade live (chattet hier, während er streamt): kein Hinweis, kein Shoutout, Eintrag im Prüfprotokoll,
