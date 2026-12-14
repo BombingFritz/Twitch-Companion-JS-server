@@ -6,7 +6,7 @@ Node.js/Express-Dienst für Twitch-OAuth2 mit automatischem Token-Refresh. Er h�
 
 Hinweis: Liegt der Projektordner in OneDrive o. Ä., werden `.env` und `tokens.json` (Zugangsdaten) mit synchronisiert. Im Betrieb bisher ohne Probleme. Meldet Git Fehler (z. B. `index.lock`, beschädigtes Repository), den Klon außerhalb des Sync-Ordners neu anlegen und die Laufzeitdateien hineinkopieren.
 
-1. Node.js installieren, mindestens Version 18 (Vorgabe von Express 5); Tests und Betrieb laufen mit Node 24.
+1. Node.js installieren, mindestens Version 24. Nur damit laufen Tests und Betrieb; ältere Versionen werden nicht geprüft.
 2. Abhängigkeiten installieren: `npm install` (liest `package.json` und `package-lock.json`).
 3. `.env` anlegen: `cp .env.example .env`, Werte eintragen. `REDIRECT_URI` muss exakt der Twitch-Developer-Console entsprechen.
 4. Syntax prüfen: `npm run check` (prüft alle projekteigenen JS-Dateien mit `node --check`). Optional alle Tests: `npm test` (Attrappen statt Twitch und Home Assistant, eigenes temporäres Verzeichnis, rührt die Laufzeitdateien nicht an; etwa 3 Minuten)

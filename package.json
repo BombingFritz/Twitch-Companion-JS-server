@@ -14,7 +14,7 @@
   "license": "SEE LICENSE IN LICENSE.md",
   "type": "commonjs",
   "engines": {
-    "node": ">=18"
+    "node": ">=24"
   },
   "dependencies": {
     "axios": "^1.13.2",

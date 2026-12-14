@@ -25,3 +25,18 @@ jobs:
       - run: npm ci
       - run: npm run check   # Syntax aller projekteigenen JS-Dateien (scripts/check.js)
       - run: npm test
+
+  # Betrieb ist Windows: AuthServer.cmd (Neustart über Exit 75, Beenden) prüft nur authserver-test,
+  # und der läuft nur unter Windows. Die volle Reihe bleibt im Linux-Job.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: node test/authserver-test.js
