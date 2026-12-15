@@ -104,7 +104,10 @@ Entschieden am 15.12.2026 (ADR 0028):
 3. **Raids:** nach Aktivität statt fester Zeiträume; Raider mit `!privat` nicht in der Statistik (#206).
 4. **Fristen:** keine feste Frist je Datei, sondern 18 Monate ohne Aktivität; als Einstellung über #181. Fehlerprotokoll 30 Tage (#208).
 5. **Home Assistant:** Payload bleibt mit Namen, auch bei `!privat`.
+6. **Chathinweis** (Nutzer, 15.12.2026): steht in den Twitch-Chatregeln, die jeder Zuschauer vor dem ersten Schreiben bestätigt:
+   > Meine twitch tools lesen den chat und erwähnen ggf. euren Benutzernamen, wenn ihr euch beteiligt. Wenn ihr das nicht möchtet, schreibt einmalig !privat in den chat und ihr seid von allem ausgenommen, was euren Namen braucht.
+
+   Vollständig zutreffend ist „von allem ausgenommen“ erst mit #206. Alerts (Lichteffekt, Shoutout, Begrüßung eines Raiders) nennen den Namen weiterhin.
 
 Noch offen:
-6. **Chathinweis:** Wortlaut und Ort (Chatregeln, Panel, wiederkehrender Hinweis, Endscreen-Zeile).
 7. **Auskunft und Löschung auf Anfrage:** Befehl, der alle Einträge zu einer ID findet bzw. anonymisiert; teilweise abgedeckt durch `!privat` und #207.
