@@ -106,6 +106,7 @@ module.exports = {
   // Effekte (core/effects.js; Home Assistant nur über diesen Dienst, Payload {type, count, meta, timestamp})
   EVENTLOG_FILE: './events.json',              // letzte ausgelöste Effekte (Webkonsole, Konsole "events")
   EVENTLOG_MAX_ENTRIES: 200,                   // so viele bleiben in events.json
+  EVENTLOG_SAVE_INTERVAL_MS: 30 * 1000,        // events.json höchstens so oft schreiben, dazu beim Beenden (Issue #179)
   EFFECT_MODE_FILE: './effect_mode.json',      // Effekt-Modus, überdauert Neustarts
   EFFECT_MODES: ['auto', 'off'],
   EFFECT_BURST_WINDOW_MS: 2500,                // gleiche Effekte so kurz hintereinander werden gebündelt (count > 1)

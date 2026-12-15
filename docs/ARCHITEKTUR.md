@@ -58,7 +58,7 @@ Webkonsole "Beenden"/"Neustart" --Exit 0 bzw. 75--> AuthServer.cmd (bei 75 Neust
 | `modules.js` | Modul-Host: Anmeldung, Haken, Einhängen von Routen und EventSub, Konsole, Chat-Befehle, Übersicht, `start`/`stop` |
 | `state.js` | gemeinsamer Laufzeitstand, nur was mindestens zwei Bereiche brauchen: Modul-Schalter (`modules.json`), Kategorie, Shoutouts der Session, `!privat`-Liste, live ja/nein |
 | `stats.js` | Statistik als Dienst `ctx.stats` (`count`, Stream-Ablauf, Berichte) |
-| `effects.js` | Effekte als Dienst `ctx.effects` (`schedule`, Bündeln, Warteschlange, Effekt-Modus, Event-Log `events.json`, Versand an Home Assistant) |
+| `effects.js` | Effekte als Dienst `ctx.effects` (`schedule`, Bündeln, Warteschlange, Effekt-Modus, Event-Log im Arbeitsspeicher, gebündelt nach `events.json`, `stop()` beim Beenden, Versand an Home Assistant) |
 | `privacy-names.js` | Login und Name der `!privat`-Zuschauer im Arbeitsspeicher (für Kartei und UBOAT) |
 | `log.js` | umhüllt `console.*`, `logIfChanged`, Bereinigung von Secrets, Live-Log-Puffer, Fehlerprotokoll |
 | `http.js` | Zugriffsschutz (Herkunft, Loopback, Host), CORS, `Cache-Control: no-store`, HTTP-Protokoll, Schutz von `/api/admin` |

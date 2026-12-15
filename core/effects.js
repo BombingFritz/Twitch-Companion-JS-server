@@ -6,6 +6,7 @@
 // - schedule(type, meta) kehrt sofort zurück und wirft nicht; gleiche Effekte kurz hintereinander werden gebündelt.
 // - Ohne Webhook oder im Modus "off" geht nichts hinaus, ohne Fehler. Payload {type, count, meta, timestamp} unverändert.
 // - Ein Wechsel des Modus läuft nur über setMode (Regel aus BUGS.md).
+// - stop() beim Beenden schreibt wartende Einträge des Event-Logs (Issue #179).
 'use strict';
 const fs = require('fs');
 
@@ -20,18 +21,42 @@ function createEffects(ctx) {
   const silentVisible = ctx.silentVisible || (() => false);
   const describe = ctx.describe || ((type, meta) => JSON.stringify(meta));
 
-  // ── Event-Log (events.json) ──
-  function eventLog() {
+  // ── Event-Log (events.json, Issue #179) ──
+  // Die Liste lebt im Arbeitsspeicher; gelesen wird die Datei nur einmal beim Start. Geschrieben wird gebündelt: höchstens
+  // EVENTLOG_SAVE_INTERVAL_MS nach dem ersten noch nicht gespeicherten Eintrag und beim Beenden (stop()). Bei einem Absturz
+  // oder geschlossenem Konsolenfenster fehlen also höchstens die Einträge dieser Zeitspanne (Projektordner in der Cloud).
+  function loadEventLog() {
     if (!fs.existsSync(c.EVENTLOG_FILE)) return [];
-    try { return JSON.parse(fs.readFileSync(c.EVENTLOG_FILE, 'utf8')); } catch { return []; }
+    try {
+      const data = JSON.parse(fs.readFileSync(c.EVENTLOG_FILE, 'utf8'));
+      return Array.isArray(data) ? data.slice(-c.EVENTLOG_MAX_ENTRIES) : [];
+    } catch { return []; }
   }
 
+  const entries = loadEventLog();
+  let saveTimer = null;   // läuft, solange ungespeicherte Einträge warten
+  let stopped = false;    // nach stop(): jeder neue Eintrag sofort in die Datei, kein Timer mehr
+
+  function saveEventLog() {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    ctx.writeJson(c.EVENTLOG_FILE, entries);
+  }
+
+  const eventLog = () => entries.slice();
+
   function appendEvent(type, payload) {
-    const entries = eventLog();
     const entry = { type, ...payload, timestamp: new Date().toISOString() };
     entries.push(entry);
-    ctx.writeJson(c.EVENTLOG_FILE, entries.slice(-c.EVENTLOG_MAX_ENTRIES));
+    if (entries.length > c.EVENTLOG_MAX_ENTRIES) entries.splice(0, entries.length - c.EVENTLOG_MAX_ENTRIES);
+    if (stopped) saveEventLog();
+    else if (!saveTimer) saveTimer = setTimeout(saveEventLog, c.EVENTLOG_SAVE_INTERVAL_MS);
     return entry;
+  }
+
+  // Beim Beenden und Neustart (server.js, beforeExit): wartende Einträge sofort schreiben
+  function stop() {
+    stopped = true;
+    if (saveTimer) saveEventLog();
   }
 
   // ── Effekt-Modus (Auto / Off) ──
@@ -150,6 +175,7 @@ function createEffects(ctx) {
     modes: c.EFFECT_MODES,
     queueLength: () => queue.length,
     eventLog,
+    stop,
   };
 }
 

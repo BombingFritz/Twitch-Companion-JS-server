@@ -385,6 +385,7 @@ moduleHost.add(createAdminModule({
     auth.stop();         // Prüftimer der Tokens
     stats.stop();        // Takt der Stream-Session
     clock.stop();        // Messtakt des Zeitversatzes
+    effects.stop();      // wartende Einträge in events.json schreiben (Issue #179)
   },
 }));
 
