@@ -631,10 +631,10 @@ async function statistik() {
   // Protokoll der Sub-Ereignisse und nicht ausgewerteter Ankündigungen (nur Log, keine Zählung)
   const subsBefore = (await values()).subs;
   const logStart = logs.length;
-  send('channel.subscribe', { user_name: 'binneo_', tier: '1000', is_gift: false });
-  send('channel.subscribe', { user_name: 'Vero0', tier: '1000', is_gift: true });
-  send('channel.subscription.gift', { user_name: 'binneo_', total: 2, tier: '1000' });
-  send('channel.subscription.message', { user_name: 'ZT_303', tier: '1000', cumulative_months: 8, duration_months: 6 });
+  send('channel.subscribe', { user_name: 'boje_', tier: '1000', is_gift: false });
+  send('channel.subscribe', { user_name: 'Wella0', tier: '1000', is_gift: true });
+  send('channel.subscription.gift', { user_name: 'boje_', total: 2, tier: '1000' });
+  send('channel.subscription.message', { user_name: 'QX_101', tier: '1000', cumulative_months: 8, duration_months: 6 });
   notice('resub', { resub: { is_gift: false, is_prime: true, sub_tier: '1000', cumulative_months: 26 } });
   notice('gift_paid_upgrade', { gift_paid_upgrade: { gifter_is_anonymous: true } });
   notice('raid', { raid: { viewer_count: 3 } });
@@ -642,8 +642,8 @@ async function statistik() {
   await settle();
   const newLogs = logs.slice(logStart);
   const has = text => newLogs.some(l => l.includes(text));
-  check('S39 Sub-Ereignisse mit Stufe und Geschenk-Angabe', has('Sub-Event (channel.subscribe): binneo_ – Stufe 1, nicht geschenkt') && has('Sub-Event (channel.subscribe): Vero0 – Stufe 1, geschenkt')
-    && has('Sub-Event (channel.subscription.gift): binneo_ – verschenkt 2, Stufe 1') && has('Sub-Event (channel.subscription.message): ZT_303 – Stufe 1, 8 Monate insgesamt, für 6 Monate gekauft'), newLogs.join(' | '));
+  check('S39 Sub-Ereignisse mit Stufe und Geschenk-Angabe', has('Sub-Event (channel.subscribe): boje_ – Stufe 1, nicht geschenkt') && has('Sub-Event (channel.subscribe): Wella0 – Stufe 1, geschenkt')
+    && has('Sub-Event (channel.subscription.gift): boje_ – verschenkt 2, Stufe 1') && has('Sub-Event (channel.subscription.message): QX_101 – Stufe 1, 8 Monate insgesamt, für 6 Monate gekauft'), newLogs.join(' | '));
   check('S40 Resub-Ankündigung nennt Prime und Monate', newLogs.some(l => /Chat-Ankündigung \(resub\): @gast\d+, Prime, 26 Monate insgesamt/.test(l)), newLogs.join(' | '));
   check('S41 Nicht ausgewertete Ankündigung wird genannt, Raid und geteilter Chat nicht', newLogs.some(l => /Chat-Ankündigung \(gift_paid_upgrade\) von @gast\d+ – nicht ausgewertet/.test(l))
     && !has('(raid) von') && !has('shared_chat'), newLogs.join(' | '));

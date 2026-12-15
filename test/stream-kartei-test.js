@@ -11,10 +11,10 @@ const results = []; const check = (name, cond, info = '') => results.push({ name
   const member = (name, type, extra = {}) => ({ name, type, typeLabel: ['Matrose', 'Offizier', 'Kommandant'][type], characterClass: type ? 'Leader' : null, classLabel: type ? 'Befehlshaber' : null,
     level: 1, experiencePoints: 10, experiencePointsFromLastPatrol: 2, born: '1915-01-01', decorations: 0, died: null, traits: ['Seewolf'], skills: [], status: 1, statusLabel: 'an Bord', wounded: false, woundLabel: null, ...extra });
   const state = { source: 'Geheim.save', savedAt: Date.parse('2026-11-21T10:00:00Z'), gameVersion: '2026.1 Patch 21', crew: [
-    member('Zander', 0), member('Alpaka', 1), member('Kapitän', 2), member('Berta', 0, { status: 0, statusLabel: 'in Reserve' }),
+    member('Zander', 0), member('Albatros', 1), member('Kapitän', 2), member('Berta', 0, { status: 0, statusLabel: 'in Reserve' }),
     member('Gustav', 1, { died: '1941-03-12', status: 2, statusLabel: 'gefallen' }), member('Privatmann', 0) ] };
   const data = kartei.buildUboatCrew(state, { isHidden: m => m.name === 'Privatmann' });
-  check('F1 Crew sortiert: Kommandant, Offiziere, Matrosen, je nach Name', data.crew.map(m => m.name).join() === 'Kapitän,Alpaka,Berta,Zander', data.crew.map(m => m.name).join());
+  check('F1 Crew sortiert: Kommandant, Offiziere, Matrosen, je nach Name', data.crew.map(m => m.name).join() === 'Kapitän,Albatros,Berta,Zander', data.crew.map(m => m.name).join());
   check('F2 Gefallene in fallen, nicht in crew, mit Todesdatum', data.fallen.length === 1 && data.fallen[0].name === 'Gustav' && data.fallen[0].died === '1941-03-12' && !data.crew.some(m => m.name === 'Gustav'));
   check('F3 !privat-Figur fehlt überall', !JSON.stringify(data).includes('Privatmann'));
   check('F4 Kopf: Version, Spiel, Spielstand als ISO, Spielversion; kein publishedAt vor dem Veröffentlichen',

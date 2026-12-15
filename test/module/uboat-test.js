@@ -33,28 +33,28 @@ const { createUboatModule } = require('../../modules/uboat');
   const st = a.host.statusFields();
   const ev = crewEvents[crewEvents.length - 1] || {};
   check('U2 uboat reload: eingelesen, Ereignis uboat.crew mit Crew und Zuordnungen, /status-Felder', h.logs.some(l => l.startsWith('[UBOAT] Spielstand „Versenkung.save“ eingelesen'))
-    && ev.hasData === true && ev.crew && ev.crew.crew.some(m => m.name === 'Alpaka') && JSON.stringify(ev.map) === '{}'
+    && ev.hasData === true && ev.crew && ev.crew.crew.some(m => m.name === 'Albatros') && JSON.stringify(ev.map) === '{}'
     && st.uboat_save === 'Versenkung.save' && /^\d{4}-\d\d-\d\dT/.test(st.uboat_saved_at), [crewEvents.length, st]);
 
   let r = await a.get('/api/uboat/crew');
   check('U3 Endpunkt: Crew, Quelle, Zeitstempel; inaktiv ohne Kategorie', r.json.enabled === true && r.json.active === false && r.json.category === null && r.json.source === 'Versenkung.save'
-    && r.json.savedAt && r.json.loadedAt && r.json.gameVersion === '2026.1 Patch 21' && r.json.crew.some(m => m.name === 'Kobold'), r.json);
+    && r.json.savedAt && r.json.loadedAt && r.json.gameVersion === '2026.1 Patch 21' && r.json.crew.some(m => m.name === 'Kormoran'), r.json);
 
-  await a.chat('!soldbuch', { user: 'kobold' });
-  check('U4 Ohne Kategorie UBOAT: ignoriert', h.calls.chat.length === 0 && h.logs.includes('[UBOAT] !soldbuch von @kobold ignoriert – Kategorie „unbekannt“'));
+  await a.chat('!soldbuch', { user: 'kormoran' });
+  check('U4 Ohne Kategorie UBOAT: ignoriert', h.calls.chat.length === 0 && h.logs.includes('[UBOAT] !soldbuch von @kormoran ignoriert – Kategorie „unbekannt“'));
   h.state.setCategory('RimWorld');
-  await a.chat('!soldbuch', { user: 'kobold' });
-  check('U5 Andere Kategorie: ignoriert, Hinweis in der Kategoriezeile', h.calls.chat.length === 0 && h.logs.includes('[UBOAT] !soldbuch von @kobold ignoriert – Kategorie „RimWorld“')
+  await a.chat('!soldbuch', { user: 'kormoran' });
+  check('U5 Andere Kategorie: ignoriert, Hinweis in der Kategoriezeile', h.calls.chat.length === 0 && h.logs.includes('[UBOAT] !soldbuch von @kormoran ignoriert – Kategorie „RimWorld“')
     && mod.categoryNote() === ' – UBOAT-Soldbuch inaktiv');
   h.state.setCategory('uboat');
 
-  const ask = a.chatEvent('!Soldbuch', { user: 'kobold' });
+  const ask = a.chatEvent('!Soldbuch', { user: 'kormoran' });
   await a.eventsub('channel.chat.message', ask);
   await a.host.handleChat(ask, { isMod: h.ctx.isMod });
-  await a.chat('!soldbuch', { user: 'kobold' });
+  await a.chat('!soldbuch', { user: 'kormoran' });
   check('U6 Kategorie UBOAT (Groß/Klein egal): Soldbuch als Antwort, Funktion uboat; zweites Mal binnen 60 s ignoriert', h.calls.chat.length === 1
-    && h.calls.chat[0]?.replyTo === ask.message_id && h.calls.chat[0]?.feature === 'uboat' && h.calls.chat[0]?.text.includes('Kobold')
-    && h.logs.includes('[UBOAT] Soldbuch für @kobold: Kobold') && h.logs.includes('[UBOAT] !soldbuch von @kobold ignoriert – Cooldown (60 s)')
+    && h.calls.chat[0]?.replyTo === ask.message_id && h.calls.chat[0]?.feature === 'uboat' && h.calls.chat[0]?.text.includes('Kormoran')
+    && h.logs.includes('[UBOAT] Soldbuch für @kormoran: Kormoran') && h.logs.includes('[UBOAT] !soldbuch von @kormoran ignoriert – Cooldown (60 s)')
     && mod.categoryNote() === ' – UBOAT-Soldbuch aktiv', h.calls.chat);
 
   await a.chat('!soldbuch', { user: 'niemand' });
@@ -67,19 +67,19 @@ const { createUboatModule } = require('../../modules/uboat');
   // ── Zuordnung: gespeichert, Ereignis, !privat nicht verknüpfbar ──
   let mark = h.logs.length;
   const before = crewEvents.length;
-  await a.console('uboat map @Anna Alpaka');
-  await a.console('uboat map geheim Kobold');
-  await a.console('uboat map unklar Kobold');
+  await a.console('uboat map @Anna Albatros');
+  await a.console('uboat map geheim Kormoran');
+  await a.console('uboat map unklar Kormoran');
   await a.console('uboat map bert Unbekannter Name');
   let out = h.logsSince(mark);
   const map = h.readJson('uboat_crew_map.json');
   check('U8 uboat map: gespeichert (Login klein, ohne @), Ereignis; !privat abgelehnt; ungeprüft und unbekannter Name mit Hinweis',
-    JSON.stringify(map) === '{"anna":"Alpaka","unklar":"Kobold","bert":"Unbekannter Name"}' && crewEvents.length === before + 3 && crewEvents[crewEvents.length - 1].map.anna === 'Alpaka'
-    && out.includes('[UBOAT] @anna → Alpaka gespeichert') && out.includes('[UBOAT] @geheim hat !privat eingeschaltet – keine Zuordnung gespeichert')
-    && out.some(l => l.startsWith('[UBOAT] @unklar → Kobold gespeichert (Hinweis: !privat ließ sich gerade nicht prüfen'))
+    JSON.stringify(map) === '{"anna":"Albatros","unklar":"Kormoran","bert":"Unbekannter Name"}' && crewEvents.length === before + 3 && crewEvents[crewEvents.length - 1].map.anna === 'Albatros'
+    && out.includes('[UBOAT] @anna → Albatros gespeichert') && out.includes('[UBOAT] @geheim hat !privat eingeschaltet – keine Zuordnung gespeichert')
+    && out.some(l => l.startsWith('[UBOAT] @unklar → Kormoran gespeichert (Hinweis: !privat ließ sich gerade nicht prüfen'))
     && out.includes('[UBOAT] @bert → Unbekannter Name gespeichert (Hinweis: im gelesenen Spielstand gibt es kein Crewmitglied mit diesem Namen)'), [map, out]);
   await a.chat('!soldbuch', { user: 'anna' });
-  check('U9 Zugeordneter Zuschauer bekommt das Soldbuch der Figur', h.calls.chat.length === 2 && h.logs.includes('[UBOAT] Soldbuch für @anna: Alpaka'), h.calls.chat[1]);
+  check('U9 Zugeordneter Zuschauer bekommt das Soldbuch der Figur', h.calls.chat.length === 2 && h.logs.includes('[UBOAT] Soldbuch für @anna: Albatros'), h.calls.chat[1]);
 
   mark = h.logs.length;
   await a.console('uboat unmap bert');
@@ -94,7 +94,7 @@ const { createUboatModule } = require('../../modules/uboat');
   out = h.logsSince(mark);
   check('U11 uboat show: Schalter, Ordner, Spielstand, Kategorie, Crew mit Zuordnung; Nutzung', out[0] === 'UBOAT-Soldbuch: aktiviert' && out[1] === `UBOAT-Spielstände: ${savesDir}`
     && out.some(l => l.startsWith('Spielstand: Versenkung.save (Stand ')) && out.includes('Kategorie: uboat – Befehl aktiv')
-    && out.some(l => /^ - .*Alpaka {2}← @anna$/.test(l)) && out[out.length - 1].startsWith('Nutzung: uboat show | uboat reload'), out);
+    && out.some(l => /^ - .*Albatros {2}← @anna$/.test(l)) && out[out.length - 1].startsWith('Nutzung: uboat show | uboat reload'), out);
 
   await a.console('uboat deactivate');
   await a.chat('!soldbuch', { user: 'cora' });
@@ -106,10 +106,10 @@ const { createUboatModule } = require('../../modules/uboat');
   mark = h.logs.length;
   await a.console('uboat nachlesen übernehmen');
   await a.console('uboat nachlesen verwerfen');
-  await a.console('uboat verlauf Alpaka');
+  await a.console('uboat verlauf Albatros');
   out = h.logsSince(mark);
   check('U13 Nachlesen ohne Vorschau, Verlauf einer Person aus dem gespeicherten Verlauf', out[0] === '[UBOAT] Keine Vorschau – erst "uboat nachlesen"' && out[1] === '[UBOAT] Keine Vorschau'
-    && out.some(l => l.startsWith('[UBOAT] Verlauf „Alpaka“ (gespeicherter Verlauf, Kampagne ')) && out.some(l => l.startsWith('    Lebenslauf (steht im Spielstand): ')), out);
+    && out.some(l => l.startsWith('[UBOAT] Verlauf „Albatros“ (gespeicherter Verlauf, Kampagne ')) && out.some(l => l.startsWith('    Lebenslauf (steht im Spielstand): ')), out);
 
   // ── Ohne Saves-Ordner ──
   const off = await instance({ savesDir: '' });
