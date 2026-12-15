@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Fixed
+- CHANGELOG: Vergleichslink für 1.3.0 ergänzt.
 - Abstimmung und Wette (Issue #178): Ein verspätetes älteres `progress` oder eine nachhinkende Kontrollabfrage überschreibt keinen neueren Zwischenstand mehr. Bei derselben Abstimmung bzw. Wette und demselben Status wird ein Stand mit weniger Stimmen bzw. Kanalpunkten insgesamt verworfen; das Log meldet es einmal je Abstimmung bzw. Wette. `lib/live-state.js` (`progressOf`, `onStale`), Spec `wetten-abstimmungen.md`, Tests `poll-test` R1–R6, `prediction-test` R1–R3, Modultest P8b, Eintrag in `docs/BUGS.md`.
 - Neustart und Beenden aus der Webkonsole stürzten seit #174 ab („write after end“, Exit 1 statt 75), weil das HTTP-Protokoll an die eben beendete Live-Log-Verbindung schrieb. Ereignisströme schreiben jetzt nur noch auf offene Verbindungen (`writeSse` in `lib/sse.js`: Live-Log, Topics, Chat-Brücke, BdU); der BdU-Chat nimmt nach `stop()` keine Anfragen mehr an. Tests `admin-test server-beenden` D15 und `server-neustart` E7 mit offenem Live-Log, `lebenszyklus-test` mit echtem Live-Log. Eintrag in `docs/BUGS.md`.
 - Stream-Kartei: Ist der Stand nach einem Neustart schon so auf der Website, steht das jetzt im Log („Stand unverändert gegenüber der Website – nichts hochgeladen“). Bisher endete „RimWorld-Stand angenommen … Veröffentlichung jetzt“ ohne weitere Zeile. Test T1b.
@@ -614,6 +615,7 @@ In mehreren Livestreams (03.–05.11.2026) erprobter Stand.
 - Die 40-Tage-Aktivitätsprüfung für Shoutouts existierte nur in einem anderen, nicht mehr auffindbaren Branch und ist in 1.0 nicht enthalten; in 1.1 neu umgesetzt (ADR 0015).
 
 [Unreleased]: https://github.com/BombingFritz/Twitch-Companion-JS-server/compare/1.2.0...HEAD
+[1.3.0]: https://github.com/BombingFritz/Twitch-Companion-JS-server/compare/1.2.0...1.3.0
 [1.2.0]: https://github.com/BombingFritz/Twitch-Companion-JS-server/compare/1.1.5...1.2.0
 [1.1.5]: https://github.com/BombingFritz/Twitch-Companion-JS-server/compare/1.1.1...1.1.5
 [1.1.1]: https://github.com/BombingFritz/Twitch-Companion-JS-server/compare/1.1...1.1.1
