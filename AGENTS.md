@@ -83,6 +83,7 @@ Widerspricht der Auftrag einem ADR oder der Code einer Spec: melden und entschei
 | Zu tun, zu prüfen, zu entscheiden | GitHub-Issues: `prio: jetzt`, `prio: bald`, `wartet` (reale Prüfung oder Verbraucher); ohne Label Idee oder später. Neue Punkte als Issue, nicht in einer Datei |
 | Reihenfolge über mehrere Repositories | `docs/FAHRPLAN.md` |
 | Ausgeliefert | `CHANGELOG.md`, Releases |
+| Release vorbereiten | `docs/RELEASE.md`, je Release ein Issue aus der Vorlage „Release“ |
 
 ## Verbote
 - Keine Secrets ausgeben oder committen (`.env`, `tokens.json`), nur Platzhalter wie `<CLIENT_SECRET>`. Widgets erhalten nie Client-Secrets.

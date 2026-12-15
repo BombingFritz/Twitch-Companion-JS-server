@@ -60,6 +60,7 @@ Kern und Module nach ADR 0027; Einzelheiten in [docs/ARCHITEKTUR.md](docs/ARCHIT
 - [docs/DATENKATALOG.md](docs/DATENKATALOG.md) – welche Daten wozu gespeichert oder weitergegeben werden
 - [docs/FAHRPLAN.md](docs/FAHRPLAN.md) – Reihenfolge über mehrere Repositories
 - [docs/BUGS.md](docs/BUGS.md) – Fehlerhistorie
+- [docs/RELEASE.md](docs/RELEASE.md) – Checkliste je Release, abgehakt im Issue aus der Vorlage „Release“
 - [test/](test/) – Tests mit Attrappen, Start mit `npm test`; laufen auch automatisch bei jedem Pull Request (GitHub Actions)
 - [Issues](https://github.com/BombingFritz/Twitch-Companion-JS-server/issues) – offene Punkte, geordnet mit den Labels `prio: jetzt`, `prio: bald` und `wartet` (frühere Liste: [docs/archiv/OFFEN-bis-2026-12-11.md](docs/archiv/OFFEN-bis-2026-12-11.md))
 - [CHANGELOG.md](CHANGELOG.md)
