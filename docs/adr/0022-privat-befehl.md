@@ -24,3 +24,5 @@ Von Claude festgelegt, nicht einzeln zur Wahl gestellt: Liste als eigene Datei `
 - Die Liste selbst ist personenbezogen (User-IDs). Sie liegt lokal und wird nur an lokale Widgets ausgegeben.
 - Bereits gesendete Chatnachrichten, Twitch-eigene Anzeigen und andere Dateien (z. B. `events.json`, Home-Assistant-Meldungen, `raids.json`) sind nicht betroffen; ob dort etwas geschieht, klärt die Felddiskussion.
 - Künftige Ranglisten und Anzeigen mit Zuschauernamen (z. B. „Glückspilz des Abends“, Endscreen) müssen die Liste beachten.
+
+**Nachtrag (15.12.2026, Nutzer):** Die Felddiskussion (#58) ist entschieden, siehe [ADR 0028](0028-aufbewahrung-nach-aktivitaet.md). `!privat` hält den Zuschauer künftig aus allen gespeicherten Daten und Statistiken heraus, auch aus `events.json`, dem Prüfprotokoll der Whitelist, der UBOAT-Zuordnung und `raids.json` (#206). Alerts und der Payload an Home Assistant bleiben. Abweichend vom Status oben nennt die Raid-Begrüßung bei einem Raider mit `!privat` keinen Rang mehr.
