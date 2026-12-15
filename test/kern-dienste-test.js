@@ -103,6 +103,32 @@ function makeEffects(extra = {}) {
     const broken = makeEffects().effects.mode();
     check('K11 Früheres "manual" und defekte Datei: auto', legacy === 'auto' && broken === 'auto' && JSON.stringify(effects.modes) === '["auto","off"]', JSON.stringify({ legacy, broken }));
   }
+  {
+    // Event-Log gebündelt (Issue #179): eigene Datei, damit Timer der Instanzen oben nicht hineinschreiben
+    const SAVE = 400, file = 'events-gebuendelt.json';
+    const writes = []; const t0 = Date.now();
+    const writeJson = (f, data) => { if (f === file) writes.push({ at: Date.now() - t0, n: data.length }); writeJsonAtomic(f, data); };
+    const cfg = { EVENTLOG_FILE: file, EVENTLOG_SAVE_INTERVAL_MS: SAVE, EVENTLOG_MAX_ENTRIES: 200 };
+    const { effects, sent } = makeEffects({ ctx: { config: { ...fast, ...cfg }, writeJson } });
+    for (const n of ['a', 'b', 'c']) effects.schedule(n, {});
+    await waitFor(() => sent.length === 3);
+    const beforeSave = writes.length;
+    const inMemory = effects.eventLog().map(e => e.type).join();
+    await waitFor(() => writes.length === 1, 2000);
+    check('K15 Event-Log: mehrere Effekte kurz nacheinander, ein Schreibvorgang frühestens nach dem Intervall; die Liste steht sofort im Speicher',
+      beforeSave === 0 && inMemory === 'a,b,c' && writes.length === 1 && writes[0].n === 3 && writes[0].at >= SAVE
+      && JSON.parse(fs.readFileSync(file, 'utf8')).length === 3, JSON.stringify({ beforeSave, inMemory, writes }));
+    effects.schedule('d', {});
+    await waitFor(() => sent.length === 4);
+    const pending = writes.length;
+    effects.stop();
+    const afterStop = writes.length;
+    effects.schedule('e', {});
+    await waitFor(() => sent.length === 5);
+    const reloaded = makeEffects({ ctx: { config: { ...fast, ...cfg } } }).effects.eventLog().map(e => e.type).join();
+    check('K16 stop() schreibt Wartendes sofort, danach jeder Eintrag sofort; der nächste Start liest die Datei',
+      pending === 1 && afterStop === 2 && writes.length === 3 && reloaded === 'a,b,c,d,e', JSON.stringify({ pending, afterStop, writes, reloaded }));
+  }
 
   // ── Statistik ──
   {

@@ -3,7 +3,7 @@
 // Festgehalten werden die Inhalte, nicht nur die Form (das macht test/vertrag-test.js):
 //   - jede ausgehende Anfrage (Twitch, Home Assistant) mit Methode, Pfad und Body, also auch alle Chat-Texte
 //   - die Antworten der Leseendpunkte (Status und Felder mit Werten)
-//   - die Laufzeitdateien danach (Felder mit Werten, Berichte als Text)
+//   - die Laufzeitdateien nach dem Beenden über die Webkonsole (Felder mit Werten, Berichte als Text)
 //   - jede Logzeile
 // Zeitstempel, Dauern, Prozess-ID, Port und die eigene Version werden normalisiert. Verglichen wird als Menge
 // (Reihenfolge egal), weil gleichzeitige Abläufe je Lauf leicht anders verschränkt sind. Schlüsselreihenfolge in JSON zählt nicht.
@@ -76,6 +76,7 @@ Module._load = function (request, ...rest) {
   return orig.call(this, request, ...rest);
 };
 const realLog = console.log, logs = [];
+const realExit = process.exit.bind(process);
 console.log = console.info = console.warn = console.error = (...a) => logs.push(a.map(x => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
 require(serverPath);
 
@@ -229,6 +230,17 @@ async function record() {
   // Stream endet (der Bericht entsteht erst nach der Frist für Unterbrechungen, hier also nicht)
   notify('stream.offline', { broadcaster_user_id: '4711' });
   await settle(800, 8000);
+
+  // Server beenden wie über die Webkonsole, erst danach die Dateien lesen: Manche Dateien schreibt der Server gebündelt und
+  // spätestens beim Beenden (events.json, Issue #179). process.exit ist dabei nur eine Attrappe.
+  const exits = [];
+  let stop;
+  process.exit = code => { exits.push(code); };
+  try {
+    stop = await request('/api/admin/server/shutdown', { ...admin, 'Content-Type': 'application/json' }, 'POST', '{}');
+    await waitFor(() => exits.length > 0, 5000);
+  } finally { process.exit = realExit; }
+  if (stop.status !== 200 || JSON.stringify(exits) !== '[0]') throw new Error(`Beenden: ${stop.status} ${stop.body} ${JSON.stringify(exits)}`);
 
   const files = {};
   const readTree = (dir, base = '') => {

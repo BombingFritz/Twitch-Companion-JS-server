@@ -11,6 +11,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 - Konsolenhilfe: `effects mode` und `help` stehen in derselben Spalte wie die übrigen Befehle.
 
 ### Changed
+- Event-Log (Issue #179): Die letzten Effekte liegen jetzt im Arbeitsspeicher. `events.json` wird nur beim Start gelesen und gebündelt geschrieben, höchstens alle 30 s (`EVENTLOG_SAVE_INTERVAL_MS`) und beim Beenden oder Neustart über die Webkonsole. Bisher las und schrieb der Server die Datei bei jedem Effekt, und die Übersicht der Webkonsole las sie alle 5 s (Projektordner in der Cloud). Bei Absturz oder geschlossenem Konsolenfenster fehlen in der Datei höchstens die Einträge der letzten 30 s. Tests `kern-dienste-test` K15/K16; der Golden Master beendet den Server jetzt über die Webkonsole, bevor er die Laufzeitdateien liest.
 - CI: zweiter Job unter Windows (`windows-latest`, Node 24) mit `npm ci`, `npm run check` und `test/authserver-test.js`. Damit prüft die CI auch `AuthServer.cmd` (Neustart über Exit 75, Beenden), das unter Linux übersprungen wird. Die volle Reihe bleibt im Linux-Job.
 - `engines` in `package.json` von `node >=18` auf `>=24`: geprüft wird nur Node 24, Node 18 wird nicht mehr gepflegt. README angepasst.
 - Doku: `SECURITY.md` (Sicherheitslücken privat über GitHub melden, schützenswerte Teile, unterstützte Stände) und `CONTRIBUTING.md` (Anforderungen über die Vorlage „Serveranforderung“, Fehler melden ohne Secrets, Regeln aus `AGENTS.md`, Lizenz der Beiträge), beide in der README verlinkt.
