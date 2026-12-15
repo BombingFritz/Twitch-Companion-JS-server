@@ -24,7 +24,7 @@ function setup(name) {
   return { root, savesDir, logs, save, crew, has: re => logs.some(l => re.test(l)) };
 }
 const BROKEN = Buffer.from('kein deflate');
-const mitStufe = level => fx.DEFAULT_CREW.map(c => (c.name === 'Kobold' ? { ...c, level } : c));
+const mitStufe = level => fx.DEFAULT_CREW.map(c => (c.name === 'Kormoran' ? { ...c, level } : c));
 
 (async () => {
   // E1–E3: Rückfall beim Start
@@ -38,7 +38,7 @@ const mitStufe = level => fx.DEFAULT_CREW.map(c => (c.name === 'Kobold' ? { ...c
     check('E2 Der unveränderte neueste wird nicht dauernd neu versucht', t.logs.filter(l => /„Neu\.save“ nicht lesbar \(/.test(l)).length === 1, t.logs.join(' | '));
     t.save('Neu.save', mitStufe(3));
     await waitFor(() => c.getState().source === 'Neu.save');
-    check('E3 Kommt der neueste lesbar nach, gilt er', c.getState().source === 'Neu.save' && c.getState().fallbackFrom === null && c.getState().crew.find(m => m.name === 'Kobold').level === 3);
+    check('E3 Kommt der neueste lesbar nach, gilt er', c.getState().source === 'Neu.save' && c.getState().fallbackFrom === null && c.getState().crew.find(m => m.name === 'Kormoran').level === 3);
     c.stop();
   }
   // E4: zu alt für den Rückfall; ohne Einstellung gar kein Rückfall
@@ -81,7 +81,7 @@ const mitStufe = level => fx.DEFAULT_CREW.map(c => (c.name === 'Kobold' ? { ...c
     await waitFor(() => c.getState().source === 'B.save', 4000);
     fs.readFileSync = realRead;
     check('E8 Änderung beim Lesen: halber Stand verworfen, kein Fehler, danach der fertige gelesen', grew && t.has(/„B\.save“ änderte sich beim Lesen/) && !t.has(/nicht lesbar/)
-      && c.getState().source === 'B.save' && c.getState().crew.find(m => m.name === 'Kobold').level === 4 && c.getState().error === null, t.logs.join(' | '));
+      && c.getState().source === 'B.save' && c.getState().crew.find(m => m.name === 'Kormoran').level === 4 && c.getState().error === null, t.logs.join(' | '));
     c.stop();
   }
   // E10: Spieltexte fehlen (das Spiel löscht sie beim Start): einmal warnen, beim nächsten Spielstand wieder versuchen

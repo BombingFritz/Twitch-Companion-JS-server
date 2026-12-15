@@ -11,7 +11,7 @@ const resolved = {
   outcomes: [
     { id: 'o1', title: 'Ja', users: 10, channel_points: 15000, color: 'BLUE', top_predictors: [] },
     { id: 'o2', title: 'Nein', users: 2, channel_points: 500, color: 'PINK',
-      top_predictors: [{ user_id: '9', user_name: 'Wombat', user_login: 'wombat', channel_points_used: 400, channel_points_won: 15400 }] }
+      top_predictors: [{ user_id: '9', user_name: 'Walross', user_login: 'walross', channel_points_used: 400, channel_points_won: 15400 }] }
   ],
   prediction_window: 120, status: 'RESOLVED',
   created_at: '2026-11-10T20:00:00Z', ended_at: '2026-11-10T20:10:00Z', locked_at: '2026-11-10T20:02:00Z'
@@ -64,7 +64,7 @@ function fakeTimers() {
   check('P3 locksAt = created_at + prediction_window', a.locksAt === '2026-11-10T20:02:00.000Z');
   check('P4 lockedAt, endedAt, endsAt, predictionWindow, winningOutcomeId', a.lockedAt === '2026-11-10T20:02:00Z' && a.endedAt === '2026-11-10T20:10:00Z' && a.endsAt === a.endedAt && a.predictionWindow === 120 && a.winningOutcomeId === 'o2');
   check('P5 Ausgänge: channelPoints, color, topPredictors mit userId', a.outcomes[0].channelPoints === 15000 && a.outcomes[1].color === 'PINK'
-    && JSON.stringify(a.outcomes[1].topPredictors) === '[{"userId":"9","userName":"Wombat","userLogin":"wombat","channelPointsUsed":400,"channelPointsWon":15400}]', JSON.stringify(a.outcomes[1]));
+    && JSON.stringify(a.outcomes[1].topPredictors) === '[{"userId":"9","userName":"Walross","userLogin":"walross","channelPointsUsed":400,"channelPointsWon":15400}]', JSON.stringify(a.outcomes[1]));
   check('P6 updatedAt = Zeitpunkt der Übernahme', a.updatedAt === '2026-11-14T20:00:05.000Z', a.updatedAt);
   check('P7 Beendete Wette: keine Kontrolle geplant', timers.list().length === 0);
 

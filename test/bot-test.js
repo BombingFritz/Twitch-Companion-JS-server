@@ -114,7 +114,7 @@ function connectWidget() {
 
   if (scenario === 'ablauf') {
     check('A1 Startanzeige ohne Bot: Hinweis auf /login-bot', has(new RegExp(`^Bot-Account: nicht eingerichtet – http://localhost:${PORT}/login-bot`)));
-    let posts = await say('kobold', 'Kobold', '!soldbuch');
+    let posts = await say('kormoran', 'Kormoran', '!soldbuch');
     check('A2 ohne Bot: Soldbuch als Broadcaster, kein App-Token', posts.length === 1 && posts[0].auth === 'Bearer fake' && posts[0].body.sender_id === '1' && appTokenCount === 0, JSON.stringify(posts));
 
     const foreign = await request('/login-bot', { headers: { Host: 'example.com' } });
@@ -142,9 +142,9 @@ function connectWidget() {
     check('A9 Bot-Freigabe: bot.json mit ID/Name, ohne Token; tokens.json unverändert', cb.status === 200 && bf && bf.bot_id === '99' && bf.bot_login === 'derbdu'
       && !JSON.stringify(bf).includes('botuser') && fs.readFileSync('tokens.json', 'utf8') === TOKENS && has(/\[Bot\] Bot-Account eingerichtet: DerBdu \(ID 99\)/), cb.body);
 
-    posts = await say('alpaka', 'Alpaka', '!soldbuch');
+    posts = await say('albatros', 'Albatros', '!soldbuch');
     check('A10 Soldbuch über den Bot: App-Token, sender_id Bot, Reply', posts.length === 1 && posts[0].auth === 'Bearer app-1' && posts[0].body.sender_id === '99'
-      && posts[0].body.broadcaster_id === '1' && posts[0].body.reply_parent_message_id && posts[0].body.message.startsWith('Soldbuch Alpaka'), JSON.stringify(posts));
+      && posts[0].body.broadcaster_id === '1' && posts[0].body.reply_parent_message_id && posts[0].body.message.startsWith('Soldbuch Albatros'), JSON.stringify(posts));
 
     await connectWidget(); await sleep(100);
     chat('anna', 'Anna', '!BdU Lage?'); await sleep(200);
@@ -159,7 +159,7 @@ function connectWidget() {
     check('A13 App-Token für mehrere Nachrichten nur einmal geholt', appTokenCount === 1, String(appTokenCount));
 
     failMode = '401once';
-    posts = await say('majormac', 'MajorMac', '!soldbuch');
+    posts = await say('maatmoritz', 'MaatMoritz', '!soldbuch');
     check('A14 401: App-Token einmal neu, dann über den Bot gesendet, kein Rückfall', posts.length === 2 && posts[1].auth === 'Bearer app-2' && posts[1].ok
       && posts.every(p => p.body.sender_id === '99') && appTokenCount === 2, JSON.stringify(posts));
     failMode = '403';
@@ -167,7 +167,7 @@ function connectWidget() {
     check('A15 403: Rückfall auf den Broadcaster, Hinweis auf Moderator', posts.length === 2 && posts[0].body.sender_id === '99' && !posts[0].ok
       && posts[1].auth === 'Bearer fake' && posts[1].body.sender_id === '1' && has(/Senden über den Bot derbdu fehlgeschlagen \(403: user is not a moderator\) – Ist DerBdu Moderator/), JSON.stringify(posts));
     failMode = 'dropped';
-    posts = await say('zw3rg', 'Zwergwildsau', '!soldbuch');
+    posts = await say('zw3rg', 'Zwergwal', '!soldbuch');
     check('A16 is_sent:false (AutoMod): kein Rückfall, Warnung', posts.length === 1 && posts[0].body.sender_id === '99' && has(/\[UBOAT\] Twitch hat die Nachricht nicht gesendet \(held by AutoMod\)/), JSON.stringify(posts));
     failMode = null;
 
@@ -197,7 +197,7 @@ function connectWidget() {
 
   if (scenario === 'eingerichtet') {
     check('E1 Startanzeige mit Bot', has(/^Bot-Account: DerBdu \(BdU-Chat, UBOAT-Soldbuch, RimWorld\)$/));
-    const posts = await say('kobold', 'Kobold', '!soldbuch');
+    const posts = await say('kormoran', 'Kormoran', '!soldbuch');
     check('E2 gespeicherter Bot sendet nach Neustart', posts.length === 1 && posts[0].body.sender_id === '99' && posts[0].auth === 'Bearer app-1', JSON.stringify(posts));
     failMode = '403';
     const bdu = await bduRoundTrip('anna', 'Lage?', 'Halten Sie Kurs.');
@@ -256,7 +256,7 @@ function connectWidget() {
     posts = chatPosts.slice(before);
     check('S7 Konsole: !privat-Antwort über den Bot, als Reply', file().privacy === 'bot' && posts.length === 1 && posts[0].body.sender_id === '99' && posts[0].body.reply_parent_message_id && /Privatmodus/.test(posts[0].body.message), JSON.stringify(posts));
     await cmd('bot sender uboat broadcaster');
-    posts = await say('kobold', 'Kobold', '!soldbuch');
+    posts = await say('kormoran', 'Kormoran', '!soldbuch');
     check('S8 Konsole: Soldbuch auf Broadcaster', file().uboat === 'broadcaster' && posts.length === 1 && posts[0].auth === 'Bearer fake' && posts[0].body.sender_id === '1', JSON.stringify(posts));
     await cmd('bot sender uboat broadcaster');
     check('S9 Konsole: gleicher Wert wird gemeldet', has(/\[Bot\] UBOAT-Soldbuch sendet schon der Broadcaster/));

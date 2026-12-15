@@ -70,7 +70,7 @@ const { createKarteiModule } = require('../../modules/kartei');
   await waitFor(() => h.logs.some(l => l.startsWith('[Kartei] UBOAT-Crew veröffentlicht')));
   const crew = json('uboat/crew.json'), index = json('index.json');
   check('K4 Veröffentlicht: Zweig angelegt mit index.json und uboat/crew.json, ein Commit ohne Vorgänger, Token nur im Kopf',
-    crew && crew.crew.some(m => m.name === 'Alpaka') && index?.games[0].path === 'uboat/crew.json' && commits() === 1 && JSON.stringify(gh.commits[gh.ref]?.parents) === '[]'
+    crew && crew.crew.some(m => m.name === 'Albatros') && index?.games[0].path === 'uboat/crew.json' && commits() === 1 && JSON.stringify(gh.commits[gh.ref]?.parents) === '[]'
     && gh.calls.every(c => c.auth === `Bearer ${TOKEN}`) && h.logs.some(l => /^\[Kartei\] UBOAT-Crew veröffentlicht \(\d+ an Bord oder in Reserve, \d+ gefallen\) – Zweig data angelegt$/.test(l)),
     h.logs.filter(l => l.startsWith('[Kartei]')));
   const o = a.host.overview().kartei;
@@ -79,13 +79,13 @@ const { createKarteiModule } = require('../../modules/kartei');
     && !JSON.stringify(a.host.overview()).includes(TOKEN) && h.logs.some(l => l.startsWith('[Kartei] Das GitHub-Token läuft am ')), o);
 
   // ── Zuordnung ändert sich binnen 10 min: wartet; !privat blendet sofort aus ──
-  await a.console('uboat map anna Alpaka');
+  await a.console('uboat map anna Albatros');
   await waitFor(() => a.host.overview().kartei.pending);
   check('K6 Neue Zuordnung binnen 10 min: Änderung wartet, kein zweiter Commit', a.host.overview().kartei.pending === true && commits() === 1);
   privateNames = [{ login: 'anna', name: 'Anna' }];
   h.events.emit('privacy.changed', { userId: '3001', login: 'anna', name: 'Anna', on: true });
   await waitFor(() => commits() === 2);
-  check('K7 !privat an: sofort veröffentlicht, Figur des Zuschauers ausgeblendet, weiter genau ein Commit im Zweig', commits() === 2 && json('uboat/crew.json') && !json('uboat/crew.json').crew.some(m => m.name === 'Alpaka')
+  check('K7 !privat an: sofort veröffentlicht, Figur des Zuschauers ausgeblendet, weiter genau ein Commit im Zweig', commits() === 2 && json('uboat/crew.json') && !json('uboat/crew.json').crew.some(m => m.name === 'Albatros')
     && JSON.stringify(gh.commits[gh.ref]?.parents) === '[]', json('uboat/crew.json')?.crew.map(m => m.name));
 
   // ── RimWorld-Stand der Mod (Stufe 2) ──
@@ -113,7 +113,7 @@ const { createKarteiModule } = require('../../modules/kartei');
   check('K9 RimWorld angenommen: sofort veröffentlicht, !privat-Kolonist fehlt, index.json mit beiden Spielen, UBOAT unverändert',
     r.status === 200 && r.json.status === 'scheduled' && h.logs.includes('[Kartei] RimWorld-Stand angenommen (3 Kolonisten, 1 verstorben) – Veröffentlichung jetzt')
     && pawns.colonists.map(p => p.name).join() === 'Kiwi,Rolf' && json('rimworld/colony.json')?.colonyName === 'Spargelhof'
-    && index2.games.map(g => g.game).join() === 'uboat,rimworld' && !json('uboat/crew.json')?.crew.some(m => m.name === 'Alpaka'), [r.body, index2]);
+    && index2.games.map(g => g.game).join() === 'uboat,rimworld' && !json('uboat/crew.json')?.crew.some(m => m.name === 'Albatros'), [r.body, index2]);
   await waitFor(() => h.logs.some(l => l.startsWith('[Kartei] RimWorld veröffentlicht')));
   const rimCommits = commits();
   r = await a.post('/api/kartei/rimworld', rimBody('2026-12-02T11:00:00.000Z'));

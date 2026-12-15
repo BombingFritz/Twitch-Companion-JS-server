@@ -20,9 +20,9 @@ fs.writeFileSync(path.join(workDir, '.env'), `CLIENT_ID=<CLIENT_ID>\nCLIENT_SECR
   + (scenario !== 'ohne' ? `STREAM_KARTEI_REPO=BombingFritz/StreamKartei\nSTREAM_KARTEI_TOKEN=${TOKEN}\n` : ''));
 fs.writeFileSync(path.join(workDir, 'tokens.json'), JSON.stringify({ access_token: 'fake', refresh_token: 'fake', broadcaster_id: '1', broadcaster_name: 'test',
   obtained_at: Date.now(), expires_in: 99999, expires_at: Date.now() + 99999000 }));
-// Zuschauer 555 hat schon !privat; laut Twitch heißt er kobold. zwergi ist Zwergwildsau zugeordnet.
+// Zuschauer 555 hat schon !privat; laut Twitch heißt er kormoran. zwergi ist Zwergwal zugeordnet.
 fs.writeFileSync(path.join(workDir, 'privacy_optouts.json'), JSON.stringify({ 555: '2026-11-20T20:00:00.000Z' }));
-fs.writeFileSync(path.join(workDir, 'uboat_crew_map.json'), JSON.stringify({ zwergi: 'Zwergwildsau' }));
+fs.writeFileSync(path.join(workDir, 'uboat_crew_map.json'), JSON.stringify({ zwergi: 'Zwergwal' }));
 process.chdir(workDir);
 
 const sockets = [];
@@ -32,7 +32,7 @@ FakeWS.OPEN = 1;
 const EXPIRES = new Date(Date.now() + 5 * 86400e3);
 const EXPIRES_HEADER = `${EXPIRES.toISOString().slice(0, 10)} ${EXPIRES.toISOString().slice(11, 19)} UTC`;
 const EXPIRES_DE = EXPIRES.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-const USERS = { 555: { id: '555', login: 'kobold', display_name: 'Kobold' }, 777: { id: '777', login: 'neuling', display_name: 'Neuling' } };
+const USERS = { 555: { id: '555', login: 'kormoran', display_name: 'Kormoran' }, 777: { id: '777', login: 'neuling', display_name: 'Neuling' } };
 // GitHub-Attrappe: Zweig, Commits, Bäume als Dateilisten
 const github = { ref: null, commits: {}, trees: {}, calls: [], n: 0 };
 const ghFiles = () => (github.ref ? github.trees[github.commits[github.ref].tree] : {});
@@ -133,8 +133,8 @@ const postRimworld = (b, headers = {}) => request('/api/kartei/rimworld', { meth
       JSON.stringify(Object.keys(ghFiles())));
     check('K2 Crew sortiert mit Kommandant zuerst, Gefallene in der Ehrentafel', crew.crew[0].name === 'Fritz Unsinkbar' && crew.fallen.map(f => f.name).join() === 'Gefallener Gustav' && crew.fallen[0].died === '1941-03-12',
       JSON.stringify(crew.crew.map(m => m.name)));
-    check('K3 !privat-Zuschauer (laut Twitch kobold) fehlt; Zuordnungen und Dateiname nicht in den Daten',
-      !crew.crew.some(m => m.name === 'Kobold') && !JSON.stringify(crew).includes('zwergi') && !JSON.stringify(crew).includes('Geheimer') && crew.crew.some(m => m.name === 'Zwergwildsau'), JSON.stringify(crew.crew.map(m => m.name)));
+    check('K3 !privat-Zuschauer (laut Twitch kormoran) fehlt; Zuordnungen und Dateiname nicht in den Daten',
+      !crew.crew.some(m => m.name === 'Kormoran') && !JSON.stringify(crew).includes('zwergi') && !JSON.stringify(crew).includes('Geheimer') && crew.crew.some(m => m.name === 'Zwergwal'), JSON.stringify(crew.crew.map(m => m.name)));
     const firstCommit = github.commits[github.ref];
     check('K4 Commit ohne Vorgänger, Token nur im Kopf an GitHub', JSON.stringify(firstCommit.parents) === '[]' && github.calls.every(c => c.auth === `Bearer ${TOKEN}`));
     let o = await overview();
@@ -144,26 +144,26 @@ const postRimworld = (b, headers = {}) => request('/api/kartei/rimworld', { meth
 
     // !privat: sofort ausblenden, auch innerhalb der 10 min
     const before = commitCount();
-    chat('u-alpaka', 'alpaka', '!privat');
+    chat('u-albatros', 'albatros', '!privat');
     await waitFor(() => commitCount() > before, 5000);
-    check('K7 !privat eingeschaltet: Figur sofort von der Website, ohne auf den Abstand zu warten', commitCount() === before + 1 && !crewFile().crew.some(m => m.name === 'Alpaka'),
+    check('K7 !privat eingeschaltet: Figur sofort von der Website, ohne auf den Abstand zu warten', commitCount() === before + 1 && !crewFile().crew.some(m => m.name === 'Albatros'),
       JSON.stringify(crewFile().crew.map(m => m.name)));
     check('K8 Weiterhin genau ein Commit im Zweig', JSON.stringify(github.commits[github.ref].parents) === '[]');
 
     // Neuer Spielstand binnen 10 min: wartet
-    fs.writeFileSync(path.join(savesDir, 'Neuer.save'), fx.buildSave({ crew: fx.DEFAULT_CREW.filter(c => c.name !== 'Major Mac') }));
+    fs.writeFileSync(path.join(savesDir, 'Neuer.save'), fx.buildSave({ crew: fx.DEFAULT_CREW.filter(c => c.name !== 'Maat Moritz') }));
     rl.emit('line', 'uboat reload');
     await waitFor(async () => (await overview()).kartei.pending, 3000);
     o = await overview();
-    check('K9 Neuer Spielstand binnen 10 min: wartet, nichts hochgeladen', o.kartei.pending === true && commitCount() === before + 1 && crewFile().crew.some(m => m.name === 'Major Mac'), JSON.stringify(o.kartei));
+    check('K9 Neuer Spielstand binnen 10 min: wartet, nichts hochgeladen', o.kartei.pending === true && commitCount() === before + 1 && crewFile().crew.some(m => m.name === 'Maat Moritz'), JSON.stringify(o.kartei));
 
     // Verknüpfen gesperrt für !privat
-    rl.emit('line', 'uboat map kobold Hans Peter');
+    rl.emit('line', 'uboat map kormoran Hans Peter');
     rl.emit('line', 'uboat map @neuling Hanspeter');
     await waitFor(() => logs.some(l => l.startsWith('[UBOAT] @neuling')), 3000);
     const map = JSON.parse(fs.readFileSync(path.join(workDir, 'uboat_crew_map.json'), 'utf8'));
-    check('K10 uboat map für !privat-Zuschauer abgelehnt, für andere gespeichert', !('kobold' in map) && map.neuling === 'Hanspeter'
-      && logs.some(l => l.includes('@kobold hat !privat eingeschaltet – keine Zuordnung gespeichert')), JSON.stringify(map));
+    check('K10 uboat map für !privat-Zuschauer abgelehnt, für andere gespeichert', !('kormoran' in map) && map.neuling === 'Hanspeter'
+      && logs.some(l => l.includes('@kormoran hat !privat eingeschaltet – keine Zuordnung gespeichert')), JSON.stringify(map));
 
     const r = await request('/api/admin/kartei/publish', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' } });
     check('K11 Webkonsole „Jetzt veröffentlichen“: angenommen, hält den Abstand', r.status === 200 && JSON.parse(r.body).ok === true && commitCount() === before + 1, r.body);
@@ -182,7 +182,7 @@ const postRimworld = (b, headers = {}) => request('/api/kartei/rimworld', { meth
   }
 
 // Stufe 2: RimWorld (Issue #98). Zuschauer 555 hat !privat (Kolonist „Geheim“); 888 (zwergi) schaltet es im Test ein:
-  // sein verstorbener Pawn verschwindet sofort, ebenso Zwergwildsau in UBOAT (Zuordnung zwergi)
+  // sein verstorbener Pawn verschwindet sofort, ebenso Zwergwal in UBOAT (Zuordnung zwergi)
   if (scenario === 'rimworld') {
     await waitFor(() => crewFile(), 10000);
     const uboatBefore = ghFiles()['uboat/crew.json'];
@@ -217,10 +217,10 @@ const postRimworld = (b, headers = {}) => request('/api/kartei/rimworld', { meth
     check('W8 kartei show nennt den RimWorld-Stand', logs.some(l => l.startsWith('RimWorld: letzter Stand') && l.includes('Änderung wartet')));
 
     chat('888', 'zwergi', '!privat');
-    await waitFor(() => { const p = JSON.parse(ghFiles()['rimworld/pawns.json']); return p.deceased.length === 0 && crewFile() && !crewFile().crew.some(m => m.name === 'Zwergwildsau'); }, 5000);
+    await waitFor(() => { const p = JSON.parse(ghFiles()['rimworld/pawns.json']); return p.deceased.length === 0 && crewFile() && !crewFile().crew.some(m => m.name === 'Zwergwal'); }, 5000);
     const pawns2 = JSON.parse(ghFiles()['rimworld/pawns.json']);
     check('W9 !privat eingeschaltet: Verstorbener des Zuschauers sofort weg (mit dem wartenden Stand), UBOAT ebenfalls sofort',
-      pawns2.deceased.length === 0 && pawns2.colonists.some(p => p.name === 'Gustav') && !crewFile().crew.some(m => m.name === 'Zwergwildsau'), JSON.stringify({ pawns2, crew: crewFile().crew.map(m => m.name) }));
+      pawns2.deceased.length === 0 && pawns2.colonists.some(p => p.name === 'Gustav') && !crewFile().crew.some(m => m.name === 'Zwergwal'), JSON.stringify({ pawns2, crew: crewFile().crew.map(m => m.name) }));
     const index2 = JSON.parse(ghFiles()['index.json']);
     check('W10 Nach beiden Veröffentlichungen: index.json mit beiden Spielen, Zweig mit genau einem Commit', index2.games.map(g => g.game).sort().join() === 'rimworld,uboat'
       && JSON.stringify(github.commits[github.ref].parents) === '[]', JSON.stringify(index2));
@@ -250,7 +250,7 @@ const postRimworld = (b, headers = {}) => request('/api/kartei/rimworld', { meth
     await waitFor(() => logs.some(l => l.includes('[Kartei] Nicht veröffentlicht: UBOAT-Spieltexte fehlen')), 10000);
     check('T1 Ohne Spieltexte: Warnung beim Start, nichts veröffentlicht, Grund im Log', logs.some(l => l.startsWith('[UBOAT] Spieltexte nicht gefunden'))
       && !crewFile() && commitCount() === 0, logs.filter(l => /UBOAT|Kartei/.test(l)).join(' | '));
-    fs.writeFileSync(path.join(savesDir, 'Ohne Texte 2.save'), fx.buildSave({ crew: fx.DEFAULT_CREW.filter(c => c.name !== 'Major Mac') }));
+    fs.writeFileSync(path.join(savesDir, 'Ohne Texte 2.save'), fx.buildSave({ crew: fx.DEFAULT_CREW.filter(c => c.name !== 'Maat Moritz') }));
     rl.emit('line', 'uboat reload');
     await waitFor(() => logs.some(l => l.includes('„Ohne Texte 2.save“ eingelesen')), 10000);
     check('T2 Weiterer Spielstand ohne Spieltexte: eingelesen, weiter nichts veröffentlicht',

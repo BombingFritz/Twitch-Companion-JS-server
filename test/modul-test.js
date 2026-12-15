@@ -110,12 +110,12 @@ function connectWidget() {
     await sleep(100);   // bewusst fest: geprüft wird, dass NICHTS gepostet wird
     check('M11 späte Antwort des Widgets wird nicht gepostet', ans.status === 404 && !chatPosts.some(p => p.message.startsWith('FT vom BdU')), `${ans.status} ${JSON.stringify(chatPosts)}`);
 
-    r = await ask('kobold', '!soldbuch');
-    check('M12 Soldbuch aktiv: Antwort', r && r.message.startsWith('Soldbuch Kobold'), r && r.message);
+    r = await ask('kormoran', '!soldbuch');
+    check('M12 Soldbuch aktiv: Antwort', r && r.message.startsWith('Soldbuch Kormoran'), r && r.message);
     await cmd('uboat deactivate');
     check('M13 uboat deactivate: gespeichert', fileState()?.uboat === false && has(/UBOAT-Soldbuch deaktiviert – Befehle im Chat werden ignoriert/));
-    r = await ask('alpaka', '!soldbuch');
-    check('M14 deaktiviert: !soldbuch ignoriert, Hinweis nur in der Konsole', r === null && has(/!soldbuch von @alpaka ignoriert – UBOAT-Soldbuch deaktiviert/));
+    r = await ask('albatros', '!soldbuch');
+    check('M14 deaktiviert: !soldbuch ignoriert, Hinweis nur in der Konsole', r === null && has(/!soldbuch von @albatros ignoriert – UBOAT-Soldbuch deaktiviert/));
     await cmd('uboat show');
     check('M15 uboat show nennt den Schalter', has(/^UBOAT-Soldbuch: deaktiviert \("uboat activate" schaltet ein\)$/));
     send('notification', 'channel.update', { event: { broadcaster_user_id: '1', category_name: 'Korea. IL-2 Series' } }); await waitFor(() => has(/Twitch-Kategorie: Korea\. IL-2 Series \(channel\.update\)/));
@@ -123,8 +123,8 @@ function connectWidget() {
     check('M16 Kategoriewechsel meldet „deaktiviert“', has(/Twitch-Kategorie: UBOAT \(channel\.update\) – UBOAT-Soldbuch deaktiviert/));
     await cmd('uboat activate');
     check('M17 uboat activate: gespeichert', fileState()?.uboat === true && has(/UBOAT-Soldbuch aktiviert \(gespeichert/));
-    r = await ask('majormac', '!soldbuch');
-    check('M18 wieder aktiv: Soldbuch kommt (Spielstand blieb eingelesen)', r && r.message.startsWith('Soldbuch Major Mac'), r && r.message);
+    r = await ask('maatmoritz', '!soldbuch');
+    check('M18 wieder aktiv: Soldbuch kommt (Spielstand blieb eingelesen)', r && r.message.startsWith('Soldbuch Maat Moritz'), r && r.message);
     await cmd('bdu foo');
     check('M19 Nutzungshinweis nennt activate/deactivate', has(/Nutzung: bdu show \| bdu silence off \| bdu activate \| bdu deactivate/));
     await cmd('help');
@@ -136,14 +136,14 @@ function connectWidget() {
     const st = await getJson('/status');
     check('G2 /status modules: beide aus', st.modules.bdu === false && st.modules.uboat === false, JSON.stringify(st.modules));
     const r1 = await ask('anna', '!BdU Hallo');
-    const r2 = await ask('kobold', '!soldbuch');
+    const r2 = await ask('kormoran', '!soldbuch');
     check('G3 nach Neustart beide Befehle ignoriert', r1 === null && r2 === null && sseRequests.length === 0);
   }
 
   if (scenario === 'defekt') {
     check('D1 defekte modules.json: beide Module an', has(/^BdU-Chat: aktiviert$/) && !has(/– deaktiviert/));
-    const r = await ask('kobold', '!soldbuch');
-    check('D2 Soldbuch antwortet', r && r.message.startsWith('Soldbuch Kobold'), r && r.message);
+    const r = await ask('kormoran', '!soldbuch');
+    check('D2 Soldbuch antwortet', r && r.message.startsWith('Soldbuch Kormoran'), r && r.message);
   }
 
   console.log = realLog;

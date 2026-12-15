@@ -193,7 +193,7 @@ Entscheidungen des Nutzers (22.11.2026):
 Beobachtet im Spielstand (Patch 21):
 - Offiziere verlieren ihren Lebenslauf (`backgroundStory`); wer schon als Offizier hinzukam, etwa bei einem Neubeginn, hatte nie einen (Nutzer, 22.11.2026).
   - In den 19 Spielständen der U-68-Kampagne hatten fünf Figuren nie einen Lebenslauf, darunter der Kommandant und Offiziere, die seit Fahrt 1 an Bord sind. Die Matrosen haben ihren alle noch. Ein später angeworbener Offizier (Eduard Helmig) hat seinen im neuesten Stand noch.
-  - Die erste Beobachtung „gelöscht nach den ersten Aufträgen“ (Alpaka, Lumpenhund) verglich nach Namen und verwechselte umbenannte Personen. Sie ist damit überholt.
+  - Die erste Beobachtung „gelöscht nach den ersten Aufträgen“ (Albatros, Lotse) verglich nach Namen und verwechselte umbenannte Personen. Sie ist damit überholt.
 - Das Spiel verwendet Lebenslauf-Vorlagen mehrfach; zwei Figuren können denselben Text haben (Nutzer bestätigt).
 - „Auftrag abgeschlossen“ ist keine Feindfahrt: Der Kommandant bekam 2 je Fahrt, andere Offiziere 1. Matrosen bekommen keine Leistungen.
 - `currentPatrolStartDate` ändert sich mit jedem Auslaufen. `lastDockTicks` liegt auf See nicht nach diesem Start, im Hafen nach der Rückkehr dahinter.
@@ -211,7 +211,7 @@ Von Claude festgelegt:
     - Die besten Paare kommen zuerst, jede Person höchstens einmal.
   - Der Typ wird nachgeführt, die Charakterzüge auch.
   - Beobachtet in der U-68-Kampagne:
-    - Nur drei Charakterzüge im Spiel. Mehrere Figuren teilen sich einen Geburtszeitpunkt, in jedem Spielstand teilen sich drei Paare sogar Geburtszeitpunkt und Zug (z. B. F4bi und Major Mac). Deshalb entscheiden danach Typ und Fähigkeiten.
+    - Nur drei Charakterzüge im Spiel. Mehrere Figuren teilen sich einen Geburtszeitpunkt, in jedem Spielstand teilen sich drei Paare sogar Geburtszeitpunkt und Zug (z. B. F4xi und Maat Moritz). Deshalb entscheiden danach Typ und Fähigkeiten.
     - Mit Typ und allen Eigenschaften sind die Figuren in jedem Spielstand eindeutig.
   - Grenze: Ändern sich Charakterzug, Typ und Fähigkeiten zugleich und fehlt jeder Spielstand dazwischen, entstehen zwei Personen.
   - Frühere Namen stehen nur im Verlauf und in der Vorschau, nicht auf der Website (sie können Zuschauernamen sein).
@@ -222,20 +222,20 @@ Von Claude festgelegt:
   ```json
   { "version": 1, "campaigns": { "U-68|1941-08-01": {
       "patrols": { "1": "1941-08-05", "2": "1941-08-21", "3": "1941-10-21" },
-      "persons": [ { "id": 2, "name": "Alpaka", "names": ["Erich Vossmann", "Alpaka"], "birth": "604187784010622523", "type": 1,
+      "persons": [ { "id": 2, "name": "Albatros", "names": ["Erich Vossmann", "Albatros"], "birth": "604187784010622523", "type": 1,
                      "traits": ["AnxiousPersonality"], "statuses": ["AnxiousPersonality", "Officer", "…"], "background": null, "patrols": [1, 2, 3] } ] } } }
   ```
   - Geschrieben nur bei Änderung; wenige KB.
 - **Nachlesen:** `uboat nachlesen` liest alle Spielstände im Ordner, die zur Kampagne des gelesenen Stands gehören, nacheinander. Zwischen den Dateien gibt der Server die Ereignisschleife frei; je Datei dauert es etwa 1 s.
   - Die Kampagne wird dabei vom ältesten Spielstand an neu aufgebaut, damit Umbenennungen in zeitlicher Reihenfolge erkannt werden. Was der bisherige Verlauf darüber hinaus weiß, etwa aus gelöschten Spielständen, bleibt erhalten und wird nach denselben Regeln zugeordnet.
   - Die Vorschau zeigt jede Datei mit Fahrtnummer und „auf See“ bzw. „im Hafen“, dann je Person die Fahrten, frühere Namen und ob ein Lebenslauf dazukommt.
-  - Vorschau am echten Ordner (22.11.2026, nur gelesen): 19 Spielstände; 17 Personen umbenannt erkannt, z. B. Erich Vossmann → Alpaka, Alpaka → F4bi, Helmut Behrens → Lumpenhund → Lumpenhund82, Binggeli → Binggeli4, Günter Thimm → CombatWombat. Vom Nutzer geprüft und übernommen: 26 Figuren ergänzt.
+  - Vorschau am echten Ordner (22.11.2026, nur gelesen): 19 Spielstände; 17 Personen umbenannt erkannt, z. B. Erich Vossmann → Albatros, Albatros → F4xi, Helmut Behrens → Lotse → Lotse82, Bilge → Bilge4, Günter Thimm → Meerkatze. Vom Nutzer geprüft und übernommen: 26 Figuren ergänzt.
   - Grenze: Gelesen wird jede Datei der Kampagne, auch Sicherungen. Ein Mod-Backup (`U-boat Customizer - Backup.save`, nicht weitergespielt) brachte eine zweite Figur „Eduard Helmig“ mit anderem Geburtszeitpunkt in den Verlauf. Sie zählt keine Fahrt, weil sie nur im Hafen vorkommt, und erscheint nicht auf der Website, weil die nur die aktuelle Crew zeigt.
 - **Kontrolle einer Person** (Wunsch Nutzer 22.11.2026: Die Vorschau zeigt den Lebenslauf nicht): `uboat verlauf <Name>` zeigt in der Konsole je passender Person
   - heutigen Namen, frühere Namen, Geburtsdatum, Typ und Status bzw. „nicht im aktuellen Spielstand“
   - Feindfahrten an Bord mit Nummern und Anzahl
   - den Lebenslauf, wie ihn Soldbuch und Website zeigen, mit Quelle („steht im Spielstand“ oder „gesichert, im Spielstand nicht mehr vorhanden“) oder „keiner“
-  - Suche ohne Rücksicht auf Groß- und Kleinschreibung über heutige und frühere Namen, erst genau, sonst als Teil des Namens. Mehrere Treffer erscheinen alle, z. B. `uboat verlauf Alpaka` zeigt Alpaka und F4bi (früher Alpaka).
+  - Suche ohne Rücksicht auf Groß- und Kleinschreibung über heutige und frühere Namen, erst genau, sonst als Teil des Namens. Mehrere Treffer erscheinen alle, z. B. `uboat verlauf Albatros` zeigt Albatros und F4xi (früher Albatros).
   - Solange eine Vorschau offen ist, liest der Befehl aus ihr und sagt das; sonst aus dem gespeicherten Verlauf. Er speichert nichts.
   - Nur in der Konsole (und damit im Live-Log der Webkonsole); frühere Namen gehen weiterhin nicht auf die Website.
 - **Übergang:** Die erste Fassung (PR #90) führte die Datei nach Namen (`figures`). Solche Einträge werden übernommen; den Geburtszeitpunkt ergänzt der nächste Spielstand.

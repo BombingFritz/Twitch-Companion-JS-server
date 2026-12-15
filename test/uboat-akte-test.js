@@ -34,15 +34,15 @@ function setup(dirName, saveOpts) {
   const raw = fx.buildSave({ crew: fx.AKTE_CREW, career: fx.DEFAULT_CAREER });
   const res = parseSave(raw);
   const fritz = res.crew.find(c => c.name === 'Fritz Unsinkbar');
-  const alpaka = res.crew.find(c => c.name === 'Alpaka');
+  const albatros = res.crew.find(c => c.name === 'Albatros');
   check('A1 Orden: eingebettet und als Verweis gelesen', JSON.stringify(fritz.decorationNames) === '["Iron Cross 2nd Class","U-boat War Badge"]'
-    && JSON.stringify(alpaka.decorationNames) === '["U-boat War Badge"]', { fritz: fritz.decorationNames, alpaka: alpaka.decorationNames });
+    && JSON.stringify(albatros.decorationNames) === '["U-boat War Badge"]', { fritz: fritz.decorationNames, albatros: albatros.decorationNames });
   check('A2 Leistungen: 3 Stück mit Schlüssel, Argument und Ordensart', fritz.accomplishments.length === 3
     && fritz.accomplishments[0].key === 'UI/Accomplishments/Sunk Ship Freighter' && fritz.accomplishments[0].args[0] === 'Samythian'
     && fritz.accomplishments[0].awardType === 'Iron Cross' && fritz.accomplishments[0].points === 7, fritz.accomplishments);
   check('A3 Verschachteltes Argument: Verweis auf LocalizedString aufgelöst', fritz.accomplishments[1].args[1] && fritz.accomplishments[1].args[1].key === 'Entities/Freighter', fritz.accomplishments[1]);
-  check('A4 Lebenslauf: Schlüssel und Name bei der Anwerbung', alpaka.background && alpaka.background.key === 'UI/RecruitmentUI/Backgrounds/Story 7'
-    && alpaka.background.args[0] === 'Hermann Herrmann', alpaka.background);
+  check('A4 Lebenslauf: Schlüssel und Name bei der Anwerbung', albatros.background && albatros.background.key === 'UI/RecruitmentUI/Backgrounds/Story 7'
+    && albatros.background.args[0] === 'Hermann Herrmann', albatros.background);
   check('A5 Ohne Lebenslauf: null', fritz.background === null, fritz.background);
   const k = res.career;
   check('A6 Karriere trotz 33 Byte Präfix gelesen', k && k.startDate === '1941-08-01' && k.torpedoesFired === 12 && k.assignmentIndex === 2, k && { startDate: k.startDate, torpedoesFired: k.torpedoesFired });
@@ -59,8 +59,8 @@ function setup(dirName, saveOpts) {
   const { crew, logs, root } = setup('uboat-akte', { crew: fx.AKTE_CREW, career: fx.DEFAULT_CAREER });
   const st = crew.getState();
   const fritz = st.crew.find(m => m.name === 'Fritz Unsinkbar');
-  const alpaka = st.crew.find(m => m.name === 'Alpaka');
-  check('D1 Lebenslauf deutsch, heutiger Name statt Name bei der Anwerbung, ohne _x000D_', alpaka.background === 'Alpaka stammt aus Kiel und liest gern.', alpaka.background);
+  const albatros = st.crew.find(m => m.name === 'Albatros');
+  check('D1 Lebenslauf deutsch, heutiger Name statt Name bei der Anwerbung, ohne _x000D_', albatros.background === 'Albatros stammt aus Kiel und liest gern.', albatros.background);
   check('D2 Orden deutsch', JSON.stringify(fritz.decorationNames) === '["Eisernes Kreuz 2. Klasse","U-Boot-Kriegsabzeichen"]', fritz.decorationNames);
   check('D3 Leistungen deutsch mit Art', JSON.stringify(fritz.accomplishments) === JSON.stringify([
     { kind: 'Sunk Ship Freighter', text: 'Versenkung von Frachter "Samythian".' },
@@ -77,8 +77,8 @@ function setup(dirName, saveOpts) {
     name: 'Samythian', grt: 7783, kindLabel: 'Frachter', cargoLabel: 'Öl', convoy: 'Geleitzug 148', destination: 'Liverpool', patrol: 1, date: '1941-08-08', damagedOnly: false }), data.sinkings[0]);
   check('D8 Versenkung ohne Namen und ohne Ereignis: null-Felder, kein Geleitzug', JSON.stringify(data.sinkings[1]) === JSON.stringify({
     name: null, grt: null, kindLabel: null, cargoLabel: null, convoy: null, destination: null, patrol: 2, date: null, damagedOnly: false }), data.sinkings[1]);
-  const crewOut = data.crew.find(m => m.name === 'Alpaka');
-  check('D9 crew.json: Akte je Figur', crewOut.background === 'Alpaka stammt aus Kiel und liest gern.' && JSON.stringify(crewOut.decorationNames) === '["U-Boot-Kriegsabzeichen"]'
+  const crewOut = data.crew.find(m => m.name === 'Albatros');
+  check('D9 crew.json: Akte je Figur', crewOut.background === 'Albatros stammt aus Kiel und liest gern.' && JSON.stringify(crewOut.decorationNames) === '["U-Boot-Kriegsabzeichen"]'
     && Array.isArray(crewOut.accomplishments) && crewOut.accomplishments.length === 0, crewOut);
   const fallen = data.fallen.find(m => m.name === 'Gefallener Gustav');
   check('D10 Ehrentafel: Akte-Felder vorhanden', fallen && fallen.background === null && Array.isArray(fallen.decorationNames) && Array.isArray(fallen.accomplishments), fallen);
@@ -89,11 +89,11 @@ function setup(dirName, saveOpts) {
   check('D13 !privat: Akte fehlt mit der Figur, Boot und Versenkungen bleiben', !JSON.stringify(hidden).includes('Eisernes Kreuz 2. Klasse')
     && !hidden.crew.some(m => m.name === 'Fritz Unsinkbar') && hidden.sinkings.length === 2 && hidden.boat && hidden.boat.name === 'U-68');
   check('D14 Keine Warnung beim Einlesen', !logs.some(l => l.startsWith('warn')), logs);
-  const kobold = st.crew.find(m => m.name === 'Kobold');
-  const alpakaOut = data.crew.find(m => m.name === 'Alpaka');
-  check('D15 Nicht aufgedeckter Charakterzug fehlt, Fähigkeit bleibt; aufgedeckter Zug bleibt', kobold.traits.length === 0 && JSON.stringify(kobold.skills) === '["Hart im Nehmen"]'
-    && JSON.stringify(alpakaOut.traits) === '["Ängstlich"]', { traits: kobold.traits, skills: kobold.skills, alpaka: alpakaOut.traits });
-  check('D16 Soldbuch verrät den verborgenen Zug nicht', !/Ängstlich/.test(crew.formatAkte(kobold)) && /Hart im Nehmen/.test(crew.formatAkte(kobold)), crew.formatAkte(kobold));
+  const kormoran = st.crew.find(m => m.name === 'Kormoran');
+  const albatrosOut = data.crew.find(m => m.name === 'Albatros');
+  check('D15 Nicht aufgedeckter Charakterzug fehlt, Fähigkeit bleibt; aufgedeckter Zug bleibt', kormoran.traits.length === 0 && JSON.stringify(kormoran.skills) === '["Hart im Nehmen"]'
+    && JSON.stringify(albatrosOut.traits) === '["Ängstlich"]', { traits: kormoran.traits, skills: kormoran.skills, albatros: albatrosOut.traits });
+  check('D16 Soldbuch verrät den verborgenen Zug nicht', !/Ängstlich/.test(crew.formatAkte(kormoran)) && /Hart im Nehmen/.test(crew.formatAkte(kormoran)), crew.formatAkte(kormoran));
   fs.rmSync(root, { recursive: true, force: true });
 }
 

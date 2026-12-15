@@ -224,12 +224,12 @@ const DEFAULT_CAREER = {
 
 const DEFAULT_CREW = [
   { name: 'Fritz Unsinkbar', type: 2, cls: 'Leader', level: 4, xp: 281, xpLP: 200, decorations: 4, statuses: ['Skipper', 'Weak', 'Move', 'Leader', 'Spanish Speaker'] },
-  { name: 'Alpaka', type: 1, cls: 'Radioman', level: 3, xp: 484, xpLP: 140, decorations: 1, statuses: ['AnxiousPersonality', 'Officer', 'Move', 'Radioman', 'Authority', 'Sensitive Hearing'] },
+  { name: 'Albatros', type: 1, cls: 'Radioman', level: 3, xp: 484, xpLP: 140, decorations: 1, statuses: ['AnxiousPersonality', 'Officer', 'Move', 'Radioman', 'Authority', 'Sensitive Hearing'] },
   { name: 'Gefallener Gustav', type: 1, cls: 'Leader', level: 2, xp: 50, died: '1941-03-12', statuses: ['SeaWolf'] },
-  { name: 'Kobold', type: 0, level: 0, xp: 0, born: '1911-02-14', statuses: ['AnxiousPersonality', 'Sailor', 'Tough'] },
-  { name: 'Major Mac', type: 0, level: 0, xp: 25, xpLP: 25, statuses: ['SeaWolf', 'Sailor', 'Runner'] },
+  { name: 'Kormoran', type: 0, level: 0, xp: 0, born: '1911-02-14', statuses: ['AnxiousPersonality', 'Sailor', 'Tough'] },
+  { name: 'Maat Moritz', type: 0, level: 0, xp: 25, xpLP: 25, statuses: ['SeaWolf', 'Sailor', 'Runner'] },
   { name: 'Jürgen Müller', type: 0, statuses: ['Weak', 'Sailor'] },
-  { name: 'Zwergwildsau', type: 0, status: 0, statuses: ['SeaWolf', 'Sailor'] },
+  { name: 'Zwergwal', type: 0, status: 0, statuses: ['SeaWolf', 'Sailor'] },
   { name: 'Hans Peter', type: 0, statuses: ['Sailor'] },
   { name: 'Hanspeter', type: 0, statuses: ['Sailor'] },
   { name: 'Nicht Angeheuert', type: 0, enrolled: false, statuses: ['Sailor'] },
@@ -242,9 +242,9 @@ const AKTE_CREW = DEFAULT_CREW.map(c => {
     { key: 'UI/Accomplishments/Torpedo Course', args: ['Samythian', { ref: 'Entities/Freighter' }], points: 7 },
     { key: 'UI/Accomplishments/Assignment Completed', args: [] },
   ] };
-  if (c.name === 'Alpaka') return { ...c, decorations: 1, decorationList: ['U-boat War Badge'], background: { key: 'UI/RecruitmentUI/Backgrounds/Story 7', args: ['Hermann Herrmann'] } };
+  if (c.name === 'Albatros') return { ...c, decorations: 1, decorationList: ['U-boat War Badge'], background: { key: 'UI/RecruitmentUI/Backgrounds/Story 7', args: ['Hermann Herrmann'] } };
   // Charakterzug noch nicht aufgedeckt (wie im Spiel bis zum auslösenden Ereignis)
-  if (c.name === 'Kobold') return { ...c, hiddenStatuses: ['AnxiousPersonality'] };
+  if (c.name === 'Kormoran') return { ...c, hiddenStatuses: ['AnxiousPersonality'] };
   return c;
 });
 

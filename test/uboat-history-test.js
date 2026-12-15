@@ -17,17 +17,17 @@ function check(name, ok, detail) {
 }
 
 const BG = { key: 'UI/RecruitmentUI/Backgrounds/Story 7', args: ['Hermann Herrmann'] };
-// Crew in drei Lagen: Alpaka erst in Reserve mit Lebenslauf, später an Bord ohne (das Spiel löscht ihn)
-const crewAt = ({ alpakaOnBoard, alpakaBackground }) => fx.DEFAULT_CREW.map(c => (c.name === 'Alpaka'
-  ? { ...c, status: alpakaOnBoard ? 1 : 0, background: alpakaBackground ? BG : undefined }
+// Crew in drei Lagen: Albatros erst in Reserve mit Lebenslauf, später an Bord ohne (das Spiel löscht ihn)
+const crewAt = ({ albatrosOnBoard, albatrosBackground }) => fx.DEFAULT_CREW.map(c => (c.name === 'Albatros'
+  ? { ...c, status: albatrosOnBoard ? 1 : 0, background: albatrosBackground ? BG : undefined }
   : c));
 const career = (patrol, patrolStart, lastDock) => ({ ...fx.DEFAULT_CAREER, assignmentIndex: patrol, patrolStart, lastDock });
 
 const saves = {
-  p1See: fx.buildSave({ crew: crewAt({ alpakaOnBoard: false, alpakaBackground: true }), career: career(1, '1941-08-05') }),
-  p1Hafen: fx.buildSave({ crew: crewAt({ alpakaOnBoard: true, alpakaBackground: true }), career: career(1, '1941-08-05', '1941-08-19') }),
-  p2See: fx.buildSave({ crew: crewAt({ alpakaOnBoard: true, alpakaBackground: false }), career: career(2, '1941-08-21') }),
-  fremd: fx.buildSave({ crew: crewAt({ alpakaOnBoard: true, alpakaBackground: false }), career: { ...career(5, '1942-01-10'), scenario: 'U-96', startDate: '1941-01-09' } }),
+  p1See: fx.buildSave({ crew: crewAt({ albatrosOnBoard: false, albatrosBackground: true }), career: career(1, '1941-08-05') }),
+  p1Hafen: fx.buildSave({ crew: crewAt({ albatrosOnBoard: true, albatrosBackground: true }), career: career(1, '1941-08-05', '1941-08-19') }),
+  p2See: fx.buildSave({ crew: crewAt({ albatrosOnBoard: true, albatrosBackground: false }), career: career(2, '1941-08-21') }),
+  fremd: fx.buildSave({ crew: crewAt({ albatrosOnBoard: true, albatrosBackground: false }), career: { ...career(5, '1942-01-10'), scenario: 'U-96', startDate: '1941-01-09' } }),
 };
 
 // --- Leser: Fahrtstart und "auf See" ---
@@ -44,13 +44,13 @@ const saves = {
   const key = 'U-68|1941-08-01';
   check('V1 Erster Spielstand ändert den Verlauf', H.observe(h, parseSave(saves.p1See)) === true);
   check('V2 Gleicher Spielstand noch einmal: keine Änderung (kein Schreiben)', H.observe(h, parseSave(saves.p1See)) === false);
-  const fritz1 = H.figureOf(h, key, 'Fritz Unsinkbar'), alp1 = H.figureOf(h, key, 'Alpaka');
+  const fritz1 = H.figureOf(h, key, 'Fritz Unsinkbar'), alp1 = H.figureOf(h, key, 'Albatros');
   check('V3 An Bord auf See: Feindfahrt 1 gezählt; in Reserve: nicht', fritz1.patrols === 1 && alp1.patrols === 0, { fritz1, alp1 });
   check('V4 Lebenslauf gesichert', alp1.background && alp1.background.key === BG.key && alp1.background.args[0] === 'Hermann Herrmann', alp1);
   H.observe(h, parseSave(saves.p1Hafen));
-  check('V5 Im Hafen an Bord: zählt nicht', H.figureOf(h, key, 'Alpaka').patrols === 0, H.figureOf(h, key, 'Alpaka'));
+  check('V5 Im Hafen an Bord: zählt nicht', H.figureOf(h, key, 'Albatros').patrols === 0, H.figureOf(h, key, 'Albatros'));
   H.observe(h, parseSave(saves.p2See));
-  const alp2 = H.figureOf(h, key, 'Alpaka');
+  const alp2 = H.figureOf(h, key, 'Albatros');
   check('V6 Feindfahrt 2 an Bord gezählt; gesicherter Lebenslauf bleibt, obwohl das Spiel ihn gelöscht hat', alp2.patrols === 1 && alp2.background && alp2.background.key === BG.key, alp2);
   check('V7 Feindfahrten der Kampagne mit Startdatum', JSON.stringify(h.campaigns[key].patrols) === '{"1":"1941-08-05","2":"1941-08-21"}', h.campaigns[key].patrols);
   check('V8 Gefallene zählen nicht', H.figureOf(h, key, 'Gefallener Gustav').patrols === 0);
@@ -70,59 +70,59 @@ const saves = {
   const before = JSON.stringify(h);
   const pv = H.preview(h, [parseSave(saves.p1See), parseSave(saves.p1Hafen)]);
   check('P1 Vorschau ändert den Verlauf nicht', JSON.stringify(h) === before);
-  const fritz = pv.diff.find(d => d.name === 'Fritz Unsinkbar'), alp = pv.diff.find(d => d.name === 'Alpaka');
-  check('P2 Vorschau: Feindfahrt 1 neu für Fritz, Lebenslauf neu für Alpaka', fritz && JSON.stringify(fritz.newPatrols) === '[1]' && JSON.stringify(fritz.patrols) === '[1,2]'
+  const fritz = pv.diff.find(d => d.name === 'Fritz Unsinkbar'), alp = pv.diff.find(d => d.name === 'Albatros');
+  check('P2 Vorschau: Feindfahrt 1 neu für Fritz, Lebenslauf neu für Albatros', fritz && JSON.stringify(fritz.newPatrols) === '[1]' && JSON.stringify(fritz.patrols) === '[1,2]'
     && alp && alp.newBackground === true && alp.newPatrols.length === 0, { fritz, alp });
   check('P3 Nichts Neues: leere Liste', H.preview(pv.history, [parseSave(saves.p1See)]).diff.length === 0);
 }
 
-// --- Umbenennungen (beobachtet in der U-68-Kampagne: Erich Vossmann -> Alpaka, früheres Alpaka -> F4bi, Binggeli Matrose -> Offizier -> Binggeli4) ---
+// --- Umbenennungen (beobachtet in der U-68-Kampagne: Erich Vossmann -> Albatros, früheres Albatros -> F4xi, Bilge Matrose -> Offizier -> Bilge4) ---
 {
   const key = 'U-68|1941-08-01';
   const vossmann = { name: 'Erich Vossmann', type: 1, cls: 'Radioman', born: '1913-04-02', statuses: ['AnxiousPersonality', 'Officer', 'Radioman', 'Spanish Speaker'] };
-  const altAlpaka = { name: 'Alpaka', type: 0, born: '1887-06-01', status: 0, statuses: ['SeaWolf', 'Sailor', 'Merchant'], background: BG };
-  const binggeli = { name: 'Binggeli', type: 0, born: '1910-12-24', statuses: ['SeaWolf', 'Sailor', 'Merchant'] };
+  const altAlbatros = { name: 'Albatros', type: 0, born: '1887-06-01', status: 0, statuses: ['SeaWolf', 'Sailor', 'Merchant'], background: BG };
+  const bilge = { name: 'Bilge', type: 0, born: '1910-12-24', statuses: ['SeaWolf', 'Sailor', 'Merchant'] };
   const fritz = { name: 'Fritz Unsinkbar', type: 2, cls: 'Leader', born: '1910-05-01', statuses: ['Skipper', 'Leader'] };
-  const s1 = fx.buildSave({ crew: [fritz, vossmann, altAlpaka, binggeli], career: career(1, '1941-08-05') });
-  // Fahrt 2: Binggeli ist Offizier geworden (neue Fähigkeiten)
-  const binggeliOff = { ...binggeli, type: 1, cls: 'Leader', statuses: ['SeaWolf', 'Merchant', 'Officer', 'Leader'] };
-  const s2 = fx.buildSave({ crew: [fritz, vossmann, altAlpaka, binggeliOff], career: career(2, '1941-08-21') });
+  const s1 = fx.buildSave({ crew: [fritz, vossmann, altAlbatros, bilge], career: career(1, '1941-08-05') });
+  // Fahrt 2: Bilge ist Offizier geworden (neue Fähigkeiten)
+  const bilgeOff = { ...bilge, type: 1, cls: 'Leader', statuses: ['SeaWolf', 'Merchant', 'Officer', 'Leader'] };
+  const s2 = fx.buildSave({ crew: [fritz, vossmann, altAlbatros, bilgeOff], career: career(2, '1941-08-21') });
   // Fahrt 3: Umbenennungen mit weitergegebenem Namen; Vossmann hat eine Fähigkeit dazubekommen
-  const s3 = fx.buildSave({ crew: [fritz, { ...vossmann, name: 'Alpaka', statuses: [...vossmann.statuses, 'Propeller Recognition'] },
-    { ...altAlpaka, name: 'F4bi', background: undefined }, { ...binggeliOff, name: 'Binggeli4' }], career: career(3, '1941-10-21') });
+  const s3 = fx.buildSave({ crew: [fritz, { ...vossmann, name: 'Albatros', statuses: [...vossmann.statuses, 'Propeller Recognition'] },
+    { ...altAlbatros, name: 'F4xi', background: undefined }, { ...bilgeOff, name: 'Bilge4' }], career: career(3, '1941-10-21') });
   const h = H.emptyHistory();
   for (const s of [s1, s2, s3]) H.observe(h, parseSave(s));
   const camp = h.campaigns[key];
   const byName = n => camp.persons.find(p => p.name === n);
-  check('R1 Umbenennung erkannt, Fahrten bleiben: Alpaka (früher Erich Vossmann) 3 Fahrten', byName('Alpaka') && JSON.stringify(byName('Alpaka').names) === '["Erich Vossmann","Alpaka"]'
-    && JSON.stringify(byName('Alpaka').patrols) === '[1,2,3]', byName('Alpaka'));
-  check('R2 Weitergegebener Name: früheres Alpaka heißt F4bi, Lebenslauf geht mit', byName('F4bi') && JSON.stringify(byName('F4bi').names) === '["Alpaka","F4bi"]'
-    && byName('F4bi').background && byName('F4bi').background.key === BG.key && byName('F4bi').patrols.length === 0, byName('F4bi'));
-  check('R3 Matrose wird Offizier, dann umbenannt: eine Person', byName('Binggeli4') && JSON.stringify(byName('Binggeli4').names) === '["Binggeli","Binggeli4"]'
-    && JSON.stringify(byName('Binggeli4').patrols) === '[1,2,3]' && camp.persons.length === 4, camp.persons.map(p => p.names.join('>')));
-  check('R4 figureOf über heutigen Namen', H.figureOf(h, key, 'Alpaka').patrols === 3 && H.figureOf(h, key, 'F4bi').background !== null);
+  check('R1 Umbenennung erkannt, Fahrten bleiben: Albatros (früher Erich Vossmann) 3 Fahrten', byName('Albatros') && JSON.stringify(byName('Albatros').names) === '["Erich Vossmann","Albatros"]'
+    && JSON.stringify(byName('Albatros').patrols) === '[1,2,3]', byName('Albatros'));
+  check('R2 Weitergegebener Name: früheres Albatros heißt F4xi, Lebenslauf geht mit', byName('F4xi') && JSON.stringify(byName('F4xi').names) === '["Albatros","F4xi"]'
+    && byName('F4xi').background && byName('F4xi').background.key === BG.key && byName('F4xi').patrols.length === 0, byName('F4xi'));
+  check('R3 Matrose wird Offizier, dann umbenannt: eine Person', byName('Bilge4') && JSON.stringify(byName('Bilge4').names) === '["Bilge","Bilge4"]'
+    && JSON.stringify(byName('Bilge4').patrols) === '[1,2,3]' && camp.persons.length === 4, camp.persons.map(p => p.names.join('>')));
+  check('R4 figureOf über heutigen Namen', H.figureOf(h, key, 'Albatros').patrols === 3 && H.figureOf(h, key, 'F4xi').background !== null);
   // Reihenfolge beim Nachlesen: Der neueste Stand ist schon im Verlauf (Serverstart), danach kommen die älteren
   const late = H.emptyHistory();
   H.observe(late, parseSave(s3));
   const pv = H.preview(late, [s1, s2, s3].map(s => parseSave(s)));
   const lc = pv.history.campaigns[key];
   check('R5 Nachlesen baut die Kampagne in zeitlicher Reihenfolge neu auf: Ketten bleiben verbunden', lc.persons.length === 4
-    && JSON.stringify(lc.persons.find(p => p.name === 'Alpaka').names) === '["Erich Vossmann","Alpaka"]' && lc.persons.find(p => p.name === 'Binggeli4').patrols.length === 3,
+    && JSON.stringify(lc.persons.find(p => p.name === 'Albatros').names) === '["Erich Vossmann","Albatros"]' && lc.persons.find(p => p.name === 'Bilge4').patrols.length === 3,
     lc.persons.map(p => `${p.names.join('>')}[${p.patrols}]`));
-  const alpDiff = pv.diff.find(d => d.name === 'Alpaka');
-  check('R6 Vorschau nennt frühere Namen und neue Fahrten', alpDiff && JSON.stringify(alpDiff.names) === '["Erich Vossmann","Alpaka"]' && JSON.stringify(alpDiff.newPatrols) === '[1,2]', alpDiff);
+  const alpDiff = pv.diff.find(d => d.name === 'Albatros');
+  check('R6 Vorschau nennt frühere Namen und neue Fahrten', alpDiff && JSON.stringify(alpDiff.names) === '["Erich Vossmann","Albatros"]' && JSON.stringify(alpDiff.newPatrols) === '[1,2]', alpDiff);
   // Was nur der alte Verlauf kennt (Spielstand gelöscht), bleibt beim Nachlesen
   const known = H.emptyHistory();
   H.observe(known, parseSave(s1));
   const pv2 = H.preview(known, [parseSave(s3)]);
   const p2 = pv2.history.campaigns[key].persons;
-  const alp2 = p2.find(p => p.name === 'Alpaka');
-  check('R7 Nachlesen ohne die alten Dateien: Verlauf bleibt, umbenannte Person wird verbunden', alp2 && JSON.stringify(alp2.names) === '["Erich Vossmann","Alpaka"]'
-    && JSON.stringify(alp2.patrols) === '[1,3]' && p2.find(p => p.name === 'F4bi').background !== null && !p2.some(p => p.name === 'Erich Vossmann'),
+  const alp2 = p2.find(p => p.name === 'Albatros');
+  check('R7 Nachlesen ohne die alten Dateien: Verlauf bleibt, umbenannte Person wird verbunden', alp2 && JSON.stringify(alp2.names) === '["Erich Vossmann","Albatros"]'
+    && JSON.stringify(alp2.patrols) === '[1,3]' && p2.find(p => p.name === 'F4xi').background !== null && !p2.some(p => p.name === 'Erich Vossmann'),
     p2.map(p => `${p.names.join('>')}[${p.patrols}]`));
   // Beförderung und Umbenennung ohne Zwischenstand: Geburtszeitpunkt und Charakterzug (Seewolf) bleiben -> eine Person
   check('R8 Beförderung und Umbenennung ohne Zwischenstand: über den Charakterzug verbunden', p2.length === 4
-    && JSON.stringify(p2.find(p => p.name === 'Binggeli4').names) === '["Binggeli","Binggeli4"]', p2.map(p => p.names.join('>')));
+    && JSON.stringify(p2.find(p => p.name === 'Bilge4').names) === '["Bilge","Bilge4"]', p2.map(p => p.names.join('>')));
 }
 
 // --- Feste Merkmale entscheiden (Nutzer, 22.11.2026): Charakterzug vor Typ vor Fähigkeiten ---
@@ -167,15 +167,15 @@ const saves = {
   let hist = H.emptyHistory(), writes = 0;
   const crew = createUboatCrew({ savesDir, log: () => {}, history: { observe: res => { if (H.observe(hist, res)) writes++; }, figure: (k, n) => H.figureOf(hist, k, n) } });
   crew.reload();
-  let alp = crew.getState().crew.find(m => m.name === 'Alpaka');
+  let alp = crew.getState().crew.find(m => m.name === 'Albatros');
   check('C1 Neuester Stand ohne Lebenslauf, Verlauf leer: kein Lebenslauf, 1 Feindfahrt', alp.background === null && alp.patrols === 1 && writes === 1, { alp: { bg: alp.background, patrols: alp.patrols }, writes });
   const scan = await crew.scanCampaignSaves();
   check('C2 Nachlesen: nur Spielstände derselben Kampagne, älteste zuerst', JSON.stringify(scan.saves.map(s => s.name)) === '["Alt.save","Neu.save"]' && scan.campaign === 'U-68|1941-08-01', scan.saves.map(s => s.name));
   const pv = H.preview(hist, scan.saves.map(s => s.res));
   hist = pv.history;
   crew.rebuild();
-  alp = crew.getState().crew.find(m => m.name === 'Alpaka');
-  check('C3 Nach dem Übernehmen: Lebenslauf aus altem Stand, mit heutigem Namen', alp.background === 'Alpaka stammt aus Kiel und liest gern.', alp.background);
+  alp = crew.getState().crew.find(m => m.name === 'Albatros');
+  check('C3 Nach dem Übernehmen: Lebenslauf aus altem Stand, mit heutigem Namen', alp.background === 'Albatros stammt aus Kiel und liest gern.', alp.background);
   const fritz = crew.getState().crew.find(m => m.name === 'Fritz Unsinkbar');
   check('C4 Feindfahrten je Person nach dem Nachlesen', fritz.patrols === 2 && alp.patrols === 1, { fritz: fritz.patrols, alp: alp.patrols });
   const data = buildUboatCrew(crew.getState());
@@ -188,16 +188,16 @@ const saves = {
 
   // --- Konsole "uboat verlauf": Suche, Geburtsdatum, Lebenslauf mit Quelle ---
   const key = 'U-68|1941-08-01';
-  const alpP = hist.campaigns[key].persons.find(p => p.name === 'Alpaka');
-  alpP.names = ['Erich Vossmann', 'Alpaka'];
-  check('S1 Suche über einen früheren Namen', H.findPersons(hist, key, 'erich vossmann').map(p => p.name).join() === 'Alpaka');
+  const alpP = hist.campaigns[key].persons.find(p => p.name === 'Albatros');
+  alpP.names = ['Erich Vossmann', 'Albatros'];
+  check('S1 Suche über einen früheren Namen', H.findPersons(hist, key, 'erich vossmann').map(p => p.name).join() === 'Albatros');
   check('S2 Genaue Treffer vor Teilwörtern; Teilwort, wenn nichts genau passt; sonst leer',
-    H.findPersons(hist, key, 'Hanspeter').length === 1 && H.findPersons(hist, key, 'Hans').length === 2 && H.findPersons(hist, key, 'Niemand').length === 0 && H.findPersons(hist, 'U-1|x', 'Alpaka').length === 0);
-  const kob = parseSave(saves.p2See).crew.find(c => c.name === 'Kobold');
+    H.findPersons(hist, key, 'Hanspeter').length === 1 && H.findPersons(hist, key, 'Hans').length === 2 && H.findPersons(hist, key, 'Niemand').length === 0 && H.findPersons(hist, 'U-1|x', 'Albatros').length === 0);
+  const kob = parseSave(saves.p2See).crew.find(c => c.name === 'Kormoran');
   check('S3 Geburtsdatum aus dem Geburtszeitpunkt', H.birthDate(kob.birthTicks) === kob.born && kob.born === '1911-02-14', { ticks: kob.birthTicks, born: kob.born, out: H.birthDate(kob.birthTicks) });
   check('S4 Unbekannter oder unsinniger Geburtszeitpunkt: null', H.birthDate(null) === null && H.birthDate('abc') === null && H.birthDate('0') === null);
-  let det = crew.personDetails('Alpaka', alpP.birth, alpP.background);
-  check('S5 Lebenslauf nur im Verlauf: Quelle „gesichert“, heutiger Name', det.backgroundSource === 'kept' && det.background === 'Alpaka stammt aus Kiel und liest gern.' && det.member && det.member.name === 'Alpaka', det);
+  let det = crew.personDetails('Albatros', alpP.birth, alpP.background);
+  check('S5 Lebenslauf nur im Verlauf: Quelle „gesichert“, heutiger Name', det.backgroundSource === 'kept' && det.background === 'Albatros stammt aus Kiel und liest gern.' && det.member && det.member.name === 'Albatros', det);
   det = crew.personDetails('Gibtsnicht', null, null);
   check('S6 Nicht im Spielstand, ohne Lebenslauf', det.member === null && det.backgroundSource === null && det.background === null, det);
   fs.rmSync(root, { recursive: true, force: true });

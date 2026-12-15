@@ -5,12 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Fixed
+- CHANGELOG: Vergleichslink für 1.3.0 ergänzt.
 - Abstimmung und Wette (Issue #178): Ein verspätetes älteres `progress` oder eine nachhinkende Kontrollabfrage überschreibt keinen neueren Zwischenstand mehr. Bei derselben Abstimmung bzw. Wette und demselben Status wird ein Stand mit weniger Stimmen bzw. Kanalpunkten insgesamt verworfen; das Log meldet es einmal je Abstimmung bzw. Wette. `lib/live-state.js` (`progressOf`, `onStale`), Spec `wetten-abstimmungen.md`, Tests `poll-test` R1–R6, `prediction-test` R1–R3, Modultest P8b, Eintrag in `docs/BUGS.md`.
 - Neustart und Beenden aus der Webkonsole stürzten seit #174 ab („write after end“, Exit 1 statt 75), weil das HTTP-Protokoll an die eben beendete Live-Log-Verbindung schrieb. Ereignisströme schreiben jetzt nur noch auf offene Verbindungen (`writeSse` in `lib/sse.js`: Live-Log, Topics, Chat-Brücke, BdU); der BdU-Chat nimmt nach `stop()` keine Anfragen mehr an. Tests `admin-test server-beenden` D15 und `server-neustart` E7 mit offenem Live-Log, `lebenszyklus-test` mit echtem Live-Log. Eintrag in `docs/BUGS.md`.
 - Stream-Kartei: Ist der Stand nach einem Neustart schon so auf der Website, steht das jetzt im Log („Stand unverändert gegenüber der Website – nichts hochgeladen“). Bisher endete „RimWorld-Stand angenommen … Veröffentlichung jetzt“ ohne weitere Zeile. Test T1b.
 - Konsolenhilfe: `effects mode` und `help` stehen in derselben Spalte wie die übrigen Befehle.
 
 ### Changed
+- Doku und Tests: erfundene Namen statt Namen von Zuschauern bzw. ihrer UBOAT-Figuren (Ergebnis der Prüfung P7 aus Issue #203). Ältere Stände der Git-Historie bleiben unverändert.
+- Release-Checkliste (Issue #203): `docs/RELEASE.md` sagt, wie jeder Punkt geprüft wird (Tests, Testpraxis, Abhängigkeiten, Prüfung der Git-Historie auf Secrets und personenbezogene Daten, Doku, CHANGELOG und Version, Aufräumen nach dem Release). Die Issue-Vorlage „Release“ legt je Release ein Issue mit denselben Punkten zum Abhaken an. Die ganze Git-Historie ist einmalig geprüft (15.12.2026, bis `68c38ec`); künftig nur die Commits seit dem letzten Release.
 - Doku, Datenschutz (Issue #58): Die Felddiskussion ist entschieden, festgehalten in ADR 0028 und `docs/DATENKATALOG.md`. Personendaten bleiben, solange der Zuschauer in den letzten 18 Monaten aktiv war, danach werden sie als `archivierterNutzer<Nummer>` anonymisiert. `!privat` hält den Zuschauer künftig aus allen gespeicherten Daten und Statistiken, Alerts und der Payload an Home Assistant bleiben. Das Fehlerprotokoll behält Einträge 30 Tage. Noch nichts davon ist umgesetzt; der Server arbeitet wie bisher. Umsetzung in #205 (Aktivität und Archivierung), #206 (`!privat` in allen Daten), #207 (alles anonymisieren), #208 (Fehlerprotokoll). ADR 0022 hat einen Nachtrag.
 - Event-Log (Issue #179): Die letzten Effekte liegen jetzt im Arbeitsspeicher. `events.json` wird nur beim Start gelesen und gebündelt geschrieben, höchstens alle 30 s (`EVENTLOG_SAVE_INTERVAL_MS`) und beim Beenden oder Neustart über die Webkonsole. Bisher las und schrieb der Server die Datei bei jedem Effekt, und die Übersicht der Webkonsole las sie alle 5 s (Projektordner in der Cloud). Bei Absturz oder geschlossenem Konsolenfenster fehlen in der Datei höchstens die Einträge der letzten 30 s. Tests `kern-dienste-test` K15/K16; der Golden Master beendet den Server jetzt über die Webkonsole, bevor er die Laufzeitdateien liest.
 - CI: zweiter Job unter Windows (`windows-latest`, Node 24) mit `npm ci`, `npm run check` und `test/authserver-test.js`. Damit prüft die CI auch `AuthServer.cmd` (Neustart über Exit 75, Beenden), das unter Linux übersprungen wird. Die volle Reihe bleibt im Linux-Job.
@@ -613,6 +616,7 @@ In mehreren Livestreams (03.–05.11.2026) erprobter Stand.
 - Die 40-Tage-Aktivitätsprüfung für Shoutouts existierte nur in einem anderen, nicht mehr auffindbaren Branch und ist in 1.0 nicht enthalten; in 1.1 neu umgesetzt (ADR 0015).
 
 [Unreleased]: https://github.com/BombingFritz/Twitch-Companion-JS-server/compare/1.2.0...HEAD
+[1.3.0]: https://github.com/BombingFritz/Twitch-Companion-JS-server/compare/1.2.0...1.3.0
 [1.2.0]: https://github.com/BombingFritz/Twitch-Companion-JS-server/compare/1.1.5...1.2.0
 [1.1.5]: https://github.com/BombingFritz/Twitch-Companion-JS-server/compare/1.1.1...1.1.5
 [1.1.1]: https://github.com/BombingFritz/Twitch-Companion-JS-server/compare/1.1...1.1.1
