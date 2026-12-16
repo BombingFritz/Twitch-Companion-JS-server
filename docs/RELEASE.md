@@ -52,7 +52,7 @@ Treffer nennt die Session nur dem Nutzer, nicht in Issues, PRs oder im Repositor
 - Gekennzeichnete Entwürfe (`[UNGEKLÄRT]`, „Entwurf“), die inzwischen entschieden sind, nachziehen.
 
 ### CHANGELOG und Version (direkt vor dem Release-PR)
-- Abschnitt „Unreleased“ ordnen: je Art (`Added`, `Changed`, `Fixed`, `Tests`) nur eine Überschrift, Einzelschritte eines Vorhabens zusammenfassen.
+- Abschnitt „Unreleased“ ordnen: zuerst „Update von <letzte Version>“ (Voraussetzungen, Schritte, Rückweg), dann je Art (`Added`, `Changed`, `Fixed`, `Documentation`, `Tests`) nur eine Überschrift, Einzelschritte eines Vorhabens zusammenfassen. Das geht schon vor der Versionsnummer; beim Release-PR kommen nur Überschrift mit Datum und der einleitende Absatz dazu.
 - Oben im Abschnitt der Version ein kurzer Absatz wie bei 1.3.0: worum es geht, was sich für Verbraucher ändert, was geprüft ist. **Nötige Schritte für den Nutzer** (z. B. neue Node-Version, `npm install`, neue Scopes in der `.env`) dort zuerst.
 - Version nach [Semantic Versioning](https://semver.org/lang/de/): neue Funktionen → Minor, nur Korrekturen → Patch, Entfernen oder Umdeuten einer Schnittstelle → Major (braucht ohnehin einen freigegebenen Migrationsplan).
 - Version in `package.json` und `package-lock.json`, Vergleichslink am Ende des CHANGELOG.
