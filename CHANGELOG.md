@@ -43,7 +43,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
   - **Prüfung nach dem Lesen:** Ändert sich die Datei währenddessen, wird der halbe Stand verworfen und später neu gelesen, ohne Fehlermeldung.
   - **Messung:** Jedes Einlesen schreibt Dauer, Dateigröße und Rechenzeit ins Log, `uboat show` zeigt den letzten Wert. Im Stream blockiert es 1,25–1,45 s; ein eigener Thread ist nicht nötig (Entscheidung des Nutzers, 16.12.2026).
 - `engines` in `package.json` von `node >=18` auf `>=24`: geprüft wird nur Node 24, Node 18 wird nicht mehr gepflegt. README angepasst.
-- CI: zweiter Job unter Windows (`windows-latest`, Node 24) mit `npm ci`, `npm run check` und `test/authserver-test.js`. Damit prüft die CI auch `AuthServer.cmd` (Neustart über Exit 75, Beenden), das unter Linux übersprungen wird. Die volle Reihe bleibt im Linux-Job.
+- CI: zweiter Job unter Windows (`windows-latest`, Node 24) mit `npm ci`, `npm run check` und der vollen Testreihe. Damit prüft die CI auch `AuthServer.cmd` (Neustart über Exit 75, Beenden), das unter Linux übersprungen wird, und findet Fehler, die nur unter Windows auftreten. Der eigene Lauf am Streaming-PC vor jedem Release entfällt (`docs/RELEASE.md`).
 - Lizenz (Issue #182): Der Server steht jetzt ausdrücklich unter der PolyForm Perimeter License 1.0.1 (`LICENSE.md`, Text unverändert, darüber die Zeile `Required Notice: Copyright BombingFritz …`). `package.json` und `package-lock.json` nennen `SEE LICENSE IN LICENSE.md` statt `ISC`, weil es für Perimeter keinen SPDX-Namen gibt. README mit Abschnitt „Lizenz“.
 
 ### Fixed
