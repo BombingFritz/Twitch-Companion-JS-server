@@ -26,11 +26,14 @@ jobs:
       - run: npm run check   # Syntax aller projekteigenen JS-Dateien (scripts/check.js)
       - run: npm test
 
-  # Betrieb ist Windows: AuthServer.cmd (Neustart über Exit 75, Beenden) prüft nur authserver-test,
-  # und der läuft nur unter Windows. Die volle Reihe bleibt im Linux-Job.
+  # Betrieb ist Windows: die volle Reihe auch hier, damit Fehler nur unter Windows (Pfade, Dateisperren, Zeitabläufe)
+  # vor dem Merge auffallen. authserver-test (AuthServer.cmd: Neustart über Exit 75, Beenden) läuft nur hier wirklich.
+  # Ersetzt den lokalen Lauf unter Windows vor jedem Release (docs/RELEASE.md, Entscheidung des Nutzers 17.12.2026).
   windows:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
+    env:
+      TZ: Europe/Berlin
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,4 +42,4 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
-      - run: node test/authserver-test.js
+      - run: npm test

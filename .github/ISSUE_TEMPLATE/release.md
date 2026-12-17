@@ -12,8 +12,7 @@ labels: ''
 - **Letztes Release:** <!-- Tag -->
 
 ## Vor dem Release
-- [ ] **Tests:** CI auf `main` grün
-- [ ] **Tests:** volle Reihe lokal unter Windows (`npm test`)
+- [ ] **Tests:** CI auf `main` grün (volle Reihe unter Linux und Windows)
 - [ ] **Tests:** reale Abnahme im Stream (Live-Test-Issue, Label `wartet`)
 - [ ] **Testpraxis (#59):** CI-Läufe seit dem letzten Release ausgewertet, Fehler aus dem Betrieb mit Test? Entscheidung:
 - [ ] **Abhängigkeiten:** `npm audit`, Dependabot, `npm outdated`, `engines`

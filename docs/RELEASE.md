@@ -14,8 +14,7 @@ Diese Datei sagt, **wie** ein Punkt geprüft wird, die Vorlage **dass** er gepr�
 ## Vor dem Release
 
 ### Tests
-- **CI** auf dem letzten Stand von `main` grün (Linux mit voller Reihe, Windows mit `AuthServer.cmd`).
-- **Volle Reihe lokal unter Windows** (`npm test`), weil `authserver-test` nur dort alle Fälle mit echtem Konsolenfenster prüft.
+- **CI** auf dem letzten Stand von `main` grün. Beide Jobs führen die volle Reihe aus, Linux und Windows; unter Windows läuft auch `authserver-test` mit `AuthServer.cmd`. Ein eigener Lauf am Streaming-PC ist seit 1.4.0 nicht mehr nötig (Entscheidung des Nutzers, 17.12.2026).
 - **Reale Abnahme im Stream:** offene Punkte mit Label `wartet` und die Checkliste des Live-Tests (zuletzt #56, #104). Nur Punkte, die seit dem letzten Release neu oder geändert sind. Im Release-Issue trennen: statisch geprüft, automatisch getestet, vom Nutzer bestätigt.
 
 ### Testpraxis (#59)
