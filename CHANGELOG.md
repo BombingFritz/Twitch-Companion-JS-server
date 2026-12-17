@@ -4,9 +4,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 
 ## [Unreleased]
 
+## [1.4.0] – 2026-12-17
+
+**Nacharbeit zum Umbau nach ADR 0027:** Die Module sind unabhängig voneinander, `server.js` setzt nur noch zusammen, und jedes Modul hat einen eigenen Test. Neu sind Meldungen der Widgets ins Server-Log, die Messung des Uhrversatzes und die Kennung der Widgets mit Version.
+- **Für Verbraucher:** Es kommt nur etwas hinzu: `POST /api/widget/log`, `GET /api/widget/settings`, `clockOffsetMs` und `clockOffsetAt` bei Wette und Abstimmung, `version` in `GET /status`. Endpunkte, Felder, Chat-Texte und Home-Assistant-Payloads bleiben sonst gleich.
+- **Geprüft:** CI unter Linux und Windows. Neustart und Beenden aus der Webkonsole real am 11.12.2026. Stream am 15./16.12.2026 mit drei Neustarts im laufenden Stream, ohne Befund (#56, #104).
+- **Bekannt, nicht in diesem Release behoben:** Die Stream-Kartei nennt die UBOAT-Mods nicht mehr (#215). Ein Sub ohne Chat-Ankündigung bekommt weder Effekt noch Zählung (ADR 0008, Nachtrag).
+
 ### Update von 1.3.0
 - **Node.js 24 oder neuer** ist jetzt Voraussetzung (bisher 18). Vor dem Update `node -v` prüfen.
-- Tag holen, `npm ci`, Server neu starten. Keine Änderung an `.env`, keine neue Anmeldung bei Twitch.
+- Tag `1.4.0` holen, `npm ci`, Server neu starten. Keine Änderung an `.env`, keine neue Anmeldung bei Twitch.
 - Zurück auf 1.3.0: Tag `1.3.0` holen, `npm ci`, Server neu starten. Die Laufzeitdateien passen zu beiden Ständen; `widget_debug.json` liest 1.3.0 nicht und lässt sie liegen.
 
 ### Added
@@ -599,6 +606,7 @@ In mehreren Livestreams (03.–05.11.2026) erprobter Stand.
 - Die 40-Tage-Aktivitätsprüfung für Shoutouts existierte nur in einem anderen, nicht mehr auffindbaren Branch und ist in 1.0 nicht enthalten; in 1.1 neu umgesetzt (ADR 0015).
 
 [Unreleased]: https://github.com/BombingFritz/Twitch-Companion-JS-server/compare/1.2.0...HEAD
+[1.4.0]: https://github.com/BombingFritz/Twitch-Companion-JS-server/compare/1.3.0...1.4.0
 [1.3.0]: https://github.com/BombingFritz/Twitch-Companion-JS-server/compare/1.2.0...1.3.0
 [1.2.0]: https://github.com/BombingFritz/Twitch-Companion-JS-server/compare/1.1.5...1.2.0
 [1.1.5]: https://github.com/BombingFritz/Twitch-Companion-JS-server/compare/1.1.1...1.1.5
