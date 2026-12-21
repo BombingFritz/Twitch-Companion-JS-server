@@ -13,6 +13,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 - Stream-Kartei: `modsSavedAt` in `uboat/crew.json` nennt den Spielstand, aus dem die Mod-Liste stammt (Issue #215, Spec `stream-kartei.md`, „Aktive Mods“). Gibt ein Spielstand keine sichere Liste her, gilt die letzte sicher gelesene derselben Kampagne; Log und `uboat show` nennen den Grund.
 
 ### Documentation
+- UBOAT: Die Spieltexte fehlen, solange das Spiel geschlossen ist, weil die Mod „Auto Clearing Cache“ sie nach jedem Spielende löscht (Spec `uboat-personalakte.md`, `modules/uboat/AGENTS.md`). Bisher hieß es, das Spiel lösche sie beim Start.
 - Entwurf `docs/specs/uboat-seesack.md` für `!SeeSack` (Issue #226): Aussehens-Felder im Spielstand, Optionen in den Spieldaten, Entscheidungen des Nutzers, Entwurf für Katalog, Code, Chat und Spiel-Mod. Noch nicht umgesetzt.
 - Abgleich mit dem Repository der Home-Assistant-Konfiguration (`HomeAssistant-Hasi-`, Stand 21.12.2026): Antwort von Home Assistant auf Webhooks und was als lokales Netz gilt (`effekt-queue.md`), `count` und `meta.giftCount` bei `gift` (`ARCHITEKTUR.md`), welche Typen die Automation auswertet (`VERBRAUCHER.md`), Gerät und offene Punkte der Anbindung (`KONTEXT.md`), wo Home Assistant Zuschauernamen speichert (`DATENKATALOG.md`), `/api/homeassistant/events` wird von Home Assistant nicht genutzt (`event-log.md`).
 
