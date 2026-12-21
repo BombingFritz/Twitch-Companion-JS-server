@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 
 ## [Unreleased]
 
+### Documentation
+- Abgleich mit dem Repository der Home-Assistant-Konfiguration (`HomeAssistant-Hasi-`, Stand 21.12.2026): Antwort von Home Assistant auf Webhooks und was als lokales Netz gilt (`effekt-queue.md`), `count` und `meta.giftCount` bei `gift` (`ARCHITEKTUR.md`), welche Typen die Automation auswertet (`VERBRAUCHER.md`), Gerät und offene Punkte der Anbindung (`KONTEXT.md`), wo Home Assistant Zuschauernamen speichert (`DATENKATALOG.md`), `/api/homeassistant/events` wird von Home Assistant nicht genutzt (`event-log.md`).
+
 ## [1.4.0] – 2026-12-17
 
 **Nacharbeit zum Umbau nach ADR 0027:** Die Module sind unabhängig voneinander, `server.js` setzt nur noch zusammen, und jedes Modul hat einen eigenen Test. Neu sind Meldungen der Widgets ins Server-Log, die Messung des Uhrversatzes und die Kennung der Widgets mit Version.

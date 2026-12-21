@@ -12,6 +12,12 @@ Follow-, Sub- und Gift-Ereignisse gebündelt und nacheinander als Home-Assistant
 - `triggerEffect` schreibt in `events.json` und sendet an `HA_WEBHOOK_URL`, falls gesetzt.
 - Vor der Verarbeitung ignoriert der Server bereits gesehene `message_id`s.
 
+## Antwort von Home Assistant
+Laut Quellcode von Home Assistant 2026.12.3 (`homeassistant/components/webhook/__init__.py`, `homeassistant/util/network.py`; gelesen am 21.12.2026, nicht am echten System geprüft):
+- HTTP 200 kommt auch bei unbekannter Webhook-ID, bei einem Fehler in der Automation und, wenn der Webhook `local_only` hat, bei einem Aufruf von außerhalb des lokalen Netzes. Nur eine nicht erlaubte Methode ergibt 405, `HEAD` immer 200.
+- Als lokal zählen Loopback, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, IPv6 `fc00::/7` und Link-Local. Nicht lokal sind Tailscale-Adressen (100.64.0.0/10) und öffentliche IPv6-Adressen: Löst der Name in `HA_WEBHOOK_URL` auf eine solche Adresse auf, lehnt Home Assistant still ab. Sicher ist die LAN-IPv4-Adresse.
+- Der Server erkennt solche Fehler also nicht. Bleiben Effekte aus, steht der Grund im Log von Home Assistant: ein abgelehnter Aufruf als Warnung „Received remote request for local webhook“. Eine unbekannte Webhook-ID meldet Home Assistant nur auf Stufe INFO, mit der Standardeinstellung erscheint sie nicht.
+
 ## Home Assistant auch ohne den Server auslösen
 Home Assistant ist optional. Hooks lassen sich auch unabhängig vom Server auslösen. Beim Betreiber dieses Servers schickt eine Multi-Aktion auf dem Stream Deck einen Webhook an Home Assistant, der das WLED-Skript oder die Playlist startet; eine solche Multi-Aktion lässt sich um weitere Aktionen wie Hotkeys oder Batch-Dateien ergänzen. Das ist eine Möglichkeit von mehreren, jeder andere Weg, der den Webhook aufruft, geht genauso, auch ohne Stream Deck.
 

@@ -26,4 +26,9 @@ Zuletzt gemeldete Versionen (Testlauf am 09.12.2026, im Stream am 15.12.2026 die
 | RimWorld-Mod | `TwitchCompanion_RimWorld` | `rimworld` | `/api/chat/stream`, `/api/chat/send`, `/api/chat/active`, `/api/twitch/channel`, `/api/twitch/prediction/current`, `/api/twitch/poll/start`, `/api/privacy/optouts`, `/api/kartei/rimworld` | nein |
 | Stream-Deck-Plugin (geplant) | `TwitchCompanion_Streamdeck_Plugin` | `streamdeck` | `/api/deck`, `/api/topics/…` | nein |
 
-Home Assistant bekommt Effekte vom Server ([effekt-queue.md](specs/effekt-queue.md)). Die Website der Stream-Kartei fragt den Server nicht ab.
+Home Assistant bekommt Effekte vom Server ([effekt-queue.md](specs/effekt-queue.md)) und fragt ihn nie ab. Beim Betreiber ist das die Automation „Twitch Effekt Router“, beschrieben im Repository `HomeAssistant-Hasi-` (privat), `docs/server/UEBERSICHT.md`, Abschnitt 6. Stand dort 21.12.2026 (aus einem bereinigten Backup gelesen):
+- nimmt nur `POST` an, derzeit ohne `local_only` (Umstellung geplant, #222)
+- `follow`, `sub` und `gift` starten alle dasselbe Skript; bei `gift` geht `count` als Stärke mit, nicht `meta.giftCount`
+- `topic_active`, `topic_done` und `topics_complete` bleiben ohne Wirkung ([FAHRPLAN.md](FAHRPLAN.md), Schritt 6)
+
+Die Website der Stream-Kartei fragt den Server nicht ab.
