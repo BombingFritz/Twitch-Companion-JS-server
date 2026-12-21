@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Fixed
+- Stream-Kartei: Versenkungen ohne Schiffsart (Issue #227). Die Art kommt jetzt aus dem Bauplan des versenkten Schiffs statt aus den Leistungen der Crew. In der U-68-Kampagne hatten 24 von 37 Versenkungen keine Art; gleiche Schiffsnamen in mehreren Feindfahrten bekamen dieselbe. Das Einlesen eines Spielstands dauert dadurch etwa 0,1 s länger.
 - Stream-Kartei: Die aktiven UBOAT-Mods fehlten, sobald eine lokale Mod einen anderen Namen als ihre ID hatte (Issue #215). Die Liste wird jetzt wieder gelesen.
 
 ### Added
