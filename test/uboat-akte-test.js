@@ -97,6 +97,39 @@ function setup(dirName, saveOpts) {
   fs.rmSync(root, { recursive: true, force: true });
 }
 
+// --- Schiffsart aus dem Bauplan (Issue #227) ---
+{
+  const kind = (category, className, embed = false) => ({ category, className, embed });
+  const LIB = kind('Freighter', 'Liberty'), T2 = kind('Tanker', 'T2');
+  // wie in der U-68-Kampagne: dasselbe Schiff in drei Feindfahrten, eine Versenkung ohne Namen, die meisten ohne Leistung der Crew
+  const sinkings = [
+    { name: 'SS A. J. Cassatt', group: 'Convoy #148', grt: 7177, patrol: 1, kind: LIB },
+    { name: null, group: 'Convoy #148', grt: 0, patrol: 1, kind: kind('Destroyer', 'Tribal-Class') },
+    { name: 'SS A. J. Cassatt', group: 'Convoy #250', grt: 7198, patrol: 2, kind: T2 },
+    { name: 'Olynthus', group: 'Transport #8691', grt: 9777, patrol: 3, kind: kind('Tanker', 'Ol-Class', true) },
+    { name: 'SS A. J. Cassatt', group: 'Convoy #452', grt: 7209, patrol: 3 },
+    { name: 'Bear Paw', group: 'Convoy #452', grt: 10177, patrol: 3, kind: kind('Civilian Vessel', 'Passenger Ship') },
+    { name: 'Samythian', group: 'Convoy #148', grt: 7783, patrol: 1 },
+    { name: 'Gefallenen-Fund', group: 'Transport #1', grt: 900, patrol: 1 },
+  ];
+  // Leistungen: Kommandant zu „SS A. J. Cassatt“ (Frachter) und Samythian, ein Gefallener zu „Gefallenen-Fund“
+  const crew = fx.AKTE_CREW.map(c => (c.name === 'Gefallener Gustav'
+    ? { ...c, accomplishments: [{ key: 'UI/Accomplishments/Sunk Ship Freighter', args: ['Gefallenen-Fund'] }] }
+    : c.name === 'Fritz Unsinkbar' ? { ...c, accomplishments: [...c.accomplishments, { key: 'UI/Accomplishments/Sunk Ship Freighter', args: ['SS A. J. Cassatt'] }] } : c));
+  const career = { ...fx.DEFAULT_CAREER, assignmentIndex: 3, sinkings, events: [] };
+  const raw = parseSave(fx.buildSave({ crew, career })).career.sinkings;
+  check('S1 Art aus dem Bauplan: Verweis, geteilter Typ, eingebettet, ohne Bauplan null', JSON.stringify(raw.map(s => [s.category, s.className])) === JSON.stringify([
+    ['Freighter', 'Liberty'], ['Destroyer', 'Tribal-Class'], ['Tanker', 'T2'], ['Tanker', 'Ol-Class'], [null, null], ['Civilian Vessel', 'Passenger Ship'], [null, null], [null, null]]), raw.map(s => [s.category, s.className]));
+  const { crew: c, root } = setup('uboat-akte-art', { crew, career });
+  const out = buildUboatCrew(c.getState()).sinkings.map(s => s.kindLabel);
+  check('S2 kindLabel deutsch aus dem Bauplan, auch ohne Leistung und ohne Namen', out[0] === 'Frachter' && out[1] === 'Zerstörer' && out[3] === 'Tanker', out);
+  check('S3 Gleicher Name in mehreren Feindfahrten: jede Versenkung mit eigener Art', out[2] === 'Tanker', out);
+  check('S4 Ohne Bauplan, Name mehrfach versenkt: keine Art aus der Leistung (nicht eindeutig)', out[4] === null, out);
+  check('S5 Ohne Bauplan, Name eindeutig: Art aus den Leistungen, auch eines Gefallenen', out[6] === 'Frachter' && out[7] === 'Frachter', out);
+  check('S6 Kategorie ohne deutschen Spieltext: null statt englisch', out[5] === null, out);
+  fs.rmSync(root, { recursive: true, force: true });
+}
+
 // --- Ohne Karriere: leere Listen, null ---
 {
   const { crew, root } = setup('uboat-akte-ohne', { crew: fx.DEFAULT_CREW });

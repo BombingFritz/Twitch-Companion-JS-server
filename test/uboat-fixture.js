@@ -53,6 +53,11 @@ const PACIFIED_DATA_ORDER = [['Name', td(7)], ['GroupId', td(7)], ['GroupName', 
 const EVENT = 'UBOAT.Game.Sandbox.NotableEventData';
 const EVENT_DATA_ORDER = [['Id', td(7)], ['Title', td(0)], ['Subtitle', td(0)], ['Description', td(0)], ['Latitude', td(17)], ['Longitude', td(17)],
   ['Date', td(1)], ['AssignmentIndex', td(13)], ['Rewards', td(3, [td(0)])], ['PossibleRepresentations', td(3, [td(0)])], ['Displayed', td(19)]];
+// Schiffsart (Issue #227): Bauplan mit Verweis auf den Typ, Felder wie im Spielstand (Auswahl, Datenreihenfolge)
+const BLUEPRINT = 'UBOAT.Game.Scene.Entities.EntityBlueprint';
+const BLUEPRINT_DATA_ORDER = [['country', td(0)], ['type', td(0)], ['availableCount', td(13)], ['unlimitedCount', td(19)]];
+const ENTITY_TYPE = 'UBOAT.Game.Scene.Entities.EntityType';
+const ENTITY_TYPE_DATA_ORDER = [['name', td(7)], ['category', td(7)], ['categoryEnum', td(13)], ['prefabPath', td(7)], ['isMilitary', td(19)]];
 const f32 = v => { const b = Buffer.alloc(4); b.writeFloatLE(v); return b; };
 const f64 = v => { const b = Buffer.alloc(8); b.writeDoubleLE(v); return b; };
 const NULL_REF = u8(0, 0, 0, 0, 0);
@@ -66,7 +71,9 @@ function schema(dataOrder) {
 
 // career (optional): { startDate, scenario, torpedoesFired, torpedoHits, farthestHit, distance, fuel, maxDepth, hoursUnderWater, hoursAtSea,
 //   deckGunShots, deckGunHits, flakShots, flakHits, assignmentIndex, ship: {name, type, tonnage, merchant, warships, aircraft, commissioned},
-//   plaques: [{boat, port, emblem}], sinkings: [{name, group, grt, purpose, destination, patrol, damaged}], events: [{id, date, patrol}] }
+//   plaques: [{boat, port, emblem}], sinkings: [{name, group, grt, purpose, destination, patrol, damaged, kind}], events: [{id, date, patrol}] }
+//   kind (optional): {category, className, embed} – Bauplan mit Typ; gleiche Klasse teilt sich Typ und Bauplan, embed: Bauplan
+//   eingebettet in die Versenkung statt als Verweis. Ohne kind: kein Bauplan (null)
 // Crew-Eintrag zusätzlich: background: {key, args}, decorationList: [Name], accomplishments: [{key, args, award, points}]
 //   (args: Zeichenkette oder {ref: "Schlüssel"} für einen Verweis auf einen LocalizedString außerhalb)
 // mods (optional): [{id, name}] wie im Kopf echter Spielstände (ModIds, ModNames hinter dem Kopf-JSON); modsRaw: Kopfbytes selbst vorgeben
@@ -150,11 +157,25 @@ function buildSave({ version = '2026.1 Patch 21', crew = [], career = null, mods
 
   if (career) {
     const k = career;
+    // Schiffstypen und Baupläne vor der Karriere; der erste Bauplan trägt die Typdefinition (wie im Spielstand)
+    const typeObj = new Map(), bpObj = new Map();
+    const bpPrefix = typeId => Buffer.concat([u8(0), i32(0x3e35), i32(typeId), ...Array.from({ length: 20 }, (_, i) => i32(700000 + i))]);   // Verweise auf Teile, 89 Byte
+    const blueprint = (kind, typeId) => Buffer.concat([objHead(BLUEPRINT, BLUEPRINT_DATA_ORDER, bpPrefix(typeId)),
+      field(Buffer.concat([u8(0), i32(-0x80000000), i32(6), i32(0x3e35)])), field(u8(0, ...i32(typeId))), field(i32(0)), field(u8(0))]);
+    for (const s of (k.sinkings || []).filter(x => x.kind)) {
+      const cls = s.kind.className;
+      if (!typeObj.has(cls)) {
+        typeObj.set(cls, nextObj);
+        parts.push(objHead(ENTITY_TYPE, ENTITY_TYPE_DATA_ORDER, u8(0)), field(str(cls)), field(str(s.kind.category)), field(i32(8)), field(str(`Entities/${cls}`)), field(u8(1)));
+      }
+      if (!s.kind.embed && !bpObj.has(cls)) { bpObj.set(cls, nextObj); parts.push(blueprint(s.kind, typeObj.get(cls))); }
+    }
+    const blueprintField = s => (!s.kind ? NULL_REF : s.kind.embed ? blueprint(s.kind, typeObj.get(s.kind.className)) : u8(0, ...i32(bpObj.get(s.kind.className))));
     const ship = k.ship ? [Buffer.concat([objHead(SHIP, SHIP_DATA_ORDER, Buffer.alloc(0)), field(str(k.ship.name)), field(str(k.ship.type)), field(i32(k.ship.tonnage)),
       field(i32(k.ship.merchant)), field(i32(k.ship.warships)), field(i32(k.ship.aircraft || 0)), field(dateStruct(k.ship.commissioned)), i32(0)])] : [];
     const plaques = (k.plaques || []).map(p => Buffer.concat([objHead(PLAQUE, PLAQUE_DATA_ORDER, Buffer.alloc(0)), field(str(p.port)), field(str(p.emblem || 'Badge')), field(str(p.boat)), i32(0)]));
     const sinkings = (k.sinkings || []).map(s => Buffer.concat([objHead(PACIFIED, PACIFIED_DATA_ORDER, Buffer.alloc(0)),
-      field(s.name ? str(s.name) : i32(-1)), field(str(s.group)), field(NULL_REF), field(NULL_REF), field(i32(s.grt || 0)),
+      field(s.name ? str(s.name) : i32(-1)), field(str(s.group)), field(NULL_REF), field(blueprintField(s)), field(i32(s.grt || 0)),
       field(s.purpose ? str(s.purpose) : i32(-1)), field(s.destination ? locObject(`Entities/${s.destination}`) : NULL_REF), field(f64(0)),
       field(i32(s.patrol || 1)), field(NULL_REF), field(u8(s.damaged ? 1 : 0)), i32(0)]));
     const events = (k.events || []).map(e => Buffer.concat([objHead(EVENT, EVENT_DATA_ORDER, Buffer.alloc(0)), field(str(e.id)),
@@ -203,6 +224,8 @@ const DEFAULT_LOCALES = {
     'Items/U-boat War Badge': 'U-Boot-Kriegsabzeichen',
     'Items/Cargo/Oil': 'Öl',
     'Entities/Freighter': 'Frachter',
+    'Entities/Tanker': 'Tanker',
+    'Entities/Destroyer': 'Zerstörer',
     'Entities/Liverpool': 'Liverpool',
     'Entities/Port of Brest': 'Hafen von Brest',
   },

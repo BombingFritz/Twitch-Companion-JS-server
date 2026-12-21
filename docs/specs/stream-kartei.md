@@ -175,7 +175,13 @@ Entscheidung des Nutzers (22.11.2026): alle fünf Bereiche auf die Website. Feld
   - `casualties`: Zahl der Verluste der Karriere.
 - `plaques`: Gedenktafeln mit Boot und Hafen [UNGEKLÄRT: Bedeutung im Spiel; beobachtet U-38 in Wilhelmshaven und U-68 in Brest].
 - `sinkings`: versenkte (oder nur beschädigte) Schiffe in der Reihenfolge des Spielstands.
-  - `kindLabel`: Schiffsart, abgeleitet aus den Leistungen der Crew; sonst `null`.
+  - `kindLabel`: Schiffsart als deutscher Spieltext, z. B. „Frachter“, „Tanker“, „Küstenschiff“, „Zerstörer“, „Korvette“, „Flugzeug“ (Issue #227).
+    - Quelle: Jede Versenkung verweist auf den Bauplan des Schiffs (`Blueprint`, Typ `EntityBlueprint`), der auf einen Schiffstyp (`EntityType`, z. B. „Liberty“, „T2“, „Tribal-Class“). Dessen `category` ist die Art, der Text kommt aus `Entities/<category>`. Bauplan und Typ stehen als Verweis oder eingebettet im Spielstand.
+    - Geprüft am 21.12.2026, nur gelesen, an 86 Spielständen der Kampagnen seit 2025: Alle 2.455 Versenkungen haben einen lesbaren Bauplan. In allen 1.537 Fällen, in denen eine Leistung der Crew die Art nennt, stimmt sie mit dem Bauplan überein.
+    - Nur wenn der Bauplan nicht lesbar ist, gilt die Art aus den Leistungen der Crew und der Gefallenen („Versenkung von Frachter …“), und nur für einen Namen, der unter den Versenkungen einmal vorkommt.
+    - Bis Issue #227 kam die Art nur aus den Leistungen. Die gibt das Spiel nicht für jede Versenkung (in der U-68-Kampagne für keine der 21 aus Feindfahrt 3), und gleiche Namen („SS A. J. Cassatt“ in drei Feindfahrten) bekamen die Art des ersten Treffers.
+    - `null` heißt: Die Art ist unbekannt oder das Spiel hat für die Kategorie keinen deutschen Text (beobachtet: „Civilian Vessel“). Die Website zeigt dann nichts; eine englische Bezeichnung gibt der Server nicht aus.
+    - Nicht geraten wird aus Ladung oder BRT. Die Schiffsklasse („Liberty“, „T2“) liest der Server mit, gibt sie aber nicht aus.
   - `cargoLabel`: Ladung. `convoy`: „Geleitzug <Nummer>“ oder `null` bei Einzelfahrern. `destination`: Zielhafen.
   - `patrol`: Nummer des Auftrags. `date`: Datum aus dem Ereignis zu Geleitzug oder Einzelfahrer, sonst `null`.
   - `name` und `grt` können `null` sein (beobachtet: ein Schiff ohne Namen).
@@ -472,6 +478,7 @@ Feldbeschreibungen im Formatvorschlag der Mod (`docs/specs/kartei.md`, Stand obe
   - `server.js`: `UBOAT_HISTORY_FILE`, `loadUboatHistory`/`saveUboatHistory`, `uboatHistoryScan`, `uboatHistoryApply`, Konsole `uboat nachlesen …`
   - Tests: neu `test/uboat-history-test.js`, `uboat-test` K4/K5, Fixture mit Fahrtstart und letztem Anlegen
   - Kontrolle einer Person: `lib/uboat-history.js` `findPersons`, `birthDate`; `lib/uboat-crew.js` `personDetails`; `server.js` `uboatHistoryShow`, Konsole `uboat verlauf <Name>`; Tests `uboat-history-test` S1–S6, `uboat-test` Szenario `verlauf` (H1–H12) und K6
+- Schiffsart (Issue #227): `lib/uboat-save.js` `entityCategory`, `typedObject`, `findObject`/`object` mit `probe`, `category`/`className` je Versenkung; `lib/uboat-crew.js` `toCareer`; Fixture `kind` je Versenkung; Tests `uboat-akte-test` S1–S6
 - Aktive Mods: `lib/uboat-save.js` `modList`; `lib/uboat-crew.js` `toMods`, `state.mods`; `lib/stream-kartei.js` Feld `mods`; `server.js` `uboat show`; Fixture `mods`/`modsRaw`, `DEFAULT_MODS`; Tests `uboat-akte-test` M1–M8, `stream-kartei-test` F6/F6b. Seit Issue #215 zusätzlich `modsProblem`, `state.modsSavedAt`, `lib/uboat-history.js` `rememberMods`/`keptMods`; Tests `uboat-akte-test` M6–M7b, `uboat-history-test` K1–K6, `module/uboat-test` U17–U20, `stream-kartei-test` F6c
 - Seit Schritt 4 von ADR 0027 (30.11.2026) in `modules/kartei/index.js`: Konstanten, Aufbau und Veröffentlichung, Takt, Webkonsole, Konsole, Startzeile, Schalter. Die Crew kommt über das Ereignis `uboat.crew` vom UBOAT-Modul, die Namen der `!privat`-Zuschauer aus `core/privacy-names.js`. Einzige Änderung im Verhalten: Auch `uboat unmap` stößt eine Veröffentlichung an; veröffentlicht wird weiter nur bei geändertem Inhalt und mit Abstand (Nutzer, 30.11.2026).
 - Bis dahin `server.js`:
