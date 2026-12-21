@@ -126,7 +126,7 @@ Alle Zeitpunkte als ISO. `schemaVersion` steigt nur bei nicht rückwärtskompati
 }
 ```
 - `savedAt`: Änderungszeit des gelesenen Spielstands. `publishedAt`: Zeitpunkt der Veröffentlichung.
-- Weitere Felder seit Stufe 1b: siehe „Akte, Boot und Karriere“, „Feindfahrten je Person“ (`patrols`) und „Aktive Mods“ (`mods`, `modsSavedAt`).
+- Weitere Felder seit Stufe 1b: siehe „Akte, Boot und Karriere“, „Feindfahrten je Person“ (`patrols`) „Aktive Mods“ (`mods`, `modsSavedAt`) und „Beschreibungen der Fähigkeiten und Charakterzüge“ (`skillDescriptions`, `traitDescriptions`).
 - `crew`: alle mit Status an Bord oder in Reserve, Felder wie bei `/api/uboat/crew` (Spec `uboat-personalakte.md`).
 - `traits` und `skills` enthalten nur, was im Spiel aufgedeckt ist (Feld `hidden`, Nutzer 22.11.2026). `traits` ist daher oft leer.
 - `fallen`: alle mit Todesdatum, für die Ehrentafel.
@@ -247,6 +247,27 @@ Von Claude festgelegt:
 - **Übergang:** Die erste Fassung (PR #90) führte die Datei nach Namen (`figures`). Solche Einträge werden übernommen; den Geburtszeitpunkt ergänzt der nächste Spielstand.
   - Erst `uboat nachlesen übernehmen` schreibt; `verwerfen` verwirft. Was seit der Vorschau aus neuen Spielständen dazukam, bleibt erhalten.
 - **Ausgabe:** `patrols` je Eintrag in `crew` und `fallen` (Anzahl; `null` ohne Verlauf der Kampagne), auch in `/api/uboat/crew`. `background` nutzt den gesicherten Lebenslauf.
+
+### Beschreibungen der Fähigkeiten und Charakterzüge (Issue #225)
+Wunsch des Nutzers (21.12.2026, über die Website-Session): Beim Überfahren mit der Maus soll eine Fähigkeit zeigen, was sie bewirkt. Die Texte kommen aus dem Spiel; die Website erfindet keine.
+
+Beobachtet in den Spieltexten (Patch 21, `Locales.xlsx` des Spiels, 21.12.2026; `UBOAT - Locales.dat` hat dieselben Schlüssel mit `Locales/` davor):
+- Fähigkeit: eigener Schlüssel `Skills/<X> Description`, z. B. `Skills/Tough Description`. Nicht jede Fähigkeit hat einen.
+- Charakterzug: im selben Text wie der Name, `<b>Seewolf</b>` und dahinter die Beschreibung (`UI/CrewListUI/<X>`).
+- Manche Texte enthalten Auszeichnungen der Spiel-Engine, z. B. `<line-height=50%>`, `<align="center">`, `<b>`, dazu `_x000D_`.
+
+Von Claude festgelegt (rückwärtskompatibel, `schemaVersion` bleibt 1), oben in `uboat/crew.json`:
+```json
+"skillDescriptions": { "Hart im Nehmen": "Dieser Offizier ist zäher gebaut als die meisten anderen und kann einiges aushalten. Er erhält einen zusätzlichen Gesundheitspunkt." },
+"traitDescriptions": { "Seewolf": "Dieser Seemann ist ein Seewolf, ein echter Stoiker, …" }
+```
+- Schlüssel: die Bezeichnung, wie sie in `skills` bzw. `traits` steht.
+- Nur Einträge, die in `crew` oder `fallen` vorkommen, nach dem Ausblenden der `!privat`-Figuren. Verborgene Fähigkeiten und nicht aufgedeckte Charakterzüge fehlen dort und damit auch hier.
+- Fehlt im Spiel ein Text, fehlt der Eintrag. Ohne Spieltexte beim Einlesen sind beide Felder `null` (dann veröffentlicht der Server ohnehin nicht).
+- Text: deutsch, ohne Auszeichnungen und `_x000D_`, Absätze als `\n`, höchstens eine Leerzeile. Für die Website nicht vertrauenswürdig: als Text einsetzen, nicht als HTML.
+- Die Laufbahn (`classLabel`) hat ebenfalls eine Beschreibung im Spiel; sie ist nicht Teil dieses Felds.
+- Größe: bei 29 Figuren schätzungsweise 5 bis 8 KB mehr [am echten Stand nach dem nächsten Speichern prüfen; `UBOAT - Locales.dat` fehlte am 21.12.2026].
+- Nicht in `/api/uboat/crew`, solange kein Widget sie braucht.
 
 ### Aktive Mods (Issue #87)
 Wunsch des Nutzers (24.11.2026, über die Website-Session): „die Liste der aktiven Mods des Spielstands auslesen und unten anzeigen“. Das Spiel meldet beim Laden, wenn sie nicht zu den aktiven Mods passen.
@@ -478,6 +499,7 @@ Feldbeschreibungen im Formatvorschlag der Mod (`docs/specs/kartei.md`, Stand obe
   - `server.js`: `UBOAT_HISTORY_FILE`, `loadUboatHistory`/`saveUboatHistory`, `uboatHistoryScan`, `uboatHistoryApply`, Konsole `uboat nachlesen …`
   - Tests: neu `test/uboat-history-test.js`, `uboat-test` K4/K5, Fixture mit Fahrtstart und letztem Anlegen
   - Kontrolle einer Person: `lib/uboat-history.js` `findPersons`, `birthDate`; `lib/uboat-crew.js` `personDetails`; `server.js` `uboatHistoryShow`, Konsole `uboat verlauf <Name>`; Tests `uboat-history-test` S1–S6, `uboat-test` Szenario `verlauf` (H1–H12) und K6
+- Beschreibungen (Issue #225): `lib/uboat-save.js` `parseLocales` (`skillDescriptions`, `traitDescriptions`), `cleanRichText`; `lib/uboat-crew.js` `state.descriptions`, `buildCrew`; `lib/stream-kartei.js` `pickDescriptions`; Fixture `skillDescriptions`/`traitDescriptions` in `buildLocales`; Tests `uboat-akte-test` B1–B7, `stream-kartei-test` F6
 - Schiffsart (Issue #227): `lib/uboat-save.js` `entityCategory`, `typedObject`, `findObject`/`object` mit `probe`, `category`/`className` je Versenkung; `lib/uboat-crew.js` `toCareer`; Fixture `kind` je Versenkung; Tests `uboat-akte-test` S1–S6
 - Aktive Mods: `lib/uboat-save.js` `modList`; `lib/uboat-crew.js` `toMods`, `state.mods`; `lib/stream-kartei.js` Feld `mods`; `server.js` `uboat show`; Fixture `mods`/`modsRaw`, `DEFAULT_MODS`; Tests `uboat-akte-test` M1–M8, `stream-kartei-test` F6/F6b. Seit Issue #215 zusätzlich `modsProblem`, `state.modsSavedAt`, `lib/uboat-history.js` `rememberMods`/`keptMods`; Tests `uboat-akte-test` M6–M7b, `uboat-history-test` K1–K6, `module/uboat-test` U17–U20, `stream-kartei-test` F6c
 - Seit Schritt 4 von ADR 0027 (30.11.2026) in `modules/kartei/index.js`: Konstanten, Aufbau und Veröffentlichung, Takt, Webkonsole, Konsole, Startzeile, Schalter. Die Crew kommt über das Ereignis `uboat.crew` vom UBOAT-Modul, die Namen der `!privat`-Zuschauer aus `core/privacy-names.js`. Einzige Änderung im Verhalten: Auch `uboat unmap` stößt eine Veröffentlichung an; veröffentlicht wird weiter nur bei geändertem Inhalt und mit Abstand (Nutzer, 30.11.2026).

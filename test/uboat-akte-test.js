@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const fx = require('./uboat-fixture');
-const { parseSave } = require('../lib/uboat-save');
+const { parseSave, parseLocales } = require('../lib/uboat-save');
 const { createUboatCrew } = require('../lib/uboat-crew');
 const { buildUboatCrew } = require('../lib/stream-kartei');
 
@@ -127,6 +127,34 @@ function setup(dirName, saveOpts) {
   check('S4 Ohne Bauplan, Name mehrfach versenkt: keine Art aus der Leistung (nicht eindeutig)', out[4] === null, out);
   check('S5 Ohne Bauplan, Name eindeutig: Art aus den Leistungen, auch eines Gefallenen', out[6] === 'Frachter' && out[7] === 'Frachter', out);
   check('S6 Kategorie ohne deutschen Spieltext: null statt englisch', out[5] === null, out);
+  fs.rmSync(root, { recursive: true, force: true });
+}
+
+// --- Beschreibungen der Fähigkeiten und Charakterzüge (Issue #225) ---
+{
+  const loc = parseLocales(fx.buildLocales(fx.DEFAULT_LOCALES));
+  check('B1 Beschreibung der Fähigkeit unter "<X> Description", nicht als eigene Fähigkeit', loc.skillDescriptions.get('Tough') === 'Er erhält einen zusätzlichen Gesundheitspunkt.'
+    && !loc.skills.has('Tough Description') && loc.skills.get('Tough') === 'Hart im Nehmen', [...loc.skillDescriptions.keys()]);
+  check('B2 Auszeichnungen der Spiel-Engine und _x000D_ entfernt, Leerzeichen nach schließendem Tag', loc.skillDescriptions.get('Sensitive Hearing') === 'Er hört besser.\n\n---\nBei Alarm: Weniger Lärm.',
+    loc.skillDescriptions.get('Sensitive Hearing'));
+  check('B3 Charakterzug: Name aus <b>…</b> wie bisher, Beschreibung dahinter', loc.traits.get('SeaWolf') === 'Seewolf' && loc.traitDescriptions.get('SeaWolf') === 'Ein echter Stoiker.'
+    && loc.traitDescriptions.get('Weak') === 'Deutscher Text', [...loc.traitDescriptions]);
+  const { savesDir, root } = setup('uboat-akte-beschreibung', { crew: fx.AKTE_CREW });
+  // verborgene Fähigkeiten wie im Modul (UBOAT_HIDDEN_SKILLS)
+  const crew = createUboatCrew({ savesDir, hiddenSkills: ['Authority', 'Skipper'], log: () => {} });
+  crew.reload();
+  const data = buildUboatCrew(crew.getState());
+  check('B4 crew.json: Beschreibungen der vorkommenden Fähigkeiten, Schlüssel wie in skills; ohne Text kein Eintrag; Klasse und verborgene Fähigkeit fehlen',
+    JSON.stringify(data.skillDescriptions) === JSON.stringify({ 'Gutes Gehör': 'Er hört besser.\n\n---\nBei Alarm: Weniger Lärm.', 'Hart im Nehmen': 'Er erhält einen zusätzlichen Gesundheitspunkt.' }), data.skillDescriptions);
+  check('B5 Charakterzüge: nur aufgedeckte, auch aus der Ehrentafel (Seewolf), verborgene nicht', JSON.stringify(data.traitDescriptions) === JSON.stringify({
+    'Gesundheitsprobleme': 'Deutscher Text', 'Ängstlich': 'Kann in Panik geraten.', 'Seewolf': 'Ein echter Stoiker.' }), data.traitDescriptions);
+  const hidden = buildUboatCrew(crew.getState(), { isHidden: m => m.name === 'Kormoran' || m.name === 'Albatros' });
+  check('B6 !privat: Beschreibung fehlt, wenn nur ausgeblendete Figuren sie hatten', !('Gutes Gehör' in hidden.skillDescriptions) && !('Hart im Nehmen' in hidden.skillDescriptions)
+    && !('Ängstlich' in hidden.traitDescriptions), [hidden.skillDescriptions, hidden.traitDescriptions]);
+  fs.rmSync(path.join(root, 'UBOAT', 'Data Sheets', 'UBOAT - Locales.dat'));
+  crew.reload();
+  const none = buildUboatCrew(crew.getState());
+  check('B7 Ohne Spieltexte: beide Felder null', none.skillDescriptions === null && none.traitDescriptions === null, [none.skillDescriptions, none.traitDescriptions]);
   fs.rmSync(root, { recursive: true, force: true });
 }
 
