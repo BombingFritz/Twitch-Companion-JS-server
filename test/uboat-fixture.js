@@ -203,11 +203,14 @@ function buildSave({ version = '2026.1 Patch 21', crew = [], career = null, mods
 
 // Locales.dat: <Länge><Pfad> <Kopf> 01<Text> je Sprache (Schlüssel, Englisch, Deutsch, Polnisch)
 // texts: { "Items/Iron Cross 1st Class": "Eisernes Kreuz 1. Klasse", … } (Schlüssel ohne "Locales/")
-function buildLocales({ skills = {}, traits = {}, texts = {} } = {}) {
+// skillDescriptions: { Tough: "<deutscher Text>" } als "Locales/Skills/<X> Description" (Issue #225); Charakterzüge tragen ihre
+// Beschreibung hinter </b> (traitDescriptions, sonst "Deutscher Text")
+function buildLocales({ skills = {}, traits = {}, texts = {}, skillDescriptions = {}, traitDescriptions = {} } = {}) {
   const parts = [u8(0x0e), Buffer.from('2026.1-patch21')];
   const entry = (pathStr, texts) => parts.push(str(pathStr), Buffer.alloc(20, 0), ...texts.map(t => Buffer.concat([u8(1), str(t)])), u8(0));
   for (const [k, de] of Object.entries(skills)) entry('Locales/Skills/' + k, [k, k, de, 'pl']);
-  for (const [k, de] of Object.entries(traits)) entry('Locales/UI/CrewListUI/' + k, [k, `<b>${k}</b>_x000D_\nEnglish text`, `<b>${de}</b>_x000D_\nDeutscher Text`, 'pl']);
+  for (const [k, de] of Object.entries(skillDescriptions)) entry(`Locales/Skills/${k} Description`, [`${k} Description`, 'English description', de, 'pl']);
+  for (const [k, de] of Object.entries(traits)) entry('Locales/UI/CrewListUI/' + k, [k, `<b>${k}</b>_x000D_\nEnglish text`, `<b>${de}</b>_x000D_\n${traitDescriptions[k] || 'Deutscher Text'}`, 'pl']);
   for (const [k, de] of Object.entries(texts)) entry('Locales/' + k, [k.slice(k.lastIndexOf('/') + 1), 'English', de, 'pl']);
   return Buffer.concat(parts);
 }
@@ -215,6 +218,14 @@ function buildLocales({ skills = {}, traits = {}, texts = {} } = {}) {
 const DEFAULT_LOCALES = {
   skills: { Tough: 'Hart im Nehmen', Leader: 'Befehlshaber', Radioman: 'Funker', 'Spanish Speaker': 'Spanischsprachig', 'Sensitive Hearing': 'Gutes Gehör', Authority: 'Autorität', Skipper: 'Kommandant', Runner: 'Läufer' },
   traits: { SeaWolf: 'Seewolf', AnxiousPersonality: 'Ängstlich', Weak: 'Gesundheitsprobleme' },
+  // wie im Spiel: _x000D_ und Auszeichnungen der Spiel-Engine (Issue #225); Spanish Speaker und Runner ohne Beschreibung
+  skillDescriptions: {
+    Tough: 'Er erhält einen zusätzlichen Gesundheitspunkt.',
+    Leader: 'Die Befehlshaber führen die Besatzung.',
+    'Sensitive Hearing': 'Er hört besser._x000D__x000D__x000D_\n<line-height=50%>_x000D_\n<line-height=100%><b>---_x000D_\nBei Alarm:</b>Weniger Lärm.',
+    Authority: 'Verborgen, nie ausgeben.',
+  },
+  traitDescriptions: { SeaWolf: 'Ein echter Stoiker.', AnxiousPersonality: 'Kann in Panik geraten.' },
   texts: {
     'UI/RecruitmentUI/Backgrounds/Story 7': '{0} stammt aus Kiel und liest gern._x000D__x000D__x000D_',   // wie im Spiel: CR als _x000D_
     'UI/Accomplishments/Sunk Ship Freighter': 'Versenkung von Frachter "{0}".',
