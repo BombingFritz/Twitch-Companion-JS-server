@@ -223,7 +223,9 @@ Nur gelesen: der neueste `*.save` in `UBOAT_SAVES_DIR` und die Spieltexte `..\Da
 | `topic_active`, `topic_done` | `{index, title, total}` |
 | `topics_complete` | `{total}` |
 
-`count` ist die Zahl gebündelter Ereignisse des Typs im Bündelungsfenster, `meta` stammt vom letzten. Modus `off` verwirft wartende Effekte, ein laufender wird nicht abgebrochen.
+`count` ist die Zahl gebündelter Ereignisse des Typs im Bündelungsfenster, `meta` stammt vom letzten. Die Zahl verschenkter Subs steht nur in `meta.giftCount`: Ein Gift-Bomb mit 5 Subs ergibt `count: 1` und `giftCount: 5`. Modus `off` verwirft wartende Effekte, ein laufender wird nicht abgebrochen.
+
+Wie Home Assistant antwortet und welche Typen der Betreiber auswertet: `specs/effekt-queue.md` und `VERBRAUCHER.md`.
 
 ## 7. Konfiguration
 

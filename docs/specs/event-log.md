@@ -1,7 +1,7 @@
 # Spec: Event-Log
 
 ## Ziel
-Ausgelöste Effekte nachvollziehbar speichern und für Home Assistant abfragbar machen.
+Ausgelöste Effekte nachvollziehbar speichern und lokal abfragbar machen. Home Assistant fragt `/api/homeassistant/events` nicht ab und erreicht den Server nicht (nur auf dem eigenen PC erreichbar, ADR 0013, Nachtrag; Home Assistant läuft auf einem eigenen Gerät). Der Pfad bleibt aus Kompatibilität.
 
 ## Verhalten
 - `appendEvent(type, payload)` hängt `{type, ...payload, timestamp}` an das Event-Log an und behält die letzten 200 Einträge.

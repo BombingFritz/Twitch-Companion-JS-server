@@ -44,6 +44,8 @@ Startreihenfolge laut Kontext: zuerst der Server, danach mit zeitlichem Abstand 
 ### Home Assistant
 - Empfängt Webhooks im Schema `{type, count, meta, timestamp}` (siehe ARCHITEKTUR.md, „Home Assistant“) und leitet sie an Scripts, WLED und Matter weiter.
 - WLED wird über HA-Entities gesteuert, nicht direkt über die WLED-API. Der Server spricht deshalb nur Home Assistant an.
+- Läuft auf einem eigenen Gerät im Heimnetz (Home Assistant OS), Fernzugriff nur über Tailscale, keine Home-Assistant-Cloud. Konfiguration und Doku: Repository `HomeAssistant-Hasi-` (privat), Licht- und Streaming-Teil in `docs/server/UEBERSICHT.md`, Abschnitt 6 (Stand 21.12.2026). Was die Automation auswertet: [VERBRAUCHER.md](VERBRAUCHER.md).
+- Abgleich mit diesem Repository (21.12.2026): Eine ESPHome-Integration ist in Home Assistant nicht eingerichtet; die ESP32-Anbindung oben ist geplant, nicht in Betrieb. Wie die Stream-Deck-Multi-Aktion Home Assistant aufruft, ist [UNGEKLÄRT] (#222): Der einzige Webhook nimmt nur `POST` an, die eingebaute Stream-Deck-Aktion „Website“ sendet nur `GET` (ADR 0020), und laut Beschreibung dort startet dieser Webhook nur das Skript für `follow`, `sub` und `gift`, keine Playlist (anders als in `specs/effekt-queue.md`, „Home Assistant auch ohne den Server auslösen“).
 - Geplant: aufwendigere Lichtszenen je Eventtyp, Nebelmaschine, Aktoren für Interaktions-Gags. Für den Server heißt das: neue `type`-Werte über den Effektdienst `effects.schedule()` (`core/effects.js`), das Schema bleibt gleich.
 
 ### OBS-Widgets
