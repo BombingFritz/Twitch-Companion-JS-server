@@ -126,7 +126,7 @@ Alle Zeitpunkte als ISO. `schemaVersion` steigt nur bei nicht rückwärtskompati
 }
 ```
 - `savedAt`: Änderungszeit des gelesenen Spielstands. `publishedAt`: Zeitpunkt der Veröffentlichung.
-- Weitere Felder seit Stufe 1b: siehe „Akte, Boot und Karriere“, „Feindfahrten je Person“ (`patrols`) und „Aktive Mods“ (`mods`).
+- Weitere Felder seit Stufe 1b: siehe „Akte, Boot und Karriere“, „Feindfahrten je Person“ (`patrols`) und „Aktive Mods“ (`mods`, `modsSavedAt`).
 - `crew`: alle mit Status an Bord oder in Reserve, Felder wie bei `/api/uboat/crew` (Spec `uboat-personalakte.md`).
 - `traits` und `skills` enthalten nur, was im Spiel aufgedeckt ist (Feld `hidden`, Nutzer 22.11.2026). `traits` ist daher oft leer.
 - `fallen`: alle mit Todesdatum, für die Ehrentafel.
@@ -248,7 +248,8 @@ Wunsch des Nutzers (24.11.2026, über die Website-Session): „die Liste der akt
 Beobachtet im Spielstand:
 - Die Liste steht im Kopf (`GameStateExtendedData`, Felder `ModIds` und `ModNames`), direkt hinter dem JSON zum Kommandanten. Es sind zwei Listen gleicher Länge in gleicher Reihenfolge: erst die IDs, dann die Namen.
 - Gelesen in allen Spielständen der Kampagnen seit Mitte 2025 (geprüft bis Patch 21). In jedem Spielstand enthalten: das Spiel selbst (`uboat`) und das eingebaute Paket `custom-music`.
-- IDs: `uboat`, DLC wie `uboat.dlc.type-ix`, Steam-Workshop-Mods als `steam:<Nummer>`, lokale Mods ohne Workshop (z. B. `Uboat-Smutje`). Außer bei `steam:` ist die ID zugleich der Name.
+- IDs: `uboat`, DLC wie `uboat.dlc.type-ix`, Steam-Workshop-Mods als `steam:<Nummer>`, lokale Mods ohne Workshop (z. B. `Uboat-Smutje`).
+- Namen: Beim Spiel, bei DLC und eingebauten Paketen ist die ID zugleich der Name. Lokale Mods können einen eigenen Namen haben: `Uboat-Smutje-Weihnachten` heißt „Weihnachten“, `TwitchCompanion_UBOAT` heißt „TwitchCompanion UBOAT“ (beobachtet ab 14.12.2026, Issue #215).
 - Eine Version je Mod steht nicht darin. Manche Mod-Namen tragen die Spielversion selbst, z. B. „[2026.1] Shadow Zone“.
 - Die Liste hält fest, welche Mods beim Speichern aktiv waren. Sie ändert sich, wenn Mods dazukommen (in der U-68-Kampagne von 8 auf 22).
 
@@ -265,7 +266,13 @@ Von Claude festgelegt:
   - Reihenfolge wie im Spielstand.
   - `kind`: `game` (das Spiel selbst), `dlc` (ID beginnt mit `uboat.dlc.`), `workshop` (ID `steam:<Nummer>`), `other` (alles andere, etwa eingebaute Pakete und lokale Mods).
   - `workshopId`: die Nummer im Steam Workshop als Zeichenkette, sonst `null`. Die Website kann daraus einen Link bilden (`https://steamcommunity.com/sharedfiles/filedetails/?id=<workshopId>`). Was sie zeigt oder ausblendet, entscheidet sie selbst.
-  - `null`, wenn der Spielstand keine Liste hat oder sie nicht sicher lesbar ist. Bei zweifelhaften Daten lieber keine Liste als eine falsche: Länge, Anzahl, IDs und Namen müssen zusammenpassen, und `uboat` muss enthalten sein.
+  - `null`, wenn der Spielstand keine Liste hat oder sie nicht sicher lesbar ist. Bei zweifelhaften Daten lieber keine Liste als eine falsche: Die Längen müssen genau stimmen, IDs und Namen gleich viele sein, jede ID nur einmal vorkommen, und `uboat` muss enthalten sein und `uboat` heißen. Bis Issue #215 mussten auch lokale Mods wie ihre ID heißen; eine einzige mit eigenem Namen verwarf die ganze Liste.
+- **Feld `modsSavedAt`** (Issue #215, rückwärtskompatibel): ISO, Speicherzeit des Spielstands, aus dem die Liste stammt.
+  - Gleich `savedAt`: Die Liste ist die des gelesenen Spielstands.
+  - Ungleich `savedAt`: Der gelesene Spielstand gab keine sichere Liste her. Es gilt die letzte sicher gelesene **derselben Kampagne** (Wunsch Nutzer, 21.12.2026). Die Website zeigt dann „Liste aus dem Spielstand vom …“.
+  - `null`, wenn `mods` `null` ist, also auch keine Liste gesichert ist oder die Kampagne unbekannt ist.
+- **Gesicherte Liste:** in `uboat_crew_history.json` bei der Kampagne, `"mods": { "savedAt": "…", "list": [ { "id": "…", "name": "…" } ] }`. Geschrieben nur, wenn sich die Liste ändert; bleibt sie gleich, rückt die Zeit im Arbeitsspeicher vor und kommt mit dem nächsten Schreiben in die Datei. Nach einem Neustart kann `modsSavedAt` deshalb einen älteren Spielstand mit derselben Liste nennen. Ein älterer Spielstand ersetzt keine neuere Liste.
+- **Grund im Log:** Fehlt die Liste eines Spielstands, nennt der Server einmal den Grund (`logIfChanged`), z. B. „26 IDs, aber 25 Namen“. Auch `uboat show` nennt ihn.
 - Mod-Namen sind öffentliche Namen aus dem Steam Workshop oder lokale Ordnernamen. Sie gehören zu keinem Zuschauer, `!privat` betrifft sie nicht.
 - Konsole: `uboat show` nennt die Mods des gelesenen Spielstands.
 - Nicht in `/api/uboat/crew`, solange kein Widget sie braucht.
@@ -465,7 +472,7 @@ Feldbeschreibungen im Formatvorschlag der Mod (`docs/specs/kartei.md`, Stand obe
   - `server.js`: `UBOAT_HISTORY_FILE`, `loadUboatHistory`/`saveUboatHistory`, `uboatHistoryScan`, `uboatHistoryApply`, Konsole `uboat nachlesen …`
   - Tests: neu `test/uboat-history-test.js`, `uboat-test` K4/K5, Fixture mit Fahrtstart und letztem Anlegen
   - Kontrolle einer Person: `lib/uboat-history.js` `findPersons`, `birthDate`; `lib/uboat-crew.js` `personDetails`; `server.js` `uboatHistoryShow`, Konsole `uboat verlauf <Name>`; Tests `uboat-history-test` S1–S6, `uboat-test` Szenario `verlauf` (H1–H12) und K6
-- Aktive Mods: `lib/uboat-save.js` `modList`; `lib/uboat-crew.js` `toMods`, `state.mods`; `lib/stream-kartei.js` Feld `mods`; `server.js` `uboat show`; Fixture `mods`/`modsRaw`, `DEFAULT_MODS`; Tests `uboat-akte-test` M1–M8, `stream-kartei-test` F6/F6b
+- Aktive Mods: `lib/uboat-save.js` `modList`; `lib/uboat-crew.js` `toMods`, `state.mods`; `lib/stream-kartei.js` Feld `mods`; `server.js` `uboat show`; Fixture `mods`/`modsRaw`, `DEFAULT_MODS`; Tests `uboat-akte-test` M1–M8, `stream-kartei-test` F6/F6b. Seit Issue #215 zusätzlich `modsProblem`, `state.modsSavedAt`, `lib/uboat-history.js` `rememberMods`/`keptMods`; Tests `uboat-akte-test` M6–M7b, `uboat-history-test` K1–K6, `module/uboat-test` U17–U20, `stream-kartei-test` F6c
 - Seit Schritt 4 von ADR 0027 (30.11.2026) in `modules/kartei/index.js`: Konstanten, Aufbau und Veröffentlichung, Takt, Webkonsole, Konsole, Startzeile, Schalter. Die Crew kommt über das Ereignis `uboat.crew` vom UBOAT-Modul, die Namen der `!privat`-Zuschauer aus `core/privacy-names.js`. Einzige Änderung im Verhalten: Auch `uboat unmap` stößt eine Veröffentlichung an; veröffentlicht wird weiter nur bei geändertem Inhalt und mit Abstand (Nutzer, 30.11.2026).
 - Bis dahin `server.js`:
   - Konstanten `STREAM_KARTEI_*`, `ADMIN_KARTEI_PUBLISH_PATH`, Modul `kartei` in `MODULE_NAMES`

@@ -153,6 +153,23 @@ const saves = {
     && anton.background && anton.background.key === BG.key && old.campaigns[key].persons.length === 2, old.campaigns[key].persons);
 }
 
+// --- Mod-Liste je Kampagne (Issue #215) ---
+{
+  const key = 'U-68|1941-08-01', other = 'U-96|1941-01-09';
+  const T1 = Date.parse('2026-12-14T20:00:00Z'), T2 = Date.parse('2026-12-15T20:00:00Z');
+  const h = H.emptyHistory();
+  check('K1 Ohne Kampagne im Verlauf: nichts gemerkt', H.rememberMods(h, key, fx.DEFAULT_MODS, T1) === false && H.keptMods(h, key) === null && H.keptMods(h, null) === null);
+  H.observe(h, parseSave(saves.p1See)); H.observe(h, parseSave(saves.fremd));
+  check('K2 Neue Liste zählt als Änderung, die gleiche aus einem neueren Spielstand nicht (kein Schreiben), die Zeit rückt vor',
+    H.rememberMods(h, key, fx.DEFAULT_MODS, T1) === true && H.rememberMods(h, key, fx.DEFAULT_MODS, T2) === false && H.keptMods(h, key).savedAt === T2, H.keptMods(h, key));
+  check('K3 Älterer Spielstand ersetzt keine neuere Liste', H.rememberMods(h, key, fx.LOCAL_MODS, T1) === false && H.keptMods(h, key).list.length === fx.DEFAULT_MODS.length);
+  check('K4 Nur für dieselbe Kampagne', H.keptMods(h, other) === null);
+  check('K5 Speichern und Laden, Beobachten und Nachlesen behalten die Liste', JSON.stringify(H.normalize(JSON.parse(JSON.stringify(h)))) === JSON.stringify(h)
+    && JSON.stringify(H.keptMods(H.preview(h, [parseSave(saves.p2See)]).history, key)) === JSON.stringify(H.keptMods(h, key)));
+  const bad = m => H.keptMods(H.normalize({ campaigns: { [key]: { persons: [], mods: m } } }), key);
+  check('K6 Defekter Eintrag: keine Liste', [null, 'x', { savedAt: 'x', list: fx.DEFAULT_MODS }, { savedAt: '2026-12-14T20:00:00Z', list: [] }, { savedAt: '2026-12-14T20:00:00Z', list: [{ id: 1 }] }].every(m => bad(m) === null));
+}
+
 // --- Crew mit Verlauf: Ausgabe, Nachlesen über den Ordner ---
 (async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'uboat-verlauf-'));
