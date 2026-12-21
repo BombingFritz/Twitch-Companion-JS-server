@@ -15,7 +15,7 @@ Ergänzt die zentrale `AGENTS.md` im Hauptordner (ADR 0027, Nachtrag, Abschnitt 
 
 ## Laufzeitdateien
 - `uboat_crew_map.json`: Login → Name im Spiel. Wird nur bei `uboat map`/`unmap` geschrieben.
-- `uboat_crew_history.json`: Verlauf je Kampagne. Wird nur geschrieben, wenn ein neuer Lebenslauf oder eine neue Feindfahrt dazukommt. Die Datei wächst mit jeder Kampagne, und der Projektordner liegt in OneDrive: Größe im Auge behalten.
+- `uboat_crew_history.json`: Verlauf je Kampagne. Wird nur geschrieben, wenn ein neuer Lebenslauf oder eine neue Feindfahrt dazukommt oder sich die Mod-Liste ändert. Die Datei wächst mit jeder Kampagne, und der Projektordner liegt in OneDrive: Größe im Auge behalten.
 - Die Spielstände selbst liest der Server nur. Er schreibt nie in den Saves-Ordner.
 
 ## Grenzen

@@ -260,6 +260,7 @@ moduleHost.add(createUboatModule({
   state,
   sendChat: sendChatMessage,
   writeJson: writeJsonAtomic,
+  logIfChanged,
   savesDir: UBOAT_SAVES_DIR,
   formatDate: formatDateDe,
   events,

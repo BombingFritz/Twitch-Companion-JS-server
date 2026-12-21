@@ -25,7 +25,7 @@ const UBOAT_TEXT_UNAVAILABLE = 'Die Soldbücher sind gerade nicht verfügbar.';
 const OFF = 'UBOAT-Soldbuch: aus (UBOAT_SAVES_DIR in .env setzen)';
 
 // ctx: state (core/state.js: Schalter 'uboat', Kategorie), events (core/events.js: sendet 'uboat.crew'),
-//      sendChat (core/chat.js: sendChatMessage), writeJson (writeJsonAtomic), savesDir (UBOAT_SAVES_DIR aus der .env),
+//      sendChat (core/chat.js: sendChatMessage), writeJson (writeJsonAtomic), logIfChanged, savesDir (UBOAT_SAVES_DIR aus der .env),
 //      formatDate (Datum deutsch, aus server.js), isPrivateLogin(login) (core/privacy-names.js: true/false/null,
 //      !privat-Zuschauer sind nicht verknüpfbar)
 function createUboatModule(ctx) {
@@ -48,6 +48,8 @@ function createUboatModule(ctx) {
   const historyAdapter = {
     observe(res) { if (uboatHistoryLib.observe(history, res)) saveHistory(history); },
     figure(key, name, birthTicks) { return uboatHistoryLib.figureOf(history, key, name, birthTicks); },
+    rememberMods(key, list, savedAt) { if (uboatHistoryLib.rememberMods(history, key, list, savedAt)) saveHistory(history); },
+    keptMods(key) { return uboatHistoryLib.keptMods(history, key); },
   };
 
   const crew = savesDir
@@ -61,6 +63,7 @@ function createUboatModule(ctx) {
       fallbackMaxAgeMs: UBOAT_FALLBACK_MAX_AGE_MS,
       freshMs: UBOAT_FRESH_MS,
       onLoad: () => announceCrew(),   // neuer Spielstand, z. B. für die Stream-Kartei
+      logIfChanged: ctx.logIfChanged,
       history: historyAdapter,
     })
     : null;
@@ -212,8 +215,9 @@ function createUboatModule(ctx) {
     if (s.fallbackFrom) console.log(`Rückfall: Der neueste Spielstand „${s.fallbackFrom}“ war beim Start nicht lesbar`);
     if (s.lastLoad) console.log(`Letztes Einlesen: ${crew.formatLoad(s.lastLoad)}`);
     console.log(`Kategorie: ${ctx.state.category() || 'unbekannt'} – Befehl ${isCategoryActive() ? 'aktiv' : 'inaktiv'}`);
-    if (s.mods) console.log(`Mods im Spielstand (${s.mods.length}, davon ${s.mods.filter(m => m.kind === 'workshop').length} aus dem Steam Workshop): ${s.mods.map(m => m.name).join(', ')}`);
-    else if (s.source) console.log('Mods im Spielstand: keine Liste (ältere Spielstände)');
+    const modsFrom = s.modsProblem && s.mods ? `Mods, Liste vom ${crew.formatStand(s.modsSavedAt)}, nicht aus diesem Spielstand: ${s.modsProblem}` : 'Mods im Spielstand';
+    if (s.mods) console.log(`${modsFrom} (${s.mods.length}, davon ${s.mods.filter(m => m.kind === 'workshop').length} aus dem Steam Workshop): ${s.mods.map(m => m.name).join(', ')}`);
+    else if (s.source) console.log(`Mods im Spielstand: keine Liste (${s.modsProblem})`);
     console.log(`Crew (${s.crew.length}):`);
     s.crew.forEach(m => console.log(` - ${m.typeLabel.padEnd(10)} Stufe ${m.level}  ${m.name}${mappedBy[m.name.toLowerCase()] ? `  ← @${mappedBy[m.name.toLowerCase()]}` : ''}`));
     const crewNames = new Set(s.crew.map(m => m.name.toLowerCase()));

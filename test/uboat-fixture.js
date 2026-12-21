@@ -248,10 +248,14 @@ const AKTE_CREW = DEFAULT_CREW.map(c => {
   return c;
 });
 
-// Mods wie im Spielstand vom 24.11.2026 (Auswahl): Spiel, DLC, eingebautes Paket, eigene Mod, Workshop
+// Mods wie im Spielstand vom 24.11.2026 (Auswahl): Spiel, DLC, eingebautes Paket, eigene Mod, Workshop.
+// LOCAL_MODS: seit Dezember 2026 dazu eigene Mods, deren Name nicht die ID ist (Issue #215)
 const DEFAULT_MODS = [
   { id: 'custom-music', name: 'custom-music' }, { id: 'uboat', name: 'uboat' }, { id: 'uboat.dlc.type-ix', name: 'uboat.dlc.type-ix' },
   { id: 'Uboat-Smutje', name: 'Uboat-Smutje' }, { id: 'steam:3419126557', name: 'Das Book' }, { id: 'steam:3768412570', name: '[2026.1] Type IX Flooding Fix' },
 ];
 
-module.exports = { buildSave, buildLocales, DEFAULT_LOCALES, DEFAULT_CREW, AKTE_CREW, DEFAULT_CAREER, DEFAULT_MODS };
+const LOCAL_MODS = [...DEFAULT_MODS.slice(0, 3), { id: 'TwitchCompanion_UBOAT', name: 'TwitchCompanion UBOAT' }, { id: 'Uboat-Smutje', name: 'Uboat-Smutje' },
+  { id: 'Uboat-Smutje-Weihnachten', name: 'Weihnachten' }, ...DEFAULT_MODS.slice(4)];
+
+module.exports = { buildSave, buildLocales, DEFAULT_LOCALES, DEFAULT_CREW, AKTE_CREW, DEFAULT_CAREER, DEFAULT_MODS, LOCAL_MODS };

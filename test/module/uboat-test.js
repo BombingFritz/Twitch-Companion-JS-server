@@ -111,6 +111,49 @@ const { createUboatModule } = require('../../modules/uboat');
   check('U13 Nachlesen ohne Vorschau, Verlauf einer Person aus dem gespeicherten Verlauf', out[0] === '[UBOAT] Keine Vorschau – erst "uboat nachlesen"' && out[1] === '[UBOAT] Keine Vorschau'
     && out.some(l => l.startsWith('[UBOAT] Verlauf „Albatros“ (gespeicherter Verlauf, Kampagne ')) && out.some(l => l.startsWith('    Lebenslauf (steht im Spielstand): ')), out);
 
+  // ── Mod-Liste (Issue #215): gesichert je Kampagne, Rückfall bei unlesbarer Liste, auch nach einem Neustart ──
+  {
+    const dir = path.join(root, 'SavesMods');
+    fs.mkdirSync(dir);
+    const put = (name, opts, minutesAgo) => {
+      const f = path.join(dir, name), t = new Date(Date.now() - minutesAgo * 60000);
+      fs.writeFileSync(f, fx.buildSave({ crew: fx.AKTE_CREW, career: fx.DEFAULT_CAREER, ...opts })); fs.utimesSync(f, t, t);
+      return fs.statSync(f).mtimeMs;
+    };
+    const lastCrew = () => crewEvents[crewEvents.length - 1].crew;
+    const kept = () => h.readJson('uboat_crew_history.json').campaigns['U-68|1941-08-01'].mods;
+    const good = put('Gut.save', { mods: fx.LOCAL_MODS }, 30);
+    const b = await instance({ savesDir: dir });
+    await b.console('uboat reload');
+    let s = lastCrew();
+    check('U17 Lesbare Liste: aktuell und im Verlauf gesichert', s.mods.length === fx.LOCAL_MODS.length && s.modsSavedAt === good && s.savedAt === good && s.modsProblem === null
+      && JSON.stringify(kept().list) === JSON.stringify(fx.LOCAL_MODS), [s.mods, s.modsSavedAt]);
+
+    const fileBefore = fs.readFileSync('uboat_crew_history.json', 'utf8');
+    put('Gleich.save', { mods: fx.LOCAL_MODS }, 20);
+    await b.console('uboat reload');
+    check('U18 Gleiche Liste im nächsten Spielstand: Verlauf nicht neu geschrieben', fs.readFileSync('uboat_crew_history.json', 'utf8') === fileBefore);
+
+    // Neustart: Die gesicherte Liste kommt aus der Datei
+    put('Ohne.save', {}, 10);
+    const c = await instance({ savesDir: dir });
+    mark = h.logs.length;
+    await c.console('uboat reload');
+    await c.console('uboat show');
+    s = lastCrew(); out = h.logsSince(mark);
+    check('U19 Nach Neustart, Liste nicht lesbar: letzte derselben Kampagne mit ihrer Zeit, Grund im Log und in uboat show', s.source === 'Ohne.save' && s.mods.length === fx.LOCAL_MODS.length && s.modsSavedAt === good
+      && s.modsSavedAt < s.savedAt && out.some(l => /^\[UBOAT\] Keine Mod-Liste aus dem Spielstand: keine Liste hinter dem Kopf gefunden – es gilt die Liste vom /.test(l))
+      && out.some(l => /^Mods, Liste vom .* nicht aus diesem Spielstand: keine Liste hinter dem Kopf gefunden \(8, davon 2 aus dem Steam Workshop\): /.test(l)), out);
+
+    put('Fremd.save', { career: { ...fx.DEFAULT_CAREER, scenario: 'U-96' } }, 5);
+    mark = h.logs.length;
+    await c.console('uboat reload');
+    await c.console('uboat show');
+    s = lastCrew(); out = h.logsSince(mark);
+    check('U20 Andere Kampagne ohne Liste: null, kein Rückfall', s.campaign === 'U-96|1941-08-01' && s.mods === null && s.modsSavedAt === null
+      && out.some(l => l.endsWith('keine Liste hinter dem Kopf gefunden – Mods unbekannt')) && out.includes('Mods im Spielstand: keine Liste (keine Liste hinter dem Kopf gefunden)'), out);
+  }
+
   // ── Ohne Saves-Ordner ──
   const off = await instance({ savesDir: '' });
   mark = h.logs.length;

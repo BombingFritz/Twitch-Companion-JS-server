@@ -117,13 +117,21 @@ function setup(dirName, saveOpts) {
   // kaputte oder fremde Listen: lieber keine Mods als falsche
   const strList = list => { const items = list.map(s => { const b = Buffer.from(s); return Buffer.concat([Buffer.from([b.length]), b]); }); const body = Buffer.concat([Buffer.alloc(4), ...items]); body.writeInt32LE(list.length, 0); const head = Buffer.alloc(4); head.writeInt32LE(body.length); return Buffer.concat([head, body]); };
   const raw = (ids, names) => Buffer.concat([Buffer.from([0, 0, 0, 0]), strList(ids), strList(names)]);
-  const read = modsRaw => parseSave(fx.buildSave({ crew: fx.DEFAULT_CREW, modsRaw })).mods;
+  const readAll = modsRaw => parseSave(fx.buildSave({ crew: fx.DEFAULT_CREW, modsRaw }));
+  const read = modsRaw => readAll(modsRaw).mods;
   check('M4a Gegenprobe: dieselbe Bauart mit gültiger Liste wird gelesen', JSON.stringify(read(raw(['uboat', 'steam:1'], ['uboat', 'Das Book']))) === '[{"id":"uboat","name":"uboat"},{"id":"steam:1","name":"Das Book"}]');
   check('M4 Ungleich lange Listen: null', read(raw(['uboat', 'steam:1'], ['uboat'])) === null);
   check('M5 Ohne das Spiel selbst ("uboat"): null', read(raw(['steam:1'], ['Das Book'])) === null);
-  check('M6 Name passt nicht zur ID ohne "steam:": null', read(raw(['uboat', 'Uboat-Smutje'], ['uboat', 'Anderer Name'])) === null);
+  // Früherer Fehler (Issue #215): Eine einzige lokale Mod mit eigenem Namen verwarf die ganze Liste
+  const local = parseSave(fx.buildSave({ crew: fx.DEFAULT_CREW, mods: fx.LOCAL_MODS }));
+  check('M6 Lokale Mods, deren Name nicht die ID ist: Liste bleibt', JSON.stringify(local.mods) === JSON.stringify(fx.LOCAL_MODS) && local.modsProblem === null, local);
+  check('M6b Namen gegen die IDs verschoben ("uboat" heißt anders): null', read(raw(['uboat', 'Uboat-Smutje'], ['Uboat-Smutje', 'uboat'])) === null);
+  check('M6c ID doppelt: null', read(raw(['uboat', 'steam:1', 'steam:1'], ['uboat', 'A', 'B'])) === null);
   const broken = raw(['uboat', 'steam:1'], ['uboat', 'Das Book']); broken.writeInt32LE(99, 4);   // Byteangabe der ID-Liste falsch
   check('M7 Falsche Längenangabe: null', read(broken) === null);
+  const problems = [raw(['uboat', 'steam:1'], ['uboat']), raw(['uboat', 'x'], ['x', 'uboat']), raw(['uboat', 'a', 'a'], ['uboat', 'A', 'B']), raw(['uboat', 'steam:1'], ['uboat', 'Das\nBook']), broken].map(x => readAll(x).modsProblem);
+  check('M7b Der Grund wird genannt', JSON.stringify(problems) === JSON.stringify(['2 IDs, aber 1 Namen', 'IDs und Namen sind gegeneinander verschoben', 'IDs kommen mehrfach vor',
+    '2 IDs gelesen, Namen dahinter nicht lesbar', '2 IDs gelesen, Namen dahinter nicht lesbar']), problems);
   const { crew, root } = setup('uboat-akte-mods', { crew: fx.DEFAULT_CREW, mods: fx.DEFAULT_MODS });
   const data = buildUboatCrew(crew.getState());
   check('M8 crew.json: Art und Workshop-Nummer je Mod', JSON.stringify(data.mods.map(m => [m.id, m.kind, m.workshopId])) === JSON.stringify([
