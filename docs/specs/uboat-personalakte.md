@@ -10,7 +10,9 @@ Zuschauer sind im Spiel UBOAT Crewmitglieder. Mit `!soldbuch` bekommt ein Zuscha
 ### Einschalten
 - Nur aktiv, wenn `UBOAT_SAVES_DIR` in der `.env` gesetzt ist (Ordner `…\AppData\LocalLow\Deep Water Studio\UBOAT\Saves`). Ohne Wert: kein Einlesen, Befehl und Endpoint melden „aus“.
 - Deutsche Namen für Eigenschaften und Fähigkeiten kommen aus `<Saves>\..\Data Sheets\UBOAT - Locales.dat`. Fehlt die Datei, werden die englischen Schlüssel angezeigt.
-  - Das Spiel löscht die Dateien in „Data Sheets“ beim Start und legt sie erst beim Speichern wieder an (Nutzer, 03.12.2026). Fehlen sie, versucht der Server es bei jedem neuen Spielstand erneut. Er warnt einmal je Ausfall und meldet „Spieltexte wieder gefunden“, sobald sie zurück sind.
+  - Die Mod „Auto Clearing Cache“ (Steam Workshop 3735644604) löscht den Ordner „Data Sheets“ nach jedem Spielende; das Spiel legt ihn beim nächsten Start neu an (Nutzer, 21.12.2026; beobachtet: angelegt beim Start um 22:48 Uhr, nach dem Beenden wieder weg). Die Mod ist derzeit nötig, damit andere Mods richtig funktionieren. Solange sie aktiv ist, ist das normal: Die Spieltexte gibt es nur, während das Spiel läuft. Die erste Erklärung (Nutzer, 03.12.2026: das Spiel lösche die Dateien beim Start) ist damit überholt.
+  - Fehlen sie, versucht der Server es bei jedem neuen Spielstand und bei `uboat reload` erneut. Er warnt einmal je Ausfall und meldet „Spieltexte wieder gefunden“, sobald sie zurück sind.
+  - Folge: Startet der Server, während das Spiel geschlossen ist, hat er keine deutschen Texte. Die Stream-Kartei veröffentlicht dann nicht und behält den letzten Stand. Sobald das Spiel läuft und speichert, liest der Server den neuesten Spielstand mit Texten und veröffentlicht wieder.
   - Solange sie fehlen, veröffentlicht die Stream-Kartei die Crew nicht (Spec `stream-kartei.md`, „Wann“).
 
 ### Spielstand einlesen (`lib/uboat-crew.js`, Parser `lib/uboat-save.js`)
