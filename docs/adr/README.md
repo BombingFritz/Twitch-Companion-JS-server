@@ -23,6 +23,7 @@ Wie etwas **heute** funktioniert, steht in [ARCHITEKTUR.md](../ARCHITEKTUR.md); 
 | [0023](0023-nur-der-server-fragt-twitch.md) | Nur der Server fragt Twitch; Widget-Endpunkte geben den letzten Stand mit Zeitstempel aus. Erstes Beispiel: Zuschauerzahl mit Minutenverlauf. Präzisiert 0003. |
 | [0024](0024-zentraler-twitch-zugriff.md) | Alle Twitch-Anfragen über `lib/twitch-api.js`: Drosselung (3/s im Schnitt, Spitze 20, 200/min; die ersten 300 Anfragen nach dem Start frei), Token im Arbeitsspeicher, eine Erneuerung zur Zeit, vor Ablauf; `/token` mit `expires_at`. Folgt 0023. |
 | [0025](0025-chat-bruecke-fuer-lokale-verbraucher.md) | Chat-Brücke für lokale Verbraucher (RimWorld-Mod, CoinFlip): Ereignisstrom `/api/chat/stream` mit angemeldeten Befehlen und Präfixen, Senden über `/api/chat/send` mit eigener Chat-Funktion; aktive Chatter und Kategorie als Leseendpunkte. Nachtrag 20.11.2026: Ereignisse `raid` und `poll_result`, Abstimmung starten über `/api/twitch/poll/start` (Scope `channel:manage:polls`). Folgt 0023. |
+| [0029](0029-token-ausgabe-abschalten.md) | **Entwurf, noch nicht freigegeben:** `/token` gibt standardmäßig keinen Twitch-Token mehr an Widgets aus; Notschalter und Migrationsplan. Würde 0003 und 0013 ändern. |
 
 ### Effekte und Home Assistant
 | ADR | Worum es geht |
