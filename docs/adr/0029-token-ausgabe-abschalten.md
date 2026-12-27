@@ -1,7 +1,7 @@
 # ADR 0029: Token-Ausgabe an Widgets (`/token`) standardmäßig abschalten
 
 **Status:** Entwurf (27.12.2026), noch nicht freigegeben, kein Code. Bezug: #57, Punkt 3. Würde ADR 0003 (Präzisierung) und ADR 0013 ändern und führt ADR 0023 zu Ende.
-Vom Nutzer entschieden (27.12.2026): #57 vor #206; mit dem Wetten-Widget und diesem Entwurf beginnen, noch kein Servercode; der Notschalter kommt in die Webkonsole und lässt sich im laufenden Stream umlegen.
+Vom Nutzer entschieden (27.12.2026): #57 vor #206; mit dem Wetten-Widget und diesem Entwurf beginnen, noch kein Servercode; der Notschalter kommt in die Webkonsole und lässt sich im laufenden Stream umlegen; ein Stream ohne `GET /token` genügt als Beobachtung (Stufe 2).
 Von Claude vorgeschlagen, noch zu bestätigen: alles Übrige unter „Entscheidung“ und „Migrationsplan“.
 
 **Kontext:**
@@ -53,6 +53,3 @@ Von Claude vorgeschlagen, noch zu bestätigen: alles Übrige unter „Entscheidu
 - Kein Schutz gegen Programme auf dem Streaming-PC selbst; sie können auch `tokens.json` lesen.
 - Breaking Change für Widgets, die `/token` beim Start brauchen (Wetten-Widget bis einschließlich 0.8.4).
 - Bei Freigabe anzupassen: Nachträge in ADR 0003 und 0013, `ARCHITEKTUR.md`, `KONTEXT.md`, `VERBRAUCHER.md`, `DATENKATALOG.md`, README, `webkonsole.md`.
-
-**Noch zu entscheiden (Nutzer):**
-- Reicht ein Stream ohne `GET /token` als Beobachtung (Stufe 2)?
