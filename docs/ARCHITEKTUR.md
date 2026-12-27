@@ -178,7 +178,7 @@ Lesen ist GET, Ändern ist POST. Alle Antworten mit `Cache-Control: no-store`.
 
 | Besitzer | Endpunkte | Spec / ADR |
 |---|---|---|
-| `core/auth.js` | `/login`, `/login-bot`, `/callback`, `/token` | `bot-account.md`, ADR 0013, 0017, 0024 |
+| `core/auth.js` | `/login`, `/login-bot`, `/callback`, `/token` | `bot-account.md`, `token-ausgabe.md`, ADR 0013, 0017, 0024 |
 | `admin` | `/status`, `/TwitchCompanionAdmin`, `/api/admin/overview`, `/api/admin/log/stream`, `/api/admin/log/errors`, `POST /api/admin/modules`, `POST /api/admin/chat/sender`, `POST /api/admin/server/shutdown`, `POST /api/admin/server/restart` | `webkonsole.md` |
 | `chat-bridge` | `/api/chat/stream`, `POST /api/chat/send`, `/api/chat/active`, `/api/twitch/channel` | `chat-bruecke.md` |
 | `clients` | `POST /api/widget/log`, `/api/widget/settings`, `POST /api/admin/widgets/debug` | `verbraucher-kennung.md`, `widget-meldungen.md` |
