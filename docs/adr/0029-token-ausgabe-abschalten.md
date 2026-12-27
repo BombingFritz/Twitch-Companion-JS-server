@@ -1,8 +1,8 @@
 # ADR 0029: Token-Ausgabe an Widgets (`/token`) standardmäßig abschalten
 
 **Status:** Entwurf (27.12.2026), noch nicht freigegeben, kein Code. Bezug: #57, Punkt 3. Würde ADR 0003 (Präzisierung) und ADR 0013 ändern und führt ADR 0023 zu Ende.
-Vom Nutzer entschieden (27.12.2026): #57 vor #206; mit dem Wetten-Widget und diesem Entwurf beginnen, noch kein Servercode.
-Von Claude vorgeschlagen, noch zu bestätigen: alles unter „Entscheidung“ und „Migrationsplan“.
+Vom Nutzer entschieden (27.12.2026): #57 vor #206; mit dem Wetten-Widget und diesem Entwurf beginnen, noch kein Servercode; der Notschalter kommt in die Webkonsole und lässt sich im laufenden Stream umlegen.
+Von Claude vorgeschlagen, noch zu bestätigen: alles Übrige unter „Entscheidung“ und „Migrationsplan“.
 
 **Kontext:**
 - `/token` gibt den Access-Token des Broadcasters an lokale Aufrufer mit erlaubter Herkunft heraus. Er darf unter anderem im Chat schreiben, Shoutouts geben und Abstimmungen verwalten.
@@ -20,7 +20,7 @@ Von Claude vorgeschlagen, noch zu bestätigen: alles unter „Entscheidung“ un
 
 **Entscheidung (Vorschlag):**
 - **Vorgabe aus:** `/token` gibt keinen Token mehr aus. Antwort: 403 mit `{ "error": "<Hinweis>", "code": "token_disabled" }`. Die Prüfung auf lokale Aufrufer (ADR 0013) bleibt davor. Der Server loggt die Ablehnung einmal je Verbraucher, mit dem Hinweis, das Widget zu aktualisieren.
-- **Notschalter:** In der Webkonsole unter „Einstellungen“ lässt sich die Ausgabe für ältere Widgets wieder einschalten. Der Schalter bleibt nach einem Neustart erhalten. Ist er an, nennt ihn die Startanzeige als unsicher, wie bei `CORS_ORIGINS=*`. Umschalten geht nur über die Webkonsole (ADR 0018), nicht über einen Endpunkt für Widgets.
+- **Notschalter (Nutzer, 27.12.2026):** In der Webkonsole unter „Einstellungen“ lässt sich die Ausgabe für ältere Widgets wieder einschalten. Er wirkt sofort und ohne Neustart, also auch mitten im Stream. Der Schalter bleibt nach einem Neustart erhalten. Ist er an, nennt ihn die Startanzeige als unsicher, wie bei `CORS_ORIGINS=*`. Umschalten geht nur über die Webkonsole (ADR 0018), nicht über einen Endpunkt für Widgets.
 - **Eingeschaltet** antwortet `/token` genau wie heute, mit denselben Feldern.
 - **Keine neuen Nutzer:** Neue Widgets und neue Funktionen verwenden `/token` nicht. Fehlt ihnen etwas, bekommt der Server einen Endpunkt dafür.
 
@@ -43,6 +43,7 @@ Von Claude vorgeschlagen, noch zu bestätigen: alles unter „Entscheidung“ un
 **Verworfene Alternativen:**
 - **Schlüssel für `/token`:** bräuchte Konfiguration in jeder Browserquelle, und der Token läge weiter in den Widgets. Nicht ausgeben ist einfacher und sicherer.
 - **Token mit weniger Rechten für Widgets:** bräuchte eine zweite Anmeldung bei Twitch für etwas, das kein Widget mehr braucht.
+- **Notschalter in der `.env`:** bräuchte einen Neustart des Servers, im Stream unpraktisch.
 - **`/token` sofort entfernen:** kein Rückweg, falls ein älteres Widget übersehen wurde.
 - **Widgets vom Server ausliefern (#191):** schließt die Lücke durch `null` ganz, ist aber ein größerer Umbau. Bleibt möglich und wird durch diesen Schritt nicht ersetzt.
 
@@ -54,5 +55,4 @@ Von Claude vorgeschlagen, noch zu bestätigen: alles unter „Entscheidung“ un
 - Bei Freigabe anzupassen: Nachträge in ADR 0003 und 0013, `ARCHITEKTUR.md`, `KONTEXT.md`, `VERBRAUCHER.md`, `DATENKATALOG.md`, README, `webkonsole.md`.
 
 **Noch zu entscheiden (Nutzer):**
-1. Notschalter in der Webkonsole wie beschrieben, oder nur als Eintrag in der `.env`?
-2. Reicht ein Stream ohne `GET /token` als Beobachtung (Stufe 2)?
+- Reicht ein Stream ohne `GET /token` als Beobachtung (Stufe 2)?
