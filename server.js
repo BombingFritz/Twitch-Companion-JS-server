@@ -4,7 +4,7 @@ const http = require('http');
 const WebSocket = require('ws');
 // Kern (ADR 0027): Konfiguration, Speichern, Log, HTTP-Zugriffsschutz
 const config = require('./core/config');
-const { writeJsonAtomic, writeTextAtomic } = require('./core/store');
+const { writeJsonAtomic, writeTextAtomic, appendTextFile } = require('./core/store');
 const { createLog, redactedValues } = require('./core/log');
 const { createAccess } = require('./core/http');
 const { createAuth } = require('./core/auth');
@@ -19,13 +19,14 @@ const { createClock } = require('./core/clock');
 const { createStatsService } = require('./core/stats');
 const { createEffects } = require('./core/effects');
 const { createPrivacyNames } = require('./core/privacy-names');
+const { createStreamLog } = require('./core/stream-log');
 const { createChannel, isModOrBroadcaster } = require('./core/channel');
 const { createStart } = require('./core/start');
 const { formatDateDe } = require('./lib/format');
 // Module (ADR 0027): melden Endpunkte, Konsolenbefehle und ihren Teil der Webkonsole über core/modules.js an
 const { createTopicsModule } = require('./modules/topics');
 const { createSubgoalModule } = require('./modules/subgoal');
-const { createBduModule } = require('./modules/bdu');
+const { createBduModule, BDU_QUESTION_LOG } = require('./modules/bdu');
 const { createUboatModule } = require('./modules/uboat');
 const { createWhitelistModule } = require('./modules/whitelist');
 const { createPrivacyModule, PRIVACY_ANON_NAME } = require('./modules/privacy');
@@ -303,6 +304,17 @@ moduleHost.add(createChatBridgeModule({
   serverCommands: () => [...SERVER_CHAT_COMMANDS, ...moduleHost.chatCommandNames()],
 }));
 privacyNames.listenTo(events);   // Namen merken bei 'privacy.changed': nach der Chat-Brücke, vor der Stream-Kartei
+// Log je Stream neben dem Bericht (core/stream-log.js, Issue #238); ersetzt bei 'privacy.changed' den Namen in den gespeicherten Logs
+const streamLog = createStreamLog({
+  config,
+  log,
+  stats,
+  writeText: writeTextAtomic,
+  appendText: appendTextFile,
+  privacyNames,
+  personalTexts: [BDU_QUESTION_LOG],
+});
+streamLog.listenTo(events);
 // Stream-Kartei (ADR 0026, ADR 0027 Schritt 4): nach den Empfängern oben, damit 'privacy.changed' in der bisherigen Reihenfolge ankommt
 moduleHost.add(createKarteiModule({
   state,
@@ -387,6 +399,7 @@ moduleHost.add(createAdminModule({
     stats.stop();        // Takt der Stream-Session
     clock.stop();        // Messtakt des Zeitversatzes
     effects.stop();      // wartende Einträge in events.json schreiben (Issue #179)
+    streamLog.stop();    // Log des Streams ergänzen bzw. ablegen; zuletzt, wegen der Zeilen davor
   },
 }));
 
@@ -455,8 +468,8 @@ createStart({
   startLines: moduleHost.startLines,
   loadTokens,
   // Zeitversatz alle 10 min (core/clock.js), Prüftimer der Tokens (core/auth.js), Takt der Statistik (core/stats.js),
-  // Timer, Lebenszeichen und Dateibeobachtung der Module (ADR 0027, Abschnitt 7)
-  services: [clock, auth, stats, moduleHost],
+  // Timer, Lebenszeichen und Dateibeobachtung der Module (ADR 0027, Abschnitt 7), Log je Stream (core/stream-log.js)
+  services: [clock, auth, stats, moduleHost, streamLog],
   connect: () => eventsub.connect(),
   printHelp: () => serverConsole.printHelp(),
 }).listen();

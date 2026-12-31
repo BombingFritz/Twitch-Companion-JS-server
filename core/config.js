@@ -2,6 +2,9 @@
 // Konstanten eines Moduls stehen in dessen Datei.
 'use strict';
 require('dotenv').config();
+const os = require('os');
+const path = require('path');
+const { createHash } = require('crypto');
 
 const {
   CLIENT_ID,
@@ -102,6 +105,17 @@ module.exports = {
   STREAM_TOP_CHATTERS: 5,                      // so viele aktivste Chatter werden angezeigt
   STREAM_RECONCILE_MIN_AGE_MS: 5 * 60 * 1000,  // jünger: „nicht live“ von Twitch ist vermutlich noch die alte Antwort
   STREAM_VIEWERS_MAX_MINUTES: 48 * 60,         // Obergrenze des Minutenverlaufs je Stream
+
+  // Log je Stream bei den Berichten (core/stream-log.js, Issue #238)
+  // Mitschnitt lokal, nicht im Projektordner (Cloud); je Projektordner ein eigener, damit Tests und zweite Installationen sich nicht treffen
+  STREAM_LOG_LOCAL_DIR: path.join(os.tmpdir(), `twitch-companion-${createHash('sha256').update(process.cwd()).digest('hex').slice(0, 12)}`),
+  STREAM_LOG_INTERVAL_MS: 5 * 1000,            // so oft den Mitschnitt ergänzen; bei einem Absturz fehlen höchstens diese Zeilen
+  STREAM_LOG_TAIL_MS: 5 * 60 * 1000,           // so lange nach dem Abschluss (z. B. Raid) weiter mitschreiben
+  STREAM_LOG_KEEP_MONTHS: 3,                   // danach löscht der Server die .log, der Bericht bleibt (Nutzer, 29.12.2026)
+  STREAM_LOG_MAX_BYTES: 5 * 1024 * 1024,       // Obergrenze je Stream, falls eine Fehlerschleife das Log flutet
+  STREAM_LOG_MAX_PENDING: 20000,               // so viele Zeilen warten höchstens im Arbeitsspeicher
+  STREAM_LOG_NAMES_RETRY_MS: 60 * 1000,        // Namen der !privat-Zuschauer höchstens so oft bei Twitch erfragen
+  STREAM_LOG_ANON_NAME: 'Anonymer Zuschauer',  // !privat im Log (Nutzer, 31.12.2026)
 
   // Effekte (core/effects.js; Home Assistant nur über diesen Dienst, Payload {type, count, meta, timestamp})
   EVENTLOG_FILE: './events.json',              // letzte ausgelöste Effekte (Webkonsole, Konsole "events")

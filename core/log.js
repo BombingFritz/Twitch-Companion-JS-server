@@ -20,6 +20,7 @@ function redactedValues({ secrets = [], webhookUrl, loopbackHostnames = [] }) {
 function createLog({ redactions = [], redactedText, privateAddressText, bufferLines, maxChars, errorLogFile, errorLogMax, writeJson, onError = () => {} }) {
   const buffer = [];
   const clients = new Set();     // offene Live-Log-Verbindungen
+  const lineListeners = [];      // bekommen jede bereinigte Zeile (core/stream-log.js)
   let nextId = 1;
 
   // Nur für den Puffer: Das Konsolenfenster zeigt weiter die unveränderte Zeile.
@@ -70,6 +71,7 @@ function createLog({ redactions = [], redactedText, privateAddressText, bufferLi
       buffer.push(entry);
       if (buffer.length > bufferLines) buffer.shift();
       for (const res of clients) writeEntry(res, entry);
+      for (const listener of lineListeners) listener(entry);
       if (level === 'error') {
         appendErrorLog(entry);
         onError();
@@ -105,7 +107,9 @@ function createLog({ redactions = [], redactedText, privateAddressText, bufferLi
     }
   }
 
-  return { buffer, clients, errorLog, writeEntry, sanitize, installConsole, logIfChanged };
+  const onLine = listener => { lineListeners.push(listener); };
+
+  return { buffer, clients, errorLog, writeEntry, sanitize, installConsole, logIfChanged, onLine };
 }
 
 module.exports = { createLog, redactedValues };

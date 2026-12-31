@@ -671,7 +671,7 @@ async function privat() {
 
   await chat('anna', 'z1', '!PRIVAT');
   let st = await stream();
-  const reportFiles = fs.existsSync(reportsDir) ? fs.readdirSync(reportsDir) : [];
+  const reportFiles = fs.existsSync(reportsDir) ? fs.readdirSync(reportsDir).filter(f => !f.endsWith('.log')) : [];   // Log je Stream: V12, V13
   const reportText = reportFiles.map(f => fs.readFileSync(path.join(reportsDir, f), 'utf8')).join('\n');
   check('V1 !privat schaltet ein, antwortet als Antwort auf die Nachricht', replies().length === 1 && /Privatmodus an/.test(replies()[0].message) && !!replies()[0].reply_parent_message_id, JSON.stringify(replies()));
   check('V2 ID mit Zeitpunkt gespeichert', fs.existsSync(optoutFile) && !!JSON.parse(fs.readFileSync(optoutFile, 'utf8')).z1);
@@ -692,12 +692,24 @@ async function privat() {
   check('V9 Geteilter Chat aus fremdem Kanal: ignoriert', replies().length === 1 && !JSON.parse(fs.readFileSync(optoutFile, 'utf8')).z9);
 
   await sleep(10100);   // bewusst fest: Abklingzeit von !privat, 10 s je Zuschauer (echte Zeit)
+  // Log je Stream (Issue #238): Der Mitschnitt läuft lokal, nicht bei den Berichten, und kennt den Namen nicht
+  const localDir = require('../core/config').STREAM_LOG_LOCAL_DIR;
+  const local = fs.existsSync(localDir) ? fs.readdirSync(localDir).map(f => fs.readFileSync(path.join(localDir, f), 'utf8')).join('\n') : '';
+  check('V12 Mitschnitt des laufenden Streams: außerhalb des Arbeitsordners, !privat ohne Namen', !localDir.startsWith(workDir) && /Anonymer Zuschauer hat den Privatmodus eingeschaltet/.test(local) && !/anna/i.test(local), local.slice(-600));
   await chat('anna', 'z1', '!privat');
   await chat('anna', 'z1');
   st = await stream();
   r = await request('/api/privacy/optouts');
   check('V10 Zweites !privat schaltet aus und sagt es', replies().length === 2 && /Privatmodus aus/.test(replies()[1].message) && !JSON.parse(fs.readFileSync(optoutFile, 'utf8')).z1 && r.body === '{"userIds":[]}', r.body);
   check('V11 Danach wieder mit Namen, frühere Einträge bleiben anonym', st.top_chatters.some(c => c.name === 'anna' && c.count === 1) && st.top_chatters.some(c => c.name === 'anonymer Schlaumeier'), JSON.stringify(st.top_chatters));
+
+  await send('channel.raid', { from_broadcaster_user_id: '4711', from_broadcaster_user_login: 'testkanal', to_broadcaster_user_id: '88', to_broadcaster_user_login: 'freund', viewers: 5 });
+  const reportId = (await stream()).report_id;
+  const logFile = path.join(reportsDir, `${reportId}.log`);
+  for (let i = 0; i < 80 && !fs.existsSync(logFile); i++) await sleep(100);   // Takt des Stream-Logs: 5 s (echte Zeit)
+  check('V13 Nach dem Raid liegt das Log beim Bericht', fs.existsSync(logFile) && fs.readFileSync(logFile, 'utf8').includes(`Bericht gespeichert: ${reportId}`), fs.readdirSync(reportsDir).join(','));
+  r = await request(`/api/admin/reports/${reportId}`);
+  check('V14 Der Bericht in der Webkonsole bleibt der Text, nicht das Log', r.status === 200 && !r.body.includes('Server-Log zum Stream'), String(r.status));
 }
 
 // Zuschauerzahl (ADR 0023): Der Server fragt Twitch, Widgets bekommen nur den letzten Stand
@@ -1390,6 +1402,7 @@ async function ohneTokens() {
 
   console.log = realLog;
   for (const x of results) realLog(`${x.ok ? 'OK  ' : 'FAIL'} ${x.name}${x.ok ? '' : '  -> ' + x.info}`);
+  fs.rmSync(require('../core/config').STREAM_LOG_LOCAL_DIR, { recursive: true, force: true });   // Mitschnitt dieses Arbeitsordners
   process.chdir(os.tmpdir());
   fs.rmSync(workDir, { recursive: true, force: true });
   realExit(results.every(x => x.ok) ? 0 : 1);

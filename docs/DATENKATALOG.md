@@ -48,6 +48,8 @@ Spalte „Heute“: aktuelles Verhalten. Spalte „Künftig“: entschieden in A
 | `stream_stats.json` | `chatters` {ID: Name, Anzahl} (max. 1000; bei `!privat` unter `anon-N` ohne ID und Namen), `bettors` {ID: Name, Reingewinn, Auszahlung, Einsatz, Wetten} der Top-Tipper aus aufgelösten Wetten (max. 1000, `!privat` ebenso unter `anon-N`; Glückspilz, Spec `wetten-abstimmungen.md`, Schritt 4), `bet_ids` (gezählte Wett-IDs), `stream_ids`; sonst Summen und der Zuschauerverlauf je Minute (ohne Personenbezug, ADR 0023) | laufender Stream: verschiedene Chatter, aktivste Chatter, Glückspilz (Webkonsole, `GET /api/stream/lucky`) | F | bis zum nächsten Streambeginn | unverändert (wird ohnehin überschrieben) |
 | `stream_reports/<ID>.json` | `state.chatters` {ID: Name, Anzahl} (bis 1000), `state.bettors` {ID: Name, Reingewinn, …} (bis 1000), dazu Summen | Bericht je Stream, Gesamtsumme | V + S | unbegrenzt | Summen unbegrenzt; Chatter und Tipper mit Namen nach Aktivität, danach `archivierterNutzer<Nummer>` |
 | `stream_reports/<ID>.txt` | Top 10 Chatter mit Anzahl, Glückspilz des Abends mit Reingewinn | lesbarer Bericht, Abschlussanzeige | V | unbegrenzt | wie die `.json` |
+| `stream_reports/<ID>.log` | alle Zeilen des Live-Logs zum Stream: Namen (Follows, Subs, Raids, Befehle), Twitch-IDs, BdU-Fragetexte, Widget-Protokollzeilen; Secrets werden entfernt | Fehlersuche und Auswertung nach dem Stream (#238) | D | 3 Monate, dann löscht der Server die Datei; höchstens 5 MB; `!privat`: Name durch „Anonymer Zuschauer“ ersetzt, ID und eigene BdU-Fragen entfernt, auch rückwirkend | unverändert |
+| Mitschnitt `twitch-companion-<Kennung>/<Startzeit>.log` im Temp-Ordner des Benutzers, nicht im Projektordner | wie `stream_reports/<ID>.log` | dieselben Zeilen während des Streams, damit OneDrive die wachsende Datei nicht ständig hochlädt | D | bis 5 min nach dem Stream-Abschluss bzw. bis zum nächsten Start | unverändert |
 | `privacy_optouts.json` | User-ID → Zeitpunkt des `!privat` | Zuschauer anonymisiert zählen, Widgets informieren (ADR 0022) | V | bis zum Ausschalten per `!privat` | unverändert (die Liste muss bestehen, solange der Wunsch gilt) |
 | `error_log.json` | `text` kann Namen enthalten (z. B. fehlgeschlagener Shoutout); Secrets werden entfernt | Fehlersuche über Neustarts | D | 1000 Einträge, ohne Zeitgrenze | 30 Tage, höchstens 5000 Einträge (#208) |
 | `subgoal_cache.json`, `effect_mode.json`, `modules.json`, `chat_senders.json` (Absender je Chat-Funktion), `chat_results.json` (Ergebniszeilen an/aus) | keine | Betrieb | E | – | unverändert |
@@ -66,8 +68,8 @@ Spalte „Heute“: aktuelles Verhalten. Spalte „Künftig“: entschieden in A
 | `uboatLastAnswerByUser` | Login | Abklingzeit je Nutzer | Abklingzeit |
 | `raidQueue` | Raider-ID, Name | Begrüßungen nacheinander | bis verarbeitet |
 | RimWorld-Stand (Stream-Kartei, Stufe 2) | letzter Stand der Kolonie von der Mod: Figuren mit Namen im Spiel und Spieldaten, bei Figuren von Zuschauern deren Twitch-ID (`linkedUserId`) | Figuren von `!privat`-Zuschauern ausblenden, bei `!privat` sofort neu veröffentlichen (Spec `stream-kartei.md`, „Stufe 2“) | bis zum nächsten Stand der Mod, bis Neustart; keine Datei |
-| `karteiPrivacyNames` (Stream-Kartei) | Twitch-ID, Login, Anzeigename der Zuschauer mit `!privat` | deren Figuren auf der Website ausblenden, `uboat map` sperren (ADR 0026) | 1 h je Eintrag, bis Neustart |
-| Live-Log-Puffer (1000 Zeilen) und Konsole | Namen, BdU-Fragetexte, Befehle, Widget-Protokollzeilen (z. B. `Tipper_…` aus dem Wetten-Widget, Issue #44) | Beobachten im Stream | bis Neustart |
+| `karteiPrivacyNames` (Stream-Kartei) | Twitch-ID, Login, Anzeigename der Zuschauer mit `!privat` | deren Figuren auf der Website ausblenden, `uboat map` sperren (ADR 0026), Namen im Log je Stream ersetzen (#238) | 1 h je Eintrag, bis Neustart |
+| Live-Log-Puffer (1000 Zeilen) und Konsole | Namen, BdU-Fragetexte, Befehle, Widget-Protokollzeilen (z. B. `Tipper_…` aus dem Wetten-Widget, Issue #44) | Beobachten im Stream; während eines Streams auch als Datei, siehe `stream_reports/<ID>.log` | bis Neustart |
 
 ## 4. Weitergaben
 
@@ -87,6 +89,7 @@ Spalte „Heute“: aktuelles Verhalten. Spalte „Künftig“: entschieden in A
 Entschieden vom Nutzer (13.11.2026):
 - **Statistik:** Wer `!privat` schreibt, wird als „anonymer Schlaumeier“ anonymisiert mitgezählt, ohne ID und Namen. Summen und „verschiedene Chatter“ bleiben richtig.
 - **Rückwirkend:** Frühere Einträge im laufenden Stream und in allen Berichten werden anonymisiert.
+- **Log je Stream** (Nutzer, 31.12.2026, #238): Die Zeilen bleiben, statt des Namens steht dort „Anonymer Zuschauer“; die Texte seiner `!BdU`-Fragen entfallen. Auch rückwirkend.
 - **Widerruf:** derselbe Befehl. Die Antwort im Chat sagt jeweils, ob der Modus an- oder ausgeschaltet wurde. Frühere Einträge bleiben anonym.
 - **Widgets:** `GET /api/privacy/optouts` → `{userIds: [...]}`, nur lokal. Widgets lassen die Zuschauer selbst weg.
 - **Raid-Begrüßung** nennt Raider und Rang weiterhin.
