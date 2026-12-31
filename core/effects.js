@@ -37,9 +37,21 @@ function createEffects(ctx) {
   let saveTimer = null;   // läuft, solange ungespeicherte Einträge warten
   let stopped = false;    // nach stop(): jeder neue Eintrag sofort in die Datei, kein Timer mehr
 
+  let saveFailed = false; // letzter Schreibversuch gescheitert
+
+  // Läuft im Timer und beim Beenden: Ein Schreibfehler (z. B. Datei gesperrt) darf den Server nicht beenden und das Beenden nicht
+  // aufhalten (Issue #237). Die Einträge bleiben im Arbeitsspeicher, der nächste Versuch folgt nach EVENTLOG_SAVE_INTERVAL_MS.
   function saveEventLog() {
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-    ctx.writeJson(c.EVENTLOG_FILE, entries);
+    try {
+      ctx.writeJson(c.EVENTLOG_FILE, entries);
+      if (saveFailed) ctx.logIfChanged('event-log-write', `[Event-Log] ${c.EVENTLOG_FILE} wieder gespeichert`);
+      saveFailed = false;
+    } catch (err) {
+      saveFailed = true;
+      ctx.logIfChanged('event-log-write', `[Event-Log] ${c.EVENTLOG_FILE} konnte nicht geschrieben werden: ${err.message}`, 'error');
+      if (!stopped) saveTimer = setTimeout(saveEventLog, c.EVENTLOG_SAVE_INTERVAL_MS);
+    }
   }
 
   const eventLog = () => entries.slice();

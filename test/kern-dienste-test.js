@@ -130,6 +130,39 @@ function makeEffects(extra = {}) {
       pending === 1 && afterStop === 2 && writes.length === 3 && reloaded === 'a,b,c,d,e', JSON.stringify({ pending, afterStop, writes, reloaded }));
   }
 
+  {
+    // Schreibfehler bei events.json, z. B. Datei gesperrt (Issue #237): Der Timer darf den Server nicht beenden, nichts geht verloren
+    const SAVE = 60, file = 'events-gesperrt.json';
+    const uncaught = []; const onUncaught = err => uncaught.push(err.message);
+    process.on('uncaughtException', onUncaught);
+    let locked = true, attempts = 0;
+    const writeJson = (f, data) => { if (f === file) { attempts += 1; if (locked) throw new Error('EBUSY: gesperrt'); } writeJsonAtomic(f, data); };
+    const cfg = { EVENTLOG_FILE: file, EVENTLOG_SAVE_INTERVAL_MS: SAVE, EVENTLOG_MAX_ENTRIES: 200 };
+    const { effects, sent, changed } = makeEffects({ ctx: { config: { ...fast, ...cfg }, writeJson } });
+    const reports = () => changed.filter(l => l.startsWith('event-log-write:'));
+    effects.schedule('a', {});
+    await waitFor(() => attempts >= 3);
+    const whileLocked = { attempts, uncaught: uncaught.length, exists: fs.existsSync(file), inMemory: effects.eventLog().length, texts: new Set(reports()).size };
+    locked = false;
+    effects.schedule('b', {});
+    await waitFor(() => sent.length === 2 && fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8')).length === 2);
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8')).map(e => e.type).join();
+    check('K17 Schreibfehler bei events.json: kein Absturz, gemeldet mit gleichem Text, neuer Versuch schreibt alles nach',
+      whileLocked.attempts >= 3 && whileLocked.uncaught === 0 && !whileLocked.exists && whileLocked.inMemory === 1 && whileLocked.texts === 1
+      && reports()[0].includes('EBUSY') && saved === 'a,b' && reports().at(-1).includes('wieder gespeichert'), JSON.stringify({ whileLocked, saved, changed, uncaught }));
+
+    locked = true;
+    effects.schedule('c', {});
+    await waitFor(() => sent.length === 3);
+    let stopThrew = false;
+    try { effects.stop(); } catch { stopThrew = true; }
+    const afterStop = attempts;
+    await new Promise(r => setTimeout(r, SAVE * 3));   // es geschieht nichts: nach stop() kein neuer Versuch über den Timer
+    check('K18 stop() scheitert nicht am Schreibfehler und hinterlässt keinen Timer', !stopThrew && attempts === afterStop && uncaught.length === 0,
+      JSON.stringify({ stopThrew, afterStop, attempts, uncaught }));
+    process.off('uncaughtException', onUncaught);
+  }
+
   // ── Statistik ──
   {
     const on = createStatsService({ config: { ...config, STREAM_TICK_MS: 60 * 60 * 1000 }, writeJson: writeJsonAtomic, writeText: writeTextAtomic, isPrivate: () => false, anonName: 'anonym' });
