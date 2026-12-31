@@ -14,6 +14,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 - Stream-Kartei: Beschreibungen der Fähigkeiten und Charakterzüge aus dem Spiel, `skillDescriptions` und `traitDescriptions` in `uboat/crew.json` (Issue #225, Spec `stream-kartei.md`).
 - Stream-Kartei: `modsSavedAt` in `uboat/crew.json` nennt den Spielstand, aus dem die Mod-Liste stammt (Issue #215, Spec `stream-kartei.md`, „Aktive Mods“). Gibt ein Spielstand keine sichere Liste her, gilt die letzte sicher gelesene derselben Kampagne; Log und `uboat show` nennen den Grund.
 
+### Changed
+- Wer `!privat` nutzt, heißt überall „Anonymer Zuschauer“ statt „anonymer Schlaumeier“ (Nutzer, 31.12.2026: das alte Wort kann abwertend klingen; ADR 0022, Nachtrag). Betrifft Statistik, Berichte, `/api/stream/lucky`, die Antwort auf `!privat` und die Ergebniszeile der Wette („ein anonymer Zuschauer“). Schon gespeicherte Einträge werden nicht umgeschrieben. Wetten-Widget, CoinFlip und RimWorld-Mod haben eigene Texte.
+
 ### Documentation
 - `/token` hat jetzt eine Spec (`docs/specs/token-ausgabe.md`). Vereinbart, noch nicht umgesetzt (Issue #57, ADR 0029): Der Server gibt den Twitch-Token standardmäßig nicht mehr an Widgets aus, mit Notschalter in der Webkonsole. Neue Widgets verwenden `/token` nicht mehr.
 - UBOAT: Die Spieltexte fehlen, solange das Spiel geschlossen ist, weil die Mod „Auto Clearing Cache“ sie nach jedem Spielende löscht (Spec `uboat-personalakte.md`, `modules/uboat/AGENTS.md`). Bisher hieß es, das Spiel lösche sie beim Start.

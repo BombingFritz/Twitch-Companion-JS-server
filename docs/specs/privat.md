@@ -8,7 +8,7 @@ Stand: 16.12.2026. Beschreibt das heutige Verhalten nach [ADR 0022](../adr/0022-
 - Abklingzeit 10 s je Zuschauer (`PRIVACY_COMMAND_COOLDOWN_MS`). Ein zweites `!privat` innerhalb dieser Zeit bleibt ohne Wirkung und ohne Antwort; im Log steht „ignoriert – kurz zuvor schon umgeschaltet“.
 - Nachrichten aus fremden Kanälen im geteilten Chat werden nicht beachtet.
 - Antwort als Antwort auf die Nachricht. Absender nach Chat-Funktion `privacy` (Vorgabe Broadcaster, umstellbar, Spec [bot-account.md](bot-account.md)):
-  - an: „Privatmodus an: In der Stream-Statistik erscheinst du ab jetzt und rückwirkend nur noch als „anonymer Schlaumeier“. Mit !privat schaltest du ihn wieder aus.“
+  - an: „Privatmodus an: In der Stream-Statistik erscheinst du ab jetzt und rückwirkend nur noch als „Anonymer Zuschauer“. Mit !privat schaltest du ihn wieder aus.“
   - aus: „Privatmodus aus: In der Stream-Statistik erscheinst du ab jetzt wieder mit Namen. Frühere Einträge bleiben anonym. Mit !privat schaltest du ihn wieder ein.“
 
 ## Wirkung

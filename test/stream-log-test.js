@@ -43,7 +43,7 @@ function run({ config: extra = {}, privateIds = [], twitchUsers = null, appendTe
     twitchApi: { get: async url => { requests.push(url); if (!users.list) throw new Error('nicht erreichbar'); return { data: { data: users.list } }; } } } });
   privacyNames.listenTo(events);
   let tick = null, cleared = 0;
-  const streamLog = createStreamLog({ config: c, log, stats, writeText: writeTextAtomic, appendText, privacyNames, personalTexts: [BDU_QUESTION_LOG], now: () => Date.now() + offset });
+  const streamLog = createStreamLog({ config: c, log, stats, writeText: writeTextAtomic, appendText, privacyNames, anonName: 'Anonymer Zuschauer', personalTexts: [BDU_QUESTION_LOG], now: () => Date.now() + offset });
   streamLog.listenTo(events);
   const withFakeTimer = fn => {
     global.setInterval = f => { tick = f; return { nachgebildet: true }; };

@@ -33,7 +33,7 @@ function monthsBefore(now, months) {
 
 // ctx: config (STREAM_LOG_*), log (core/log.js: buffer, onLine, logIfChanged), stats (session.snapshot, reports), appendText,
 //      writeText (core/store.js), privacyNames (core/privacy-names.js: privateNames, knownNames),
-//      personalTexts (Zeilenmuster der Module mit freiem Text eines Zuschauers), now (nur Tests)
+//      anonName (Name für !privat-Zuschauer), personalTexts (Zeilenmuster der Module mit freiem Text eines Zuschauers), now (nur Tests)
 function createStreamLog(ctx) {
   const c = ctx.config;
   const { reports, session } = ctx.stats;
@@ -50,7 +50,7 @@ function createStreamLog(ctx) {
   const localFile = startedAt => path.join(c.STREAM_LOG_LOCAL_DIR, `${Date.parse(startedAt)}.log`);
   const localFiles = () => (fs.existsSync(c.STREAM_LOG_LOCAL_DIR) ? fs.readdirSync(c.STREAM_LOG_LOCAL_DIR).filter(n => /^\d+\.log$/.test(n)) : []);
   const reportIdOf = startedMs => (reports.list().find(r => Date.parse(r.started_at) === startedMs) || {}).id || null;
-  const clean = (text, people) => anonymizeLogText(text, people, c.STREAM_LOG_ANON_NAME, ctx.personalTexts);
+  const clean = (text, people) => anonymizeLogText(text, people, ctx.anonName, ctx.personalTexts);
 
   ctx.log.onLine(entry => {
     if (!active) return;

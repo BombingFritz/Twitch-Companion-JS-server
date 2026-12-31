@@ -49,7 +49,7 @@ function createStatsModule(ctx) {
     });
 
     // Glückspilz des Abends (Spec wetten-abstimmungen.md, Schritt 4): Stand des erfassten Streams, ohne Twitch-Anfrage.
-    // Nur Namen und Punkte, keine IDs; !privat erscheint als „anonymer Schlaumeier“.
+    // Nur Namen und Punkte, keine IDs; !privat erscheint als „Anonymer Zuschauer“.
     app.get(STREAM_LUCKY_PATH, (req, res) => {
       const s = session.snapshot();
       res.json({

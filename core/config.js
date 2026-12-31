@@ -115,7 +115,6 @@ module.exports = {
   STREAM_LOG_MAX_BYTES: 5 * 1024 * 1024,       // Obergrenze je Stream, falls eine Fehlerschleife das Log flutet
   STREAM_LOG_MAX_PENDING: 20000,               // so viele Zeilen warten höchstens im Arbeitsspeicher
   STREAM_LOG_NAMES_RETRY_MS: 60 * 1000,        // Namen der !privat-Zuschauer höchstens so oft bei Twitch erfragen
-  STREAM_LOG_ANON_NAME: 'Anonymer Zuschauer',  // !privat im Log (Nutzer, 31.12.2026)
 
   // Effekte (core/effects.js; Home Assistant nur über diesen Dienst, Payload {type, count, meta, timestamp})
   EVENTLOG_FILE: './events.json',              // letzte ausgelöste Effekte (Webkonsole, Konsole "events")

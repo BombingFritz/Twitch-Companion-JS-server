@@ -12,7 +12,7 @@ const { createStatsModule } = require('../../modules/stats');
   const { check, waitFor } = h;
   const config = require('../../core/config');   // nach createHarness: Arbeitsverzeichnis des Tests
   const stats = createStatsService({ config: { ...config, STATS_ENABLED: true }, writeJson: writeJsonAtomic, writeText: writeTextAtomic,
-    isPrivate: id => h.state.isPrivateUser(id), anonName: 'anonymer Schlaumeier' });
+    isPrivate: id => h.state.isPrivateUser(id), anonName: 'Anonymer Zuschauer' });
   const metric = key => (stats.snapshot().stream.metrics.find(m => m.key === key) || {}).value;
   const newStreams = [];
   h.events.on('stream.new', 'test', () => newStreams.push(Date.now()));

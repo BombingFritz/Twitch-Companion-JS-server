@@ -312,6 +312,7 @@ const streamLog = createStreamLog({
   writeText: writeTextAtomic,
   appendText: appendTextFile,
   privacyNames,
+  anonName: PRIVACY_ANON_NAME,
   personalTexts: [BDU_QUESTION_LOG],
 });
 streamLog.listenTo(events);

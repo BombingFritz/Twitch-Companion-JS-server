@@ -675,8 +675,8 @@ async function privat() {
   const reportText = reportFiles.map(f => fs.readFileSync(path.join(reportsDir, f), 'utf8')).join('\n');
   check('V1 !privat schaltet ein, antwortet als Antwort auf die Nachricht', replies().length === 1 && /Privatmodus an/.test(replies()[0].message) && !!replies()[0].reply_parent_message_id, JSON.stringify(replies()));
   check('V2 ID mit Zeitpunkt gespeichert', fs.existsSync(optoutFile) && !!JSON.parse(fs.readFileSync(optoutFile, 'utf8')).z1);
-  check('V3 Laufender Stream: kein Name mehr, anonym mitgezählt', !st.top_chatters.some(c => c.name === 'anna') && st.top_chatters.some(c => c.name === 'anonymer Schlaumeier' && c.count === 2), JSON.stringify(st.top_chatters));
-  check('V4 Berichte rückwirkend anonymisiert (.json und .txt)', reportFiles.length === 2 && !/anna/.test(reportText) && reportText.includes('anonymer Schlaumeier') && reportText.includes('bert'), reportFiles.join(','));
+  check('V3 Laufender Stream: kein Name mehr, anonym mitgezählt', !st.top_chatters.some(c => c.name === 'anna') && st.top_chatters.some(c => c.name === 'Anonymer Zuschauer' && c.count === 2), JSON.stringify(st.top_chatters));
+  check('V4 Berichte rückwirkend anonymisiert (.json und .txt)', reportFiles.length === 2 && !/anna/.test(reportText) && reportText.includes('Anonymer Zuschauer') && reportText.includes('bert'), reportFiles.join(','));
   check('V4b stream_stats.json ohne Namen', !fs.readFileSync(path.join(workDir, 'stream_stats.json'), 'utf8').includes('anna'));
 
   let r = await request('/api/privacy/optouts');
@@ -701,7 +701,7 @@ async function privat() {
   st = await stream();
   r = await request('/api/privacy/optouts');
   check('V10 Zweites !privat schaltet aus und sagt es', replies().length === 2 && /Privatmodus aus/.test(replies()[1].message) && !JSON.parse(fs.readFileSync(optoutFile, 'utf8')).z1 && r.body === '{"userIds":[]}', r.body);
-  check('V11 Danach wieder mit Namen, frühere Einträge bleiben anonym', st.top_chatters.some(c => c.name === 'anna' && c.count === 1) && st.top_chatters.some(c => c.name === 'anonymer Schlaumeier'), JSON.stringify(st.top_chatters));
+  check('V11 Danach wieder mit Namen, frühere Einträge bleiben anonym', st.top_chatters.some(c => c.name === 'anna' && c.count === 1) && st.top_chatters.some(c => c.name === 'Anonymer Zuschauer'), JSON.stringify(st.top_chatters));
 
   await send('channel.raid', { from_broadcaster_user_id: '4711', from_broadcaster_user_login: 'testkanal', to_broadcaster_user_id: '88', to_broadcaster_user_login: 'freund', viewers: 5 });
   const reportId = (await stream()).report_id;
@@ -1225,7 +1225,7 @@ async function ergebnis() {
   await chat('kaleun_kalle', '7', '!privat');
   w = wette('w4'); await w.begin(); await w.end(); await waitFor(() => lines(/Vorhersage/).length > 1);
   got = lines(/Vorhersage/);
-  check('E9 !privat: größter Gewinner als „ein anonymer Schlaumeier“', got.length === 2 && got[1].message.includes('räumt ein anonymer Schlaumeier 26.905 Kanalpunkte ab.') && !got[1].message.includes('Kaleun'), JSON.stringify(got[1]));
+  check('E9 !privat: größter Gewinner als „ein anonymer Zuschauer“', got.length === 2 && got[1].message.includes('räumt ein anonymer Zuschauer 26.905 Kanalpunkte ab.') && !got[1].message.includes('Kaleun'), JSON.stringify(got[1]));
 
   // Abstimmung
   await set({ line: 'poll', enabled: true });

@@ -1,11 +1,11 @@
 // Modul !privat (ADR 0022): Zuschauer schalten selbst um, ob sie in der Statistik mit Namen erscheinen.
 // An: bisherige Einträge im laufenden Stream und in allen Berichten werden anonymisiert,
-// neue Nachrichten zählen als „anonymer Schlaumeier“. Aus: ab jetzt wieder mit Namen.
+// neue Nachrichten zählen als „Anonymer Zuschauer“. Aus: ab jetzt wieder mit Namen.
 // Die Liste selbst liegt in core/state.js (privacy_optouts.json), weil viele Bereiche sie lesen. Umgezogen nach ADR 0027, Schritt 4.
 'use strict';
 
 const PRIVACY_COMMAND = '!privat';
-const PRIVACY_ANON_NAME = 'anonymer Schlaumeier';   // auch für die Statistik (core/stats.js), server.js gibt ihn dort mit
+const PRIVACY_ANON_NAME = 'Anonymer Zuschauer';   // auch für Statistik (core/stats.js) und Stream-Log (core/stream-log.js), server.js gibt ihn dort mit
 const PRIVACY_COMMAND_COOLDOWN_MS = 10 * 1000;     // je Zuschauer, gegen versehentliches Doppelt-Umschalten
 const PRIVACY_OPTOUTS_PATH = '/api/privacy/optouts';
 const PRIVACY_TEXT_ON = `Privatmodus an: In der Stream-Statistik erscheinst du ab jetzt und rückwirkend nur noch als „${PRIVACY_ANON_NAME}“. Mit ${PRIVACY_COMMAND} schaltest du ihn wieder aus.`;

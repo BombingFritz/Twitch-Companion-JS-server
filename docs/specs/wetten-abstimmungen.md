@@ -104,7 +104,7 @@ Vereinbart (Nutzer, 14.11.2026). 3a (Absender) ist umgesetzt in PR #67, 3b (Erge
   - „Die Vorhersage ist beendet! »Ja« gewinnt mit einer Quote von 2,69. Als größter Gewinner räumt Kaleun_Kalle 26.905 Kanalpunkte ab.“
   - Quote = Topf ÷ Punkte des Siegers, Format wie die Kurstafel.
   - Größter Gewinner ist der Top-Tipper des Siegers mit dem höchsten `channelPointsWon`; ist der Wert 0, gilt Einsatz × Quote.
-  - Steht er auf der `!privat`-Liste, heißt er „ein anonymer Schlaumeier“; es rückt niemand nach.
+  - Steht er auf der `!privat`-Liste, heißt er „ein anonymer Zuschauer“; es rückt niemand nach.
   - Ohne Top-Tipper entfällt der zweite Satz. Hat niemand auf den Sieger gesetzt: „… »X« gewinnt. Niemand hatte darauf gesetzt.“
   - Bei Abbruch gibt es keine Zeile.
   - Anders als im Widget kennt der Server nur die `!privat`-Liste, nicht die Einstellung `PRIVATE_USERS` des Widgets.
@@ -155,7 +155,7 @@ Vereinbart (Nutzer, 14.11.2026); im Branch `feature/glueckspilz`.
 - **Gespeichert** in `stream_stats.json` und im Bericht:
   - `bettors` {Twitch-ID: {name, net, won, used, bets}}, höchstens `maxBettors` (1000)
   - `bet_ids` gegen doppelt gezählte Enden
-- **`!privat`** wie bei den Chattern (ADR 0022): Eintrag unter `anon-N` mit „anonymer Schlaumeier“, die Zahlen bleiben. Beim Einschalten werden auch frühere Einträge in `stream_stats.json` und allen Berichten umgeschrieben.
+- **`!privat`** wie bei den Chattern (ADR 0022): Eintrag unter `anon-N` mit „Anonymer Zuschauer“, die Zahlen bleiben. Beim Einschalten werden auch frühere Einträge in `stream_stats.json` und allen Berichten umgeschrieben.
 - **Bericht** (`.txt`): „Glückspilz des Abends: Kalle mit +12.345 Kanalpunkten Reingewinn aus 3 Wetten“.
   - Gleichstand: „Anna und Bert mit je +100 …“.
   - Niemand im Plus: „keiner, unterm Strich lag niemand im Plus“.
