@@ -241,7 +241,7 @@ check('B10 Älterer abgeschlossener Stand ohne Bericht wird einmal archiviert', 
 // !privat (ADR 0022)
 {
   const privat = new Set();
-  const p = setup({ isPrivate: id => privat.has(id), anonName: 'anonymer Schlaumeier' });
+  const p = setup({ isPrivate: id => privat.has(id), anonName: 'Anonymer Zuschauer' });
   p.session.onOnline({ id: 's1' });
   p.session.noteChatter('u1', 'Anna');
   p.session.noteChatter('u1', 'Anna');
@@ -250,7 +250,7 @@ check('B10 Älterer abgeschlossener Stand ohne Bericht wird einmal archiviert', 
   const savesBefore = p.saves.length;
   const moved = p.session.anonymize('u1');
   let chatters = p.file.data.chatters;
-  check('P1 Anonymisieren verschiebt den Eintrag ohne ID und Namen und speichert sofort', moved === true && !('u1' in chatters) && chatters['anon-1'].name === 'anonymer Schlaumeier'
+  check('P1 Anonymisieren verschiebt den Eintrag ohne ID und Namen und speichert sofort', moved === true && !('u1' in chatters) && chatters['anon-1'].name === 'Anonymer Zuschauer'
     && chatters['anon-1'].count === 2 && p.saves.length === savesBefore + 1 && !JSON.stringify(p.file.data).includes('Anna'), JSON.stringify(chatters));
   p.session.noteChatter('u1', 'Anna');
   p.session.flush();
@@ -261,7 +261,7 @@ check('B10 Älterer abgeschlossener Stand ohne Bericht wird einmal archiviert', 
   p.session.flush();
   chatters = p.file.data.chatters;
   check('P3 Neue private Chatter bekommen einen eigenen anonymen Eintrag', chatters['anon-2'].count === 1 && !JSON.stringify(chatters).includes('Cora') && snap(p.session).unique_chatters === 3, JSON.stringify(chatters));
-  check('P4 Top-Liste zeigt den anonymen Namen', snap(p.session).top_chatters[0].name === 'anonymer Schlaumeier', JSON.stringify(snap(p.session).top_chatters));
+  check('P4 Top-Liste zeigt den anonymen Namen', snap(p.session).top_chatters[0].name === 'Anonymer Zuschauer', JSON.stringify(snap(p.session).top_chatters));
   check('P5 Ohne Eintrag nichts zu tun', p.session.anonymize('u9') === false && p.session.anonymize('anon-1') === false);
   privat.delete('u1');
   p.session.noteChatter('u1', 'Anna');
@@ -296,7 +296,7 @@ check('B10 Älterer abgeschlossener Stand ohne Bericht wird einmal archiviert', 
 // Glückspilz des Abends (Spec wetten-abstimmungen.md, Schritt 4): Reingewinn = Auszahlungen minus alle Einsätze
 {
   const priv = new Set();
-  const g = setup({ isPrivate: id => priv.has(id), anonName: 'anonymer Schlaumeier' });
+  const g = setup({ isPrivate: id => priv.has(id), anonName: 'Anonymer Zuschauer' });
   const tp = (id, name, used, won) => ({ user_id: id, user_login: name.toLowerCase(), user_name: name, channel_points_used: used, channel_points_won: won });
   // Topf 1.000: Ja 400 (gewinnt, Quote 2,5), Nein 600
   const bet = (id, over = {}) => ({ id, status: 'resolved', winning_outcome_id: 'ja', outcomes: [
@@ -330,10 +330,10 @@ check('B10 Älterer abgeschlossener Stand ohne Bericht wird einmal archiviert', 
   ] });
   check('G8 Gleichstand: alle mit dem höchsten Reingewinn', JSON.stringify(snap(g.session).lucky_bettors.map(x => x.name).sort()) === '["Anna","Bert"]' && snap(g.session).lucky_bettors.every(x => x.net === 450));
   priv.add('2');
-  check('G9 !privat: bisheriger Eintrag anonymisiert, Zahlen bleiben', g.session.anonymize('2') === true && snap(g.session).lucky_bettors.some(x => x.name === 'anonymer Schlaumeier' && x.net === 450) && !JSON.stringify(g.file.data.bettors).includes('Bert'), JSON.stringify(g.file.data.bettors));
+  check('G9 !privat: bisheriger Eintrag anonymisiert, Zahlen bleiben', g.session.anonymize('2') === true && snap(g.session).lucky_bettors.some(x => x.name === 'Anonymer Zuschauer' && x.net === 450) && !JSON.stringify(g.file.data.bettors).includes('Bert'), JSON.stringify(g.file.data.bettors));
   g.session.notePrediction({ id: 'w5', status: 'resolved', winning_outcome_id: 'a', outcomes: [{ id: 'a', channel_points: 10, top_predictors: [tp('2', 'Bert', 10, 10)] }] });
   g.session.flush();
-  check('G10 !privat danach: weiter unter dem anonymen Eintrag, ohne Namen', !JSON.stringify(g.file.data.bettors).includes('Bert') && Object.values(g.file.data.bettors).filter(x => x.name === 'anonymer Schlaumeier').length === 1 && Object.values(g.file.data.bettors).find(x => x.name === 'anonymer Schlaumeier').bets === 3, JSON.stringify(g.file.data.bettors));
+  check('G10 !privat danach: weiter unter dem anonymen Eintrag, ohne Namen', !JSON.stringify(g.file.data.bettors).includes('Bert') && Object.values(g.file.data.bettors).filter(x => x.name === 'Anonymer Zuschauer').length === 1 && Object.values(g.file.data.bettors).find(x => x.name === 'Anonymer Zuschauer').bets === 3, JSON.stringify(g.file.data.bettors));
   const loss = setup();
   loss.session.onOnline({ id: 's2', startedAt: new Date(START).toISOString() });
   loss.session.notePrediction({ id: 'v1', status: 'resolved', winning_outcome_id: 'a', outcomes: [{ id: 'a', channel_points: 100, top_predictors: [tp('9', 'Ida', 100, 100)] }, { id: 'b', channel_points: 50, top_predictors: [tp('8', 'Jo', 50, 0)] }] });

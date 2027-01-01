@@ -54,7 +54,7 @@ const { createPredictionsModule } = require('../../modules/predictions');
   await waitFor(() => h.calls.chat.length === 1);
   check('P6 Ergebniszeile der Wette: Quote, größter Gewinner anonym (!privat), Funktion prediction',
     h.calls.chat.length === 1 && h.calls.chat[0].feature === 'prediction' && h.calls.chat[0].replyTo === null
-    && h.calls.chat[0].text === 'Die Vorhersage ist beendet! »Ja« gewinnt mit einer Quote von 1,33. Als größter Gewinner räumt ein anonymer Schlaumeier 266 Kanalpunkte ab.'
+    && h.calls.chat[0].text === 'Die Vorhersage ist beendet! »Ja« gewinnt mit einer Quote von 1,33. Als größter Gewinner räumt ein anonymer Zuschauer 266 Kanalpunkte ab.'
     && h.logs.some(l => l.startsWith('[Wette] Ergebniszeile gesendet: Die Vorhersage ist beendet!')), h.calls.chat);
   await a.eventsub('channel.prediction.end', end);
   await a.eventsub('channel.prediction.begin', { id: 'w2', title: 'Abgesagt?', started_at: iso(t0 + 100000), outcomes: outcomes(false), locks_at: iso(t0 + 160000) });

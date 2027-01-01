@@ -27,12 +27,18 @@ function createPrivacyNames(ctx) {
           for (const id of chunk) { const u = found.get(id); remember(id, u ? u.login : null, u ? u.display_name : null); }   // gelöschte Konten: ohne Namen
         }
       } catch (err) {
-        // Text wie bisher; nur die Stream-Kartei fragt so nach allen Namen
-        ctx.logIfChanged('kartei-privacy', `[Kartei] Namen der !privat-Zuschauer nicht abrufbar: ${err.response?.data?.message || err.message}`, 'warn');
+        // Stream-Kartei und Stream-Log fragen so nach allen Namen
+        ctx.logIfChanged('privacy-names', `[Privat] Namen der !privat-Zuschauer nicht abrufbar: ${err.response?.data?.message || err.message}`, 'warn');
         return null;
       }
     }
     return ids.map(id => names.get(id)).filter(Boolean);
+  }
+
+  // Dasselbe ohne Anfrage, mit ID; null, solange ein Name noch nie abgerufen wurde (core/stream-log.js)
+  function knownNames() {
+    const ids = ctx.state.privateUserIds();
+    return ids.every(id => names.has(id)) ? ids.map(id => ({ id, ...names.get(id) })) : null;
   }
 
   // !privat-Zuschauer sind nicht verknüpfbar (Nutzer, 21.11.2026). true/false, null = unbekannt
@@ -59,7 +65,7 @@ function createPrivacyNames(ctx) {
     events.on('privacy.changed', 'privacy-names', ({ userId, login, name }) => remember(userId, login, name));
   }
 
-  return { remember, privateNames, isPrivateLogin, listenTo };
+  return { remember, privateNames, knownNames, isPrivateLogin, listenTo };
 }
 
 module.exports = { createPrivacyNames };

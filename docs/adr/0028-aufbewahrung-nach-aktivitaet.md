@@ -33,3 +33,5 @@ Von Claude vorgeschlagen und vom Nutzer übernommen: die Liste der Aktivitäten,
 - Archivierte Einträge lassen sich keiner Person mehr zuordnen; das ist gewollt und nicht umkehrbar.
 - Raid-Begrüßung, `!raidstats`, Webkonsole und Stream-Bericht müssen anonyme und archivierte Einträge anzeigen können.
 - Ablösung der Fristvorschläge in `docs/DATENKATALOG.md`; ADR 0022 bekommt einen Nachtrag mit Verweis hierher.
+
+**Nachtrag (31.12.2026, Nutzer):** Statt „anonymer Schlaumeier“ heißt es „Anonymer Zuschauer“, siehe [ADR 0022](0022-privat-befehl.md), Nachtrag.

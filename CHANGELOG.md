@@ -10,8 +10,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 - Stream-Kartei: Die aktiven UBOAT-Mods fehlten, sobald eine lokale Mod einen anderen Namen als ihre ID hatte (Issue #215). Die Liste wird jetzt wieder gelesen.
 
 ### Added
+- Log je Stream (Issue #238, Spec `statistik.md`): Der Server legt sein vollständiges Log als `stream_reports/<ID>.log` neben den Bericht. Während des Streams schreibt er lokal außerhalb des Projektordners mit, auch über einen Neustart hinweg. Nach 3 Monaten löscht er das Log, der Bericht bleibt. Bei `!privat` steht dort „Anonymer Zuschauer“ statt des Namens, auch rückwirkend, und die Texte der eigenen `!BdU`-Fragen entfallen.
 - Stream-Kartei: Beschreibungen der Fähigkeiten und Charakterzüge aus dem Spiel, `skillDescriptions` und `traitDescriptions` in `uboat/crew.json` (Issue #225, Spec `stream-kartei.md`).
 - Stream-Kartei: `modsSavedAt` in `uboat/crew.json` nennt den Spielstand, aus dem die Mod-Liste stammt (Issue #215, Spec `stream-kartei.md`, „Aktive Mods“). Gibt ein Spielstand keine sichere Liste her, gilt die letzte sicher gelesene derselben Kampagne; Log und `uboat show` nennen den Grund.
+
+### Changed
+- Wer `!privat` nutzt, heißt überall „Anonymer Zuschauer“ statt „anonymer Schlaumeier“ (Nutzer, 31.12.2026: das alte Wort kann abwertend klingen; ADR 0022, Nachtrag). Betrifft Statistik, Berichte, `/api/stream/lucky`, die Antwort auf `!privat` und die Ergebniszeile der Wette („ein anonymer Zuschauer“). Schon gespeicherte Einträge werden nicht umgeschrieben. Wetten-Widget, CoinFlip und RimWorld-Mod haben eigene Texte.
 
 ### Documentation
 - `/token` hat jetzt eine Spec (`docs/specs/token-ausgabe.md`). Vereinbart, noch nicht umgesetzt (Issue #57, ADR 0029): Der Server gibt den Twitch-Token standardmäßig nicht mehr an Widgets aus, mit Notschalter in der Webkonsole. Neue Widgets verwenden `/token` nicht mehr.

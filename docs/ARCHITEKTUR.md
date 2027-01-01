@@ -59,14 +59,15 @@ Webkonsole "Beenden"/"Neustart" --Exit 0 bzw. 75--> AuthServer.cmd (bei 75 Neust
 | `state.js` | gemeinsamer Laufzeitstand, nur was mindestens zwei Bereiche brauchen: Modul-Schalter (`modules.json`), Kategorie, Shoutouts der Session, `!privat`-Liste, live ja/nein |
 | `stats.js` | Statistik als Dienst `ctx.stats` (`count`, Stream-Ablauf, Berichte) |
 | `effects.js` | Effekte als Dienst `ctx.effects` (`schedule`, Bündeln, Warteschlange, Effekt-Modus, Event-Log im Arbeitsspeicher, gebündelt nach `events.json`, `stop()` beim Beenden, Versand an Home Assistant) |
-| `privacy-names.js` | Login und Name der `!privat`-Zuschauer im Arbeitsspeicher (für Kartei und UBOAT) |
+| `stream-log.js` | Log je Stream: lokaler Mitschnitt während des Streams, danach `stream_reports/<ID>.log`; `!privat` und Löschfrist (Spec `statistik.md`) |
+| `privacy-names.js` | Login und Name der `!privat`-Zuschauer im Arbeitsspeicher (für Kartei, UBOAT und Stream-Log) |
 | `log.js` | umhüllt `console.*`, `logIfChanged`, Bereinigung von Secrets, Live-Log-Puffer, Fehlerprotokoll |
 | `http.js` | Zugriffsschutz (Herkunft, Loopback, Host), CORS, `Cache-Control: no-store`, HTTP-Protokoll, Schutz von `/api/admin` |
 | `console.js` | Eingaben der Konsole an Module und Kernbefehle (`help`, `http debug`, `bot …`, `clock …`) |
 | `clock.js` | Zeitversatz der PC-Uhr gegenüber Twitch |
 | `guard.js` | fängt unbehandelte abgelehnte Promises ab, zählt sie, der Server läuft weiter |
 | `start.js` | lauscht, Startanzeige (mit Zeilen der Module), startet Dienste und Module, verbindet EventSub |
-| `store.js` | `writeJsonAtomic`, `writeTextAtomic`; alle Laufzeitdateien laufen hierüber |
+| `store.js` | `writeJsonAtomic`, `writeTextAtomic`, `appendTextFile` (nur Mitschnitt des Stream-Logs); alle Laufzeitdateien laufen hierüber |
 
 ### Module (`modules/<name>/`)
 
@@ -97,7 +98,7 @@ Ausgehende Raids gehören zur Statistik (Ende der Stream-Erfassung), eingehende 
 | Bereich | Dateien |
 |---|---|
 | Twitch | `twitch-api.js` (Token-Speicher, Drosselung, Client), `live-state.js`, `prediction-state.js`, `poll-state.js`, `result-messages.js`, `consumer-polls.js` |
-| Statistik | `stats.js`, `stream-session.js`, `stream-reports.js`, `privacy.js` |
+| Statistik | `stats.js`, `stream-session.js`, `stream-reports.js`, `privacy.js`, `log-privacy.js` |
 | UBOAT und Kartei | `uboat-save.js` (Format, Diagnose mit `node lib/uboat-save.js <Kopie>`), `uboat-crew.js`, `uboat-history.js`, `stream-kartei.js`, `github-publisher.js` |
 | Verbraucher | `chat-bridge.js`, `clients.js`, `widget-log.js`, `sse.js` (Ereignisströme, Lebenszeichen) |
 | Sonstiges | `topics.js`, `recent.js` (Abklingzeiten, Entdoppelung), `format.js` (Datumsformat) |
@@ -136,7 +137,7 @@ Ein Modul gibt ein Objekt mit optionalen Teilen zurück; maßgeblich ist der Kop
 | `broadcaster.login` | `server.js`, nach gespeichertem Broadcaster-Login (`core/auth.js`) | Neuer Token, ggf. neue Scopes. Ohne Daten. | `predictions`: Abstimmungen für Verbraucher dürfen wieder starten |
 | `poll.result` | `modules/predictions`: Endstand einer von einem Verbraucher gestarteten Abstimmung | `{ client, status, data }`, `data` ist das Ereignis `poll_result`. Einmal je Auftrag. | `chat-bridge`: stellt es an diesen Verbraucher zu |
 | `uboat.crew` | `modules/uboat`: nach jedem eingelesenen Spielstand und nach `uboat map`/`unmap` | `{ hasData, crew, map }`: Stand der Crew und Zuordnung Login → Name im Spiel | `kartei`: merkt den Stand, stößt eine Veröffentlichung an |
-| `privacy.changed` | `modules/privacy`, `!privat` | `{ userId, login, name, on }`; die Liste in `core/state.js` ist schon geändert | In dieser Reihenfolge: `chat-bridge` (Ereignis `privacy` an Verbraucher), `core/privacy-names.js` (merkt Login und Namen), `kartei` (Veröffentlichung, beim Einschalten sofort) |
+| `privacy.changed` | `modules/privacy`, `!privat` | `{ userId, login, name, on }`; die Liste in `core/state.js` ist schon geändert | In dieser Reihenfolge: `chat-bridge` (Ereignis `privacy` an Verbraucher), `core/privacy-names.js` (merkt Login und Namen), `core/stream-log.js` (ersetzt beim Einschalten den Namen in gespeicherten Logs), `kartei` (Veröffentlichung, beim Einschalten sofort) |
 | `module.switched` | `core/state.js`, `switchModule` (Konsole, Webkonsole) | `{ key, on, changed }` | `topics` (aus- bzw. einblenden), `bdu` (offene Anfragen verwerfen), `uboat` (Hinweis ohne `UBOAT_SAVES_DIR`), `kartei` (Hinweis bzw. Veröffentlichung) |
 
 ## 3. Twitch und EventSub

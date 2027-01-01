@@ -15,7 +15,7 @@
     "GET /helix/videos?user_id=300&type=all&sort=time&first=20",
     "POST /helix/chat/messages  {\"broadcaster_id\":\"4711\",\"sender_id\":\"4711\",\"message\":\"Die Umfrage \\\"Längster Spargel?\\\" wurde beendet und hier sind eure Ergebnisse. Den längsten Spargel hat \\\"Weiß\\\" mit 63 Prozent der Stimmen, gefolgt von \\\"Grün\\\" mit 38 Prozent der Stimmen.\"}",
     "POST /helix/chat/messages  {\"broadcaster_id\":\"4711\",\"sender_id\":\"4711\",\"message\":\"Die Vorhersage ist beendet! »Ja« gewinnt mit einer Quote von 1,33. Als größter Gewinner räumt Kalle 2.666 Kanalpunkte ab.\"}",
-    "POST /helix/chat/messages  {\"broadcaster_id\":\"4711\",\"sender_id\":\"4711\",\"message\":\"Privatmodus an: In der Stream-Statistik erscheinst du ab jetzt und rückwirkend nur noch als „anonymer Schlaumeier“. Mit !privat schaltest du ihn wieder aus.\",\"reply_parent_message_id\":\"cm7\"}",
+    "POST /helix/chat/messages  {\"broadcaster_id\":\"4711\",\"sender_id\":\"4711\",\"message\":\"Privatmodus an: In der Stream-Statistik erscheinst du ab jetzt und rückwirkend nur noch als „Anonymer Zuschauer“. Mit !privat schaltest du ihn wieder aus.\",\"reply_parent_message_id\":\"cm7\"}",
     "POST /helix/chat/messages  {\"broadcaster_id\":\"4711\",\"sender_id\":\"4711\",\"message\":\"Top Raider <periode> — Häufigkeit: 1. raider (1x) | Zuschauer: 1. raider (5 Zuschauer)\"}",
     "POST /helix/chat/messages  {\"broadcaster_id\":\"4711\",\"sender_id\":\"4711\",\"message\":\"Welch netter Besuch! Wir begrüßen @freundin! Dort gab es zuletzt UBOAT. Lasst gern mal nen Follow da!\"}",
     "POST /helix/chat/messages  {\"broadcaster_id\":\"4711\",\"sender_id\":\"4711\",\"message\":\"Willkommen, 5 Raider von @raider! Dort gab es zuletzt UBOAT. Außerdem Platz 1 bei den insgesamt mitgebrachten Zuschauern! Vielen lieben Dank und hoffentlich mögt ihr Spargel!\"}",
@@ -618,7 +618,7 @@
       "stream.status=\"live\"",
       "stream.tags=[]",
       "stream.top_chatters[0].count=5",
-      "stream.top_chatters[0].name=\"anonymer Schlaumeier\"",
+      "stream.top_chatters[0].name=\"Anonymer Zuschauer\"",
       "stream.top_chatters[1].count=1",
       "stream.top_chatters[1].name=\"freundin\"",
       "stream.unique_chatters=2",
@@ -739,9 +739,9 @@
       "501=\"<zeit>\""
     ],
     "raids.json": [
-      "2026-Q4.77.count=1",
-      "2026-Q4.77.name=\"raider\"",
-      "2026-Q4.77.totalViewers=5"
+      "<periode>.77.count=1",
+      "<periode>.77.name=\"raider\"",
+      "<periode>.77.totalViewers=5"
     ],
     "stream_stats.json": [
       "aborted=false",
@@ -756,7 +756,7 @@
       "chatters.300.count=1",
       "chatters.300.name=\"freundin\"",
       "chatters.anon-1.count=5",
-      "chatters.anon-1.name=\"anonymer Schlaumeier\"",
+      "chatters.anon-1.name=\"Anonymer Zuschauer\"",
       "close_reason=null",
       "counters.channel_points=4000",
       "counters.chat_messages=6",
