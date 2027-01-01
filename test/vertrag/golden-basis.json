@@ -739,9 +739,9 @@
       "501=\"<zeit>\""
     ],
     "raids.json": [
-      "2026-Q4.77.count=1",
-      "2026-Q4.77.name=\"raider\"",
-      "2026-Q4.77.totalViewers=5"
+      "<periode>.77.count=1",
+      "<periode>.77.name=\"raider\"",
+      "<periode>.77.totalViewers=5"
     ],
     "stream_stats.json": [
       "aborted=false",
