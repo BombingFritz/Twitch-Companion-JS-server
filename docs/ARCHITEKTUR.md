@@ -83,7 +83,7 @@ Basismodule (`role: 'basis'`) sind immer geladen und nicht abschaltbar; alle üb
 | `effects` | Zusatz | Follow-, Sub- und Gift-Effekte, Effekt-Modus und Event-Log nach außen | `effekt-queue.md`, `event-log.md`, ADR 0008 |
 | `kartei` | Zusatz | Stream-Kartei: Crew (UBOAT) und Kolonie (RimWorld) auf GitHub veröffentlichen | `stream-kartei.md`, ADR 0026 |
 | `predictions` | Zusatz | Stand von Wette und Abstimmung aus EventSub, Ergebniszeilen, Abstimmung im Auftrag eines Verbrauchers | `wetten-abstimmungen.md`, `chat-bruecke.md` Teil C, ADR 0023 |
-| `privacy` | Zusatz | `!privat` | ADR 0022 |
+| `privacy` | Zusatz | `!privat`, `$privat` | ADR 0022 |
 | `raid` | Zusatz | Raid-Begrüßung (Warteschlange), Shoutout ab Schwelle, `raids.json`, `!raidstats` | `raid-begruessung.md`, ADR 0011, 0012 |
 | `stats` | Zusatz | Bedienteile der Statistik: Stream-Ablauf aus EventSub, Zuschauerzahl, Berichte, Glückspilz | `statistik.md`, ADR 0019, 0023 |
 | `subgoal` | Zusatz | Sub-Goal aus `channel.goal.*` | `sub-goal-counter.md` |

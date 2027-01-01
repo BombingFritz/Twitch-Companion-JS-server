@@ -7,7 +7,7 @@ Erste Verbraucher: RimWorld-Mod (`BombingFritz/TwitchCompanion_RimWorld`, Stufe 
 Lokale Verbraucher (OBS-Widgets, Programme wie die RimWorld-Mod) bekommen Chat-Befehle vom Server und schreiben über den Server in den Chat. Sie brauchen dafür keine eigene EventSub-Verbindung und keinen Token. Grundsatz ADR 0023: Nur der Server spricht mit Twitch.
 
 ## Entscheidungen des Nutzers (20.11.2026)
-- Befehle, die der Server selbst beantwortet (`!bdu`, `!soldbuch`, `!privat`, `!raidstats`), gehen **nicht** an Verbraucher.
+- Befehle, die der Server selbst beantwortet (`!bdu`, `!soldbuch`, `!privat` und `$privat`, `!raidstats`), gehen **nicht** an Verbraucher.
 - Nachrichten von Zuschauern mit `!privat` gehen **mit Kennzeichen** `private: true` an Verbraucher. Dazu gibt es ein Ereignis, sobald jemand `!privat` ein- oder ausschaltet.
 - Chat-Funktion `rimworld` unter „Chat-Absender“, **Vorgabe Bot**. `coinflip` mit Vorgabe Broadcaster, wie bisher bei CoinFlip.
 
@@ -57,7 +57,7 @@ Von Claude festgelegt, nicht einzeln zur Wahl gestellt:
 - Nur Nachrichten aus dem eigenen Kanal. Nachrichten aus einem fremden Kanal im geteilten Chat gehen nicht weiter.
 - Nachrichten des Broadcasters gehen weiter, zum Beispiel für Admin-Befehle im Spiel.
 - Nachrichten des Bot-Kontos und der Bots aus `STATS_EXCLUDED_CHATTERS` gehen **nicht** weiter. Sonst antwortet sich ein Spiel selbst.
-- Die eigenen Befehle des Servers gehen nicht weiter: erstes Wort `!bdu`, `!soldbuch`, `!privat` oder `!raidstats`, dazu die Chat-Befehle der Module (`chatCommands`, ADR 0027; Stand 29.11.2026: keine).
+- Die eigenen Befehle des Servers gehen nicht weiter: erstes Wort `!bdu`, `!soldbuch`, `!privat`, `$privat` (seit Issue #242, auch bei angemeldetem Präfix `$`) oder `!raidstats`, dazu die Chat-Befehle der Module (`chatCommands`, ADR 0027; Stand 29.11.2026: keine).
 - Je Nachricht höchstens einmal je Verbindung. Doppelt zugestellte EventSub-Nachrichten filtert der Server schon vorher (ADR 0009).
 - Mehrere Verbindungen gleichzeitig sind möglich, jede mit eigener Anmeldung. Eine neue Anmeldung ist eine neue Verbindung; die alte schließt der Verbraucher.
 
