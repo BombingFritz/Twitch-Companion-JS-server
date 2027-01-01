@@ -55,13 +55,13 @@ check('R13 Unbekannte oder ungültige ID: kein Text', reports.text('2026-01-01_0
 const withTop = closed(start1, 3);
 withTop.summary.top_chatters = [{ name: 'Anna', count: 7 }, { name: 'Bert', count: 3 }];
 const idTop = reports.archive(withTop);
-const changed = reports.anonymize('1', 'anonymer Schlaumeier');
+const changed = reports.anonymize('1', 'Anonymer Zuschauer');
 const anonReport = JSON.parse(fs.readFileSync(path.join(dir, `${idTop}.json`), 'utf8'));
 const anonText = fs.readFileSync(path.join(dir, `${idTop}.txt`), 'utf8');
 check('R19 Anonymisieren ändert alle Berichte mit der ID, ohne Name in .json und .txt', changed === 2 && !JSON.stringify(anonReport).includes('Anna') && !anonText.includes('Anna')
-  && anonReport.state.chatters['anon-1'].count === 7 && anonReport.summary.top_chatters[0].name === 'anonymer Schlaumeier' && anonText.includes('1. anonymer Schlaumeier (7)'), JSON.stringify(anonReport.state.chatters));
+  && anonReport.state.chatters['anon-1'].count === 7 && anonReport.summary.top_chatters[0].name === 'Anonymer Zuschauer' && anonText.includes('1. Anonymer Zuschauer (7)'), JSON.stringify(anonReport.state.chatters));
 check('R20 Summen und verschiedene Chatter bleiben', anonText.includes('Verschiedene Chatter: 2') && reports.totals().streams === 2, anonText);
-check('R21 Zweiter Aufruf ändert nichts mehr', reports.anonymize('1', 'anonymer Schlaumeier') === 0);
+check('R21 Zweiter Aufruf ändert nichts mehr', reports.anonymize('1', 'Anonymer Zuschauer') === 0);
 
 fs.writeFileSync(path.join(dir, '2026-11-13_1000.json'), '{ kaputt');
 fs.writeFileSync(path.join(dir, 'fremd.json'), '{}');
@@ -95,11 +95,11 @@ withBets.state.bettors = { 7: { name: 'Kalle', net: 12345, won: 20000, used: 765
 const idBets = reports.archive(withBets);
 let betText = reports.text(idBets);
 check('R24 Bericht nennt den Glückspilz mit Reingewinn und Zahl der Wetten', betText.includes('Glückspilz des Abends: Kalle mit +12.345 Kanalpunkten Reingewinn aus 3 Wetten'), betText);
-reports.anonymize('7', 'anonymer Schlaumeier');
+reports.anonymize('7', 'Anonymer Zuschauer');
 const betReport = JSON.parse(fs.readFileSync(path.join(dir, `${idBets}.json`), 'utf8'));
 betText = fs.readFileSync(path.join(dir, `${idBets}.txt`), 'utf8');
-check('R25 !privat: Glückspilz rückwirkend anonym in .json und .txt, Zahlen bleiben', !JSON.stringify(betReport).includes('Kalle') && betText.includes('Glückspilz des Abends: anonymer Schlaumeier mit +12.345')
-  && betReport.summary.lucky_bettors[0].name === 'anonymer Schlaumeier', betText);
+check('R25 !privat: Glückspilz rückwirkend anonym in .json und .txt, Zahlen bleiben', !JSON.stringify(betReport).includes('Kalle') && betText.includes('Glückspilz des Abends: Anonymer Zuschauer mit +12.345')
+  && betReport.summary.lucky_bettors[0].name === 'Anonymer Zuschauer', betText);
 reports.remove(idBets);
 const tie = closed(start4, 2);
 tie.state.bettors = { 1: { name: 'Anna', net: 100, bets: 1 }, 2: { name: 'Bert', net: 100, bets: 2 }, 3: { name: 'Cora', net: 50, bets: 1 } };

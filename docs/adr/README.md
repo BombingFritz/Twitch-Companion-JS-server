@@ -23,6 +23,7 @@ Wie etwas **heute** funktioniert, steht in [ARCHITEKTUR.md](../ARCHITEKTUR.md); 
 | [0023](0023-nur-der-server-fragt-twitch.md) | Nur der Server fragt Twitch; Widget-Endpunkte geben den letzten Stand mit Zeitstempel aus. Erstes Beispiel: Zuschauerzahl mit Minutenverlauf. Präzisiert 0003. |
 | [0024](0024-zentraler-twitch-zugriff.md) | Alle Twitch-Anfragen über `lib/twitch-api.js`: Drosselung (3/s im Schnitt, Spitze 20, 200/min; die ersten 300 Anfragen nach dem Start frei), Token im Arbeitsspeicher, eine Erneuerung zur Zeit, vor Ablauf; `/token` mit `expires_at`. Folgt 0023. |
 | [0025](0025-chat-bruecke-fuer-lokale-verbraucher.md) | Chat-Brücke für lokale Verbraucher (RimWorld-Mod, CoinFlip): Ereignisstrom `/api/chat/stream` mit angemeldeten Befehlen und Präfixen, Senden über `/api/chat/send` mit eigener Chat-Funktion; aktive Chatter und Kategorie als Leseendpunkte. Nachtrag 20.11.2026: Ereignisse `raid` und `poll_result`, Abstimmung starten über `/api/twitch/poll/start` (Scope `channel:manage:polls`). Folgt 0023. |
+| [0029](0029-token-ausgabe-abschalten.md) | `/token` gibt standardmäßig keinen Twitch-Token mehr an Widgets aus; Notschalter in der Webkonsole, Migrationsplan. Freigegeben, noch nicht umgesetzt. Ändert 0003 und 0013. |
 
 ### Effekte und Home Assistant
 | ADR | Worum es geht |
@@ -65,7 +66,7 @@ Wie etwas **heute** funktioniert, steht in [ARCHITEKTUR.md](../ARCHITEKTUR.md); 
 ## Herkunft
 
 - **Nachträglich festgehalten** aus vorhandenem Code und älterer Doku (Entscheidung lag schon vor, Begründung und Alternativen teils `[UNGEKLÄRT]`): 0001–0011; ausdrücklich „aus dem Code abgeleitet“ sind 0002 und 0007.
-- **Mit dem Nutzer entschieden oder geändert:** 0003 (Präzisierung), 0012 (Änderung 05.11.2026), 0013–0028. Was Claude dabei selbst festgelegt hat, steht im jeweiligen Status (z. B. 0017).
+- **Mit dem Nutzer entschieden oder geändert:** 0003 (Präzisierung), 0012 (Änderung 05.11.2026), 0013–0029. Was Claude dabei selbst festgelegt hat, steht im jeweiligen Status (z. B. 0017).
 
 ## Neues ADR anlegen
 

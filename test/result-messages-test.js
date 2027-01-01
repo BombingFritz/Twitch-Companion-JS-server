@@ -19,8 +19,8 @@ const prediction = (over = {}) => ({
 check('R1 Vorlage: Sieger, Quote 2,69, größter Gewinner mit Tausenderpunkt',
   predictionResultMessage(prediction()) === 'Die Vorhersage ist beendet! »Ja« gewinnt mit einer Quote von 2,69. Als größter Gewinner räumt Kaleun_Kalle 26.905 Kanalpunkte ab.',
   predictionResultMessage(prediction()));
-check('R2 !privat: „ein anonymer Schlaumeier“, niemand rückt nach',
-  predictionResultMessage(prediction(), { isPrivate: id => id === '7' }) === 'Die Vorhersage ist beendet! »Ja« gewinnt mit einer Quote von 2,69. Als größter Gewinner räumt ein anonymer Schlaumeier 26.905 Kanalpunkte ab.');
+check('R2 !privat: „ein anonymer Zuschauer“, niemand rückt nach',
+  predictionResultMessage(prediction(), { isPrivate: id => id === '7' }) === 'Die Vorhersage ist beendet! »Ja« gewinnt mit einer Quote von 2,69. Als größter Gewinner räumt ein anonymer Zuschauer 26.905 Kanalpunkte ab.');
 const noWon = prediction(); noWon.outcomes[0].topPredictors = [tp('7', 'Kaleun_Kalle', 10000, 0)];
 check('R3 Gewinn noch 0: Einsatz × Quote', predictionResultMessage(noWon).endsWith('räumt Kaleun_Kalle 26.905 Kanalpunkte ab.'), predictionResultMessage(noWon));
 const noTop = prediction(); noTop.outcomes[0].topPredictors = [];

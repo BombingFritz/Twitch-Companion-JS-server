@@ -126,7 +126,11 @@ function flatten(value, prefix = '', out = []) {
   if (value && typeof value === 'object') {
     const keys = Object.keys(value).sort();
     if (!keys.length) out.push(`${prefix}={}`);
-    for (const k of keys) flatten(value[k], prefix ? `${prefix}.${k}` : k, out);
+    for (const k of keys) {
+      // Zeitraum als Schlüssel (raids.json: bis 2026 je Quartal, ab 2027 je Jahr) hängt am Tag des Laufs; die Regel selbst prüft jahr-test.js
+      const name = /^20\d\d(-Q[1-4])?$/.test(k) ? '<periode>' : k;
+      flatten(value[k], prefix ? `${prefix}.${name}` : name, out);
+    }
     return out;
   }
   // Werte, die je Lauf schwanken (Prozess-ID, gemessene Dauern, Restlaufzeit des Tokens)

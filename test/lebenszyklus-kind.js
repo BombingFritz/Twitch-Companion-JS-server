@@ -17,7 +17,7 @@ const { createAdminModule } = require('../modules/admin');
   const { check, waitFor } = h;
   const config = require('../core/config');   // nach createHarness: Arbeitsverzeichnis des Tests
   const stats = createStatsService({ config: { ...config, STATS_ENABLED: true }, writeJson: writeJsonAtomic, writeText: writeTextAtomic,
-    isPrivate: () => false, anonName: 'anonymer Schlaumeier' });
+    isPrivate: () => false, anonName: 'Anonymer Zuschauer' });
   // Echtes Live-Log (core/log.js, ohne installConsole). Früherer Fehler (Neustart aus der Webkonsole, 10.12.2026): Das HTTP-Protokoll
   // schrieb seine Zeile „GET /api/admin/log/stream -> 200“ auch an die eben beendete Live-Log-Verbindung, „write after end“ beendete
   // den Prozess mit Exit 1 statt 75. Die Attrappe „protokoll“ unten schreibt wie das HTTP-Protokoll beim Ende jeder Antwort eine Zeile.

@@ -334,4 +334,7 @@ function createBduModule(ctx) {
   };
 }
 
-module.exports = { createBduModule, BDU_COMMAND };
+// Logzeile mit dem Fragetext eines Zuschauers: Im gespeicherten Log entfällt der Text bei !privat (core/stream-log.js)
+const BDU_QUESTION_LOG = /(?<head>\[BdU\] !BdU von @(?<login>\S+) angenommen \([^)]*\): )(?<text>.*)/;
+
+module.exports = { createBduModule, BDU_COMMAND, BDU_QUESTION_LOG };

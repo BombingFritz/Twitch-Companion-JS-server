@@ -5,14 +5,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 ## [Unreleased]
 
 ### Fixed
+- Ein Schreibfehler bei `events.json`, z. B. weil OneDrive die Datei sperrt, beendet den Server nicht mehr (Issue #237, Punkt 1). Er steht einmal im Fehlerprotokoll, die Einträge bleiben im Arbeitsspeicher, und der Server versucht es nach 30 s erneut. Auch Beenden und Neustart aus der Webkonsole scheitern daran nicht mehr.
 - Stream-Kartei: Versenkungen ohne Schiffsart (Issue #227). Die Art kommt jetzt aus dem Bauplan des versenkten Schiffs statt aus den Leistungen der Crew. In der U-68-Kampagne hatten 24 von 37 Versenkungen keine Art; gleiche Schiffsnamen in mehreren Feindfahrten bekamen dieselbe. Das Einlesen eines Spielstands dauert dadurch etwa 0,1 s länger.
 - Stream-Kartei: Die aktiven UBOAT-Mods fehlten, sobald eine lokale Mod einen anderen Namen als ihre ID hatte (Issue #215). Die Liste wird jetzt wieder gelesen.
 
 ### Added
+- Log je Stream (Issue #238, Spec `statistik.md`): Der Server legt sein vollständiges Log als `stream_reports/<ID>.log` neben den Bericht. Während des Streams schreibt er lokal außerhalb des Projektordners mit, auch über einen Neustart hinweg. Nach 3 Monaten löscht er das Log, der Bericht bleibt. Bei `!privat` steht dort „Anonymer Zuschauer“ statt des Namens, auch rückwirkend, und die Texte der eigenen `!BdU`-Fragen entfallen.
 - Stream-Kartei: Beschreibungen der Fähigkeiten und Charakterzüge aus dem Spiel, `skillDescriptions` und `traitDescriptions` in `uboat/crew.json` (Issue #225, Spec `stream-kartei.md`).
 - Stream-Kartei: `modsSavedAt` in `uboat/crew.json` nennt den Spielstand, aus dem die Mod-Liste stammt (Issue #215, Spec `stream-kartei.md`, „Aktive Mods“). Gibt ein Spielstand keine sichere Liste her, gilt die letzte sicher gelesene derselben Kampagne; Log und `uboat show` nennen den Grund.
 
+### Changed
+- Wer `!privat` nutzt, heißt überall „Anonymer Zuschauer“ statt „anonymer Schlaumeier“ (Nutzer, 31.12.2026: das alte Wort kann abwertend klingen; ADR 0022, Nachtrag). Betrifft Statistik, Berichte, `/api/stream/lucky`, die Antwort auf `!privat` und die Ergebniszeile der Wette („ein anonymer Zuschauer“). Schon gespeicherte Einträge werden nicht umgeschrieben. Wetten-Widget, CoinFlip und RimWorld-Mod haben eigene Texte.
+
 ### Documentation
+- `/token` hat jetzt eine Spec (`docs/specs/token-ausgabe.md`). Vereinbart, noch nicht umgesetzt (Issue #57, ADR 0029): Der Server gibt den Twitch-Token standardmäßig nicht mehr an Widgets aus, mit Notschalter in der Webkonsole. Neue Widgets verwenden `/token` nicht mehr.
 - UBOAT: Die Spieltexte fehlen, solange das Spiel geschlossen ist, weil die Mod „Auto Clearing Cache“ sie nach jedem Spielende löscht (Spec `uboat-personalakte.md`, `modules/uboat/AGENTS.md`). Bisher hieß es, das Spiel lösche sie beim Start.
 - Entwurf `docs/specs/uboat-seesack.md` für `!SeeSack` (Issue #226): Aussehens-Felder im Spielstand, Optionen in den Spieldaten, Entscheidungen des Nutzers, Entwurf für Katalog, Code, Chat und Spiel-Mod. Noch nicht umgesetzt.
 - Abgleich mit dem Repository der Home-Assistant-Konfiguration (`HomeAssistant-Hasi-`, Stand 21.12.2026): Antwort von Home Assistant auf Webhooks und was als lokales Netz gilt (`effekt-queue.md`), `count` und `meta.giftCount` bei `gift` (`ARCHITEKTUR.md`), welche Typen die Automation auswertet (`VERBRAUCHER.md`), Gerät und offene Punkte der Anbindung (`KONTEXT.md`), wo Home Assistant Zuschauernamen speichert (`DATENKATALOG.md`), `/api/homeassistant/events` wird von Home Assistant nicht genutzt (`event-log.md`).

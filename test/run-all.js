@@ -69,6 +69,7 @@ const runs = [
   ['topics-test.js', []],
   ['stream-session-test.js', []],
   ['stream-reports-test.js', []],
+  ['stream-log-test.js', []],
   ['twitch-api-test.js', []],
   ['admin-format-test.js', []],
   ['authserver-test.js', []],
