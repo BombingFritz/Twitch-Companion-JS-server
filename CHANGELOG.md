@@ -10,6 +10,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 - Stream-Kartei: Die aktiven UBOAT-Mods fehlten, sobald eine lokale Mod einen anderen Namen als ihre ID hatte (Issue #215). Die Liste wird jetzt wieder gelesen.
 
 ### Added
+- `$privat` wirkt genau wie `!privat`, auch mit gemeinsamer Abklingzeit (Issue #242, Spec `privat.md`). Die Antwort im Chat nennt die Schreibweise, die der Zuschauer benutzt hat. Die Chat-Brücke gibt `$privat` nicht mehr an Verbraucher weiter.
 - Log je Stream (Issue #238, Spec `statistik.md`): Der Server legt sein vollständiges Log als `stream_reports/<ID>.log` neben den Bericht. Während des Streams schreibt er lokal außerhalb des Projektordners mit, auch über einen Neustart hinweg. Nach 3 Monaten löscht er das Log, der Bericht bleibt. Bei `!privat` steht dort „Anonymer Zuschauer“ statt des Namens, auch rückwirkend, und die Texte der eigenen `!BdU`-Fragen entfallen.
 - Stream-Kartei: Beschreibungen der Fähigkeiten und Charakterzüge aus dem Spiel, `skillDescriptions` und `traitDescriptions` in `uboat/crew.json` (Issue #225, Spec `stream-kartei.md`).
 - Stream-Kartei: `modsSavedAt` in `uboat/crew.json` nennt den Spielstand, aus dem die Mod-Liste stammt (Issue #215, Spec `stream-kartei.md`, „Aktive Mods“). Gibt ein Spielstand keine sichere Liste her, gilt die letzte sicher gelesene derselben Kampagne; Log und `uboat show` nennen den Grund.

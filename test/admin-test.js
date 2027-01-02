@@ -943,6 +943,14 @@ async function chatBruecke() {
   check('B5 !privat: Ereignis privacy an alle, Nachrichten danach mit private: true',
     privacy && privacy.data.userId === '7' && privacy.data.private === true && coin.events.some(e => e.event === 'privacy')
     && rim.events.filter(e => e.event === 'chat').pop().data.private === true, JSON.stringify(rim.events.slice(-2)));
+  // $privat (Issue #242): trotz des angemeldeten Präfixes "$" nicht an die Mod, sonst antworten beide
+  const dollarReplies = chatSent.length;
+  chat('dora', '14', '$privat');
+  await waitFor(() => chatSent.slice(dollarReplies).some(m => /Privatmodus an/.test(m.message)));
+  chat('dora', '14', '$beer 2');
+  await waitFor(() => chats(rim).includes('$beer 2'));
+  check('B5a $privat: Ereignis privacy, Nachricht selbst nicht weitergereicht', rim.events.some(e => e.event === 'privacy' && e.data.userId === '14' && e.data.private === true)
+    && !chats(rim).some(t => /privat/i.test(t)) && rim.events.filter(e => e.event === 'chat').pop().data.private === true, JSON.stringify(rim.events.slice(-3)));
   check('B6 Kein Nachrichtentext im Log, Verbinden protokolliert', logs.some(l => l.startsWith('[Chat-Brücke] rimworld verbunden')) && !logs.some(l => l.includes('$beer 5')));
 
   const send = (body, headers = JSON_TYPE) => request('/api/chat/send', headers, 'POST', JSON.stringify(body));

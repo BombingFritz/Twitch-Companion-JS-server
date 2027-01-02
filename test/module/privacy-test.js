@@ -54,6 +54,29 @@ const { createPrivacyModule, PRIVACY_ANON_NAME } = require('../../modules/privac
   const foreign = await a.get('/api/privacy/optouts', { 'x-test-fremd': '1' });
   check('V6 Liste für Widgets: nur IDs, nur lokal', r.status === 200 && JSON.stringify(r.json) === JSON.stringify({ userIds: [cora] }) && foreign.status === 403, [r.body, foreign.status]);
 
+  // Zweite Schreibweise $privat (Issue #242): gleiche Wirkung, gemeinsame Abklingzeit, Antwort nennt die benutzte Schreibweise
+  const chatBefore = h.calls.chat.length, changesBefore = changes.length;
+  await a.chat('$privat bitte', { user: 'erik' });
+  await a.chat('$privat', { user: 'gast', source: '4242' });
+  check('V8 $privat mit weiterem Text oder aus fremdem Kanal: ohne Wirkung', h.calls.chat.length === chatBefore && changes.length === changesBefore);
+  const erik = a.chatEvent(' $PRIVAT ', { user: 'erik' });
+  await a.host.handleChat(erik, { isMod: h.ctx.isMod });
+  check('V9 $privat (Groß/Klein egal) schaltet ein wie !privat: Liste, Ereignis, Anonymisieren, Antwort mit $privat', h.state.isPrivateUser(erik.chatter_user_id)
+    && erik.chatter_user_id in h.readJson('privacy.json')
+    && JSON.stringify(changes.slice(changesBefore)) === JSON.stringify([{ userId: erik.chatter_user_id, login: 'erik', name: 'erik', on: true }])
+    && anonymized.session.at(-1) === erik.chatter_user_id && anonymized.reports.at(-1)[0] === erik.chatter_user_id
+    && h.calls.chat.length === chatBefore + 1 && h.calls.chat.at(-1).replyTo === erik.message_id
+    && h.calls.chat.at(-1).text.endsWith('Mit $privat schaltest du ihn wieder aus.'), [changes.slice(changesBefore), h.calls.chat.at(-1)]);
+  await a.chat('!privat', { user: 'erik' });
+  check('V10 Gleich danach !privat: gemeinsame Abklingzeit, bleibt an', h.state.isPrivateUser(erik.chatter_user_id) && h.calls.chat.length === chatBefore + 1
+    && h.logs.includes('[Privat] !privat von @erik ignoriert – kurz zuvor schon umgeschaltet'));
+  const d = await h.mount(createPrivacyModule(ctx));   // ohne Abklingzeit im Gedächtnis
+  await d.chat('!privat', { user: 'erik' });
+  await d.chat('$privat', { user: 'erik' });
+  check('V11 Mit $privat eingeschaltet, mit !privat ausgeschaltet; Abklingzeit gilt auch andersherum', !h.state.isPrivateUser(erik.chatter_user_id)
+    && h.calls.chat.length === chatBefore + 2 && h.calls.chat.at(-1).text.endsWith('Mit !privat schaltest du ihn wieder ein.')
+    && h.logs.includes('[Privat] $privat von @erik ignoriert – kurz zuvor schon umgeschaltet'), h.calls.chat.at(-1));
+
   // Fehler beim Speichern und bei den Berichten: gemeldet, Umschalten und Antwort trotzdem
   fs.unlinkSync('privacy.json');
   fs.mkdirSync('privacy.json');   // ein Ordner an der Stelle der Datei: Speichern scheitert
@@ -63,6 +86,6 @@ const { createPrivacyModule, PRIVACY_ANON_NAME } = require('../../modules/privac
     && h.logs.some(l => l.startsWith('[Privat] privacy.json konnte nicht gespeichert werden:'))
     && h.logs.includes('[Privat] Berichte konnten nicht anonymisiert werden: Berichte gesperrt')
     && h.logs.includes('[Privat] @dora hat den Privatmodus eingeschaltet (anonymisiert: laufender Stream ja, Berichte 0)')
-    && h.calls.chat.length === 4, h.logs.slice(-4));
+    && h.calls.chat.length === chatBefore + 3, h.logs.slice(-4));
   await h.done();
 })();
