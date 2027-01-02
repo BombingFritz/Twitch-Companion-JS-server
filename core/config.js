@@ -50,6 +50,7 @@ module.exports = {
 
   // Login, Tokens und Bot (ADR 0013, 0017, 0024)
   TOKEN_FILE: './tokens.json',
+  TOKEN_OUTPUT_FILE: './token_output.json',   // Notschalter: /token gibt den Token an Widgets aus (ADR 0029), Vorgabe aus
   BOT_FILE: './bot.json',                     // nur ID und Name des Bots, keine Tokens
   BOT_SCOPES: 'user:bot user:write:chat',     // Freigabe durch das Bot-Konto über /login-bot
   LOGIN_STATE_TTL_MS: 10 * 60 * 1000,         // so lange gilt ein über /login oder /login-bot begonnener Login (state)

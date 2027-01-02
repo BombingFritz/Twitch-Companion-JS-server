@@ -8,7 +8,7 @@ const RULE = '══════════════════════
 
 // ctx: app (Express), http (Node-Modul http, nur für den zweiten Zugang), port, host, hostV6 (core/config.js),
 //      adminPagePath (modules/admin), effects (core/effects.js: mode), access (core/http.js: corsAllowAll, allowedOrigins),
-//      haConfigured, loadBotConfig, botFeatureLabels (core/chat.js), startLines() (Beiträge der Module),
+//      tokenOutputEnabled() (core/auth.js), haConfigured, loadBotConfig, botFeatureLabels (core/chat.js), startLines() (Beiträge der Module),
 //      loadTokens, services: [Dienste mit start(), der Reihe nach], connect() (EventSub), printHelp() (core/console.js)
 function createStart(ctx) {
   const port = parseInt(ctx.port);
@@ -39,6 +39,8 @@ function createStart(ctx) {
     console.log(RULE);
     console.log(`Effekt-Modus beim Start: ${ctx.effects.mode().toUpperCase()}`);
     console.log(`Erlaubte Widget-Herkünfte: ${ctx.access.corsAllowAll ? '* (ALLE – Notschalter aktiv, unsicher!)' : [...ctx.access.allowedOrigins].join(', ')}`);
+    // Nur wenn an (ADR 0029); aus ist die Vorgabe und braucht keine Zeile
+    if (ctx.tokenOutputEnabled()) console.warn('Token-Ausgabe an Widgets: AN – Notschalter aktiv, unsicher! (ausschalten: Webkonsole, Einstellungen)');
     console.log(`Home-Assistant-Webhook: ${ctx.haConfigured ? 'eingetragen' : 'NICHT eingetragen – Effekte werden nur lokal geloggt (HA_WEBHOOK_URL in .env)'}`);
     const bot = ctx.loadBotConfig();
     console.log(`Bot-Account: ${bot ? `${bot.bot_name || bot.bot_login} (${ctx.botFeatureLabels()})` : `nicht eingerichtet – http://localhost:${port}/login-bot (vorher /mod DerBdu im Chat)`}`);

@@ -8,6 +8,7 @@ node_modules/
 
 # Laufzeitdaten
 tokens.json
+token_output.json
 raids.json
 whitelist.json
 subgoal_cache.json

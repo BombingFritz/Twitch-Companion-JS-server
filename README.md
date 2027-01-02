@@ -29,7 +29,7 @@ Kern und Module nach ADR 0027; Einzelheiten in [docs/ARCHITEKTUR.md](docs/ARCHIT
 
 ## Features
 
-- OAuth2 mit Auto-Refresh (Login nur am Streaming-PC), Token-Ausgabe an Widgets (`/token` mit Token, Client-ID und Broadcaster-ID; nur lokal und für erlaubte Widget-Herkünfte, siehe ADR 0013)
+- OAuth2 mit Auto-Refresh (Login nur am Streaming-PC). Den Twitch-Token gibt der Server standardmäßig nicht an Widgets aus; für ältere Widgets, die ohne Token nicht starten, gibt es einen Notschalter in der Webkonsole (`/token`, ADR 0029, Spec `docs/specs/token-ausgabe.md`)
 - Wette, Abstimmung, Sub-Goal und Zuschauerzahl für Widgets: der Server führt den Stand über EventSub, die Widgets lesen den letzten Stand mit Zeitstempel, ohne selbst Twitch zu fragen (ADR 0023, 0024, Spec `docs/specs/wetten-abstimmungen.md`)
 - Ergebniszeilen von Wette und Abstimmung im Chat, je Zeile abschaltbar (`results <prediction|poll> on|off` oder Webkonsole)
 - Stream-Statistik: Ablauf, Zahlen und Zuschauerverlauf je Stream, Bericht und Server-Log je Stream in `stream_reports/` (das Log 3 Monate lang), Glückspilz des Abends aus den Wetten, Reiter „Statistik“ in der Webkonsole (ADR 0019, Spec `docs/specs/statistik.md`)
@@ -47,7 +47,7 @@ Kern und Module nach ADR 0027; Einzelheiten in [docs/ARCHITEKTUR.md](docs/ARCHIT
 - Bot-Account „DerBdu“: sendet BdU- und Soldbuch-Nachrichten mit „Chat Bot“-Abzeichen; einmalig `/mod DerBdu` und `http://localhost:3000/login-bot` als DerBdu. Der Absender ist je Chat-Funktion einstellbar (Bot oder Broadcaster, `bot sender` oder Webkonsole) (ADR 0017, Spec `docs/specs/bot-account.md`)
 - `!privat` (oder `$privat`): Zuschauer erscheinen auf eigenen Wunsch in der Stream-Statistik nur noch als „Anonymer Zuschauer“, auch rückwirkend; derselbe Befehl schaltet zurück. Widgets erhalten die Liste über `/api/privacy/optouts` (ADR 0022)
 - Modul-Schalter: BdU-Chat, UBOAT-Soldbuch, Intro-Topics und Stream-Kartei in der Webkonsole oder per Konsole ein- und ausschalten (`bdu|uboat|topics|kartei activate|deactivate`), bleibt nach Neustart erhalten
-- Webkonsole `http://localhost:3000/TwitchCompanionAdmin`: nur am Streaming-PC. Übersicht mit Knöpfen zum Beenden und Neustarten des Servers und „Streamlog beenden“; Reiter Live-Log mit Fehlerprotokoll, Einstellungen (Effekte an/aus, Modul-Schalter, Chat-Absender, Ergebniszeilen), Whitelist, Statistik mit Stream-Berichten und Topics. Weitere Bereiche folgen (ADR 0018, 0019, Spec `docs/specs/webkonsole.md`)
+- Webkonsole `http://localhost:3000/TwitchCompanionAdmin`: nur am Streaming-PC. Übersicht mit Knöpfen zum Beenden und Neustarten des Servers und „Streamlog beenden“; Reiter Live-Log mit Fehlerprotokoll, Einstellungen (Effekte an/aus, Modul-Schalter, Chat-Absender, Ergebniszeilen, Token-Ausgabe), Whitelist, Statistik mit Stream-Berichten und Topics. Weitere Bereiche folgen (ADR 0018, 0019, Spec `docs/specs/webkonsole.md`)
 
 ## Dokumentation
 

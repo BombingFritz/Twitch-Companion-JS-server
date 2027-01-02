@@ -13,7 +13,7 @@ Der Server ist die zentrale Software-Schnittstelle zwischen Twitch, den OBS-Widg
 ```
 Twitch (EventSub / Helix)
   └─ Twitch Companion JS server
-       ├─ OBS-Browser-Widgets   (holen Token/Daten über HTTP)
+       ├─ OBS-Browser-Widgets   (holen Daten über HTTP)
        ├─ Effekt-Queue           (an / aus)
        ├─ Bot-Account „DerBdu“   (sendet BdU- und Soldbuch-Antworten im Chat)
        └─ Home-Assistant-Webhook ──> Scripts, Szenen, WLED, Matter
@@ -61,7 +61,7 @@ Startreihenfolge laut Kontext: zuerst der Server, danach mit zeitlichem Abstand 
 | Flavor-KI-Widgets | thematische KI-Interaktion | Idee / angefangen |
 
 Widget-Prinzipien laut Kontext:
-- Widgets holen Access-Token, Client-ID und Broadcaster-ID über `/token` und rufen danach Twitch Helix direkt auf oder nutzen Server-Endpoints (ADR 0003, präzisiert; Zugriffsschutz in ADR 0013).
+- Widgets holen ihre Daten über die Endpunkte des Servers und fragen Twitch nicht selbst (ADR 0023). Den Twitch-Token gibt der Server standardmäßig nicht mehr aus; für ältere Widgets gibt es einen Notschalter in der Webkonsole (ADR 0029, Zugriffsschutz in ADR 0013).
 - Twitch-Credentials liegen nie im Widget-Frontend.
 - Flüchtiger Zustand darf im Widget liegen. Daten, die über einen Stream hinaus gelten oder korrigierbar sein sollen, kommen später persistent in den Server oder gezielt in den Browser-Speicher.
 
