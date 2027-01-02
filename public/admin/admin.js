@@ -23,6 +23,7 @@ const CHAT_SENDER_URL = '/api/admin/chat/sender';
 const CHAT_SENDER_LABELS = { broadcaster: 'Broadcaster', bot: 'Bot' };
 const CHAT_RESULTS_URL = '/api/admin/chat/results';
 const WIDGET_DEBUG_URL = '/api/admin/widgets/debug';
+const TOKEN_OUTPUT_URL = '/api/admin/token-output';
 const CHAT_RESULT_TEXTS = {
   prediction: 'Nennt den siegreichen Ausgang, die Quote und den größten Gewinner. Bei einer abgebrochenen Wette gibt es keine Zeile.',
   poll: 'Nennt die Option mit den meisten Stimmen und die zweite, jeweils in Prozent. Bei Gleichstand werden alle gleichauf liegenden Optionen genannt.',
@@ -79,6 +80,7 @@ const state = {
     senders: { list: null, hint: null, rows: {}, busy: new Set() },
     results: { list: null, rows: {}, busy: new Set() },
     widgetDebug: { list: null, rows: {}, busy: new Set() },
+    tokenOutput: { input: null, state: null, warning: null, message: null, busy: false },
   },
   whitelist: {
     view: null, list: null, count: null, input: null, addButton: null, message: null,
@@ -818,6 +820,7 @@ function updateSettings(d) {
   updateSenderSettings(d);
   updateResultSettings(d);
   updateWidgetDebugSettings(d);
+  updateTokenOutputSetting(d);
 }
 
 // Stream-Kartei (ADR 0026): Stand und Knopf „Jetzt veröffentlichen“ unter dem Modul-Schalter
@@ -947,6 +950,55 @@ function widgetDebugCard() {
   return card('Debug-Meldungen der Widgets',
     el('p', { class: 'sub', text: 'Fehler, Warnungen und wichtige Hinweise der Widgets stehen immer im Live-Log. Eingeschaltet schickt ein Widget zusätzlich Einzelheiten zur Fehlersuche. Gilt auch nach einem Neustart.' }),
     w.list);
+}
+
+// Notschalter für /token (Spec token-ausgabe.md, ADR 0029): wirkt sofort und ohne Rückfrage, die Meldung steht in der Karte
+function updateTokenOutputSetting(d) {
+  const t = state.settings.tokenOutput;
+  if (!t.busy) t.input.checked = Boolean(d.token_output && d.token_output.enabled);
+  t.state.textContent = t.input.checked ? 'an' : 'aus';
+  t.warning.hidden = !t.input.checked;
+}
+
+function showTokenOutputMessage(text, isError) {
+  const { message } = state.settings.tokenOutput;
+  message.textContent = text;
+  message.className = `wl-message ${isError ? 'error' : 'ok'}`;
+}
+
+async function toggleTokenOutput() {
+  const t = state.settings.tokenOutput;
+  const enabled = t.input.checked;
+  t.busy = true;
+  t.input.disabled = true;
+  try {
+    const { token_output } = await postJson(TOKEN_OUTPUT_URL, { enabled });
+    state.data.token_output = token_output;
+    showTokenOutputMessage(`Token-Ausgabe ${enabled ? 'eingeschaltet' : 'ausgeschaltet'}.`, false);
+  } catch (err) {
+    t.input.checked = !enabled;
+    showTokenOutputMessage(`Nicht umgeschaltet: ${err.message}`, true);
+  } finally {
+    t.busy = false;
+    t.input.disabled = false;
+    updateTokenOutputSetting(state.data);
+  }
+}
+
+function tokenOutputCard() {
+  const t = state.settings.tokenOutput;
+  t.input = el('input', { type: 'checkbox', role: 'switch', 'aria-label': 'Token-Ausgabe an Widgets' });
+  t.input.addEventListener('change', toggleTokenOutput);
+  t.state = el('span', { class: 'setting-state' });
+  t.warning = el('p', { class: 'warn-text', text: 'Achtung: Der Server gibt den Twitch-Token gerade an Widgets aus. Nur so lange anlassen, bis das Widget aktualisiert ist.' });
+  t.warning.hidden = true;
+  t.message = el('p', { class: 'wl-message', role: 'status' });
+  return card('Token-Ausgabe an Widgets', el('div', { class: 'setting' },
+    el('div', { class: 'setting-text' },
+      el('div', { class: 'setting-name', text: 'Twitch-Token ausgeben (Notschalter)' }),
+      el('div', { class: 'sub', text: 'Nur für ältere Widgets, die ohne Token nicht starten. Eingeschaltet könnte eine fremde Seite im Browser dieses PCs den Token abgreifen und damit in deinem Namen bei Twitch handeln. Wirkt sofort und gilt auch nach einem Neustart.' })),
+    el('div', { class: 'setting-control' }, t.state, el('label', { class: 'switch' }, t.input, el('span', { class: 'track' })))),
+  t.warning, t.message);
 }
 
 function resultCard() {
@@ -1092,6 +1144,7 @@ function settingsView() {
     resultCard(),
     senderCard(),
     widgetDebugCard(),
+    tokenOutputCard(),
     settings.message);
   return settings.view;
 }

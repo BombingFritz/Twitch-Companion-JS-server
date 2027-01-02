@@ -6,7 +6,7 @@ Für alle, die ein Widget, Plugin oder eine Mod an diesen Server anbinden. Verbi
 - **Schnittstelle:** nur nutzen, was in einer Spec steht. Interne Dateien, Funktionen und Logzeilen des Servers können sich jederzeit ändern.
 - **Bedarf:** Fehlt etwas, hier ein Issue nach der Vorlage „Serveranforderung“ anlegen, nicht im Widget umgehen.
 - **Twitch:** Nur der Server fragt Twitch ([ADR 0023](adr/0023-nur-der-server-fragt-twitch.md)). Vorhandene direkte Aufrufe bleiben, neue kommen nicht dazu.
-- **Token:** `/token` nicht neu verwenden. Der Server gibt den Twitch-Token künftig standardmäßig nicht mehr aus (403 mit `code: "token_disabled"`, [token-ausgabe.md](specs/token-ausgabe.md)). Ein Widget muss mit aktuellem Server ohne `/token` starten; nur der Ersatzweg für ältere Server darf ihn noch holen.
+- **Token:** `/token` nicht neu verwenden. Der Server gibt den Twitch-Token standardmäßig nicht mehr aus (403 mit `code: "token_disabled"`, [token-ausgabe.md](specs/token-ausgabe.md)). Ein Widget muss mit aktuellem Server ohne `/token` starten; nur der Ersatzweg für ältere Server darf ihn noch holen.
 - **Zugriff:** nur vom eigenen PC und von erlaubter Herkunft ([ADR 0013](adr/0013-zugriffsschutz-token-und-herkunft.md)). Widgets erhalten nie ein Client-Secret.
 - **Kennung:** `client` und `client_version` an jede Anfrage hängen ([verbraucher-kennung.md](specs/verbraucher-kennung.md)).
 - **Meldungen:** Fehler und wichtige Hinweise mit `POST /api/widget/log` ins Server-Log schicken, Debug-Meldungen nur, wenn `GET /api/widget/settings` den Schalter meldet ([widget-meldungen.md](specs/widget-meldungen.md)).

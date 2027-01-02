@@ -13,6 +13,7 @@
       "GET /api/admin/log/errors",
       "POST /api/admin/modules",
       "POST /api/admin/chat/sender",
+      "POST /api/admin/token-output",
       "POST /api/admin/server/shutdown",
       "POST /api/admin/server/restart"
     ]

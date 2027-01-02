@@ -1,5 +1,5 @@
 // Modul Webkonsole (ADR 0018, docs/specs/webkonsole.md): Seite, Übersicht, /status, Live-Log, Fehlerprotokoll, Modul-Schalter,
-// Absender je Chat-Funktion, Beenden und Neustart. Umgezogen nach ADR 0027, Schritt 4. Die Webkonsole sammelt nur ein: Felder und
+// Absender je Chat-Funktion, Token-Ausgabe an Widgets, Beenden und Neustart. Umgezogen nach ADR 0027, Schritt 4. Die Webkonsole sammelt nur ein: Felder und
 // Teile der übrigen Bereiche liefern die Module selbst (Haken statusFields, overviewFields, overview). Der Schutz von /api/admin
 // liegt im Kern (core/http.js), weil auch andere Module dort Endpunkte haben.
 'use strict';
@@ -17,6 +17,7 @@ const ADMIN_LOG_PING_MS = 30 * 1000;              // Lebenszeichen auf der Live-
 const ADMIN_ERROR_LOG_PATH = '/api/admin/log/errors';
 const ADMIN_MODULES_PATH = '/api/admin/modules';
 const ADMIN_CHAT_SENDER_PATH = '/api/admin/chat/sender';   // Absender je Chat-Funktion (Spec bot-account.md)
+const ADMIN_TOKEN_OUTPUT_PATH = '/api/admin/token-output'; // Notschalter für /token (Spec token-ausgabe.md, ADR 0029)
 const ADMIN_SHUTDOWN_PATH = '/api/admin/server/shutdown';
 const ADMIN_RESTART_PATH = '/api/admin/server/restart';
 const ADMIN_EXIT_DELAY_MS = 300;                  // Zeit für die Antwort an die Seite, bevor der Prozess endet
@@ -25,7 +26,7 @@ const SERVER_RESTART_EXIT_CODE = 75;              // AuthServer.cmd startet den 
 // ctx: server { version, port, startedAt, supervised (gestartet über AuthServer.cmd), haConfigured },
 //      access (core/http.js: adminPageGuard, requireAdminWrite, corsAllowAll, allowedOrigins), adminJsonLimit,
 //      log (core/log.js: buffer, clients, errorLog, writeEntry), errorLogMax, state (core/state.js), chat (core/chat.js),
-//      chatSenderValues, auth (loadTokens, loadBotConfig, twitchApi), eventsubConnected(), unhandledErrors() (core/guard.js),
+//      chatSenderValues, auth (loadTokens, loadBotConfig, twitchApi, tokenOutputEnabled, setTokenOutput), eventsubConnected(), unhandledErrors() (core/guard.js),
 //      clock (core/clock.js: current, level),
 //      parts { statusFields(), overviewFields(), overview() } (Beiträge aller Module, core/modules.js),
 //      beforeExit() (Dienste und Module geordnet beenden)
@@ -71,6 +72,11 @@ function createAdminModule(ctx) {
     return v ? { offset_ms: v.offsetMs, measured_at: v.measuredAt, level: ctx.clock.level(v.offsetMs) } : null;
   }
 
+  // Nur für die Webkonsole; /status bekommt das Feld nicht (Spec token-ausgabe.md)
+  function tokenOutputStatus() {
+    return { enabled: auth.tokenOutputEnabled() };
+  }
+
   function statusRoute(app) {
     app.get('/status', (req, res) => {
       const tokens = auth.loadTokens();
@@ -102,6 +108,7 @@ function createAdminModule(ctx) {
         twitch_api: auth.twitchApi.stats(),
         clock: clockStatus(),
         chat_senders: chat.chatSenderList(),
+        token_output: tokenOutputStatus(),
         ...parts.overviewFields(),   // z. B. stream, chat_results, chat_bridge, recent_effects
         ...parts.overview(),         // je Modul unter seinem Namen, z. B. topics, subgoal, kartei
       });
@@ -146,6 +153,21 @@ function createAdminModule(ctx) {
     });
   }
 
+  function tokenOutputRoute(app) {
+    app.post(ADMIN_TOKEN_OUTPUT_PATH, access.requireAdminWrite, express.json({ limit: ctx.adminJsonLimit }), (req, res) => {
+      const { enabled } = req.body || {};
+      if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'enabled muss true oder false sein' });
+      let changed;
+      try {
+        changed = auth.setTokenOutput(enabled, 'Webkonsole');
+      } catch (err) {
+        console.error(`[Webkonsole] Token-Ausgabe an Widgets nicht umgestellt, Speichern fehlgeschlagen: ${err.message}`);
+        return res.status(500).json({ error: 'Speichern fehlgeschlagen, der Schalter bleibt unverändert' });
+      }
+      res.json({ ok: true, changed, token_output: tokenOutputStatus() });
+    });
+  }
+
   function endServer(res, exitCode, message) {
     if (exitRequested) return res.status(409).json({ error: 'Der Server wird bereits beendet' });
     exitRequested = true;
@@ -171,8 +193,9 @@ function createAdminModule(ctx) {
     role: 'basis',   // Webkonsole, immer geladen (Issue #157)
     routes: {
       widget: statusRoute,
-      // Teile, die server.js einzeln an ihrer bisherigen Stelle einhängt: 0 Seite, Übersicht, Log; 1 Modul-Schalter; 2 Absender; 3 Beenden und Neustart
-      admin: [pageAndLogRoutes, moduleSwitchRoute, chatSenderRoute, serverControlRoutes],
+      // Teile, die server.js einzeln an ihrer bisherigen Stelle einhängt: 0 Seite, Übersicht, Log; 1 Modul-Schalter; 2 Absender; 3 Token-Ausgabe;
+      // 4 Beenden und Neustart
+      admin: [pageAndLogRoutes, moduleSwitchRoute, chatSenderRoute, tokenOutputRoute, serverControlRoutes],
     },
     // Die Webkonsole fragt alle paar Sekunden ab; erfolgreiche Abfragen würden die Konsole fluten (auch im Testmodus "http debug on")
     quiet: { paths: [ADMIN_OVERVIEW_PATH], debug: () => false },

@@ -71,7 +71,7 @@ check('H5 Eigene Liste ersetzt die Standard-Herkünfte', listed.isAllowedOrigin(
 // createAuth (Schritt 3a): ohne Tokens, Bot-Datei speichern, lesen, entfernen; ohne Server und ohne Netz
 (async () => {
   const { createAuth } = require(path.join(root, 'core', 'auth'));
-  const cfg = { ...require(path.join(root, 'core', 'config')), TOKEN_FILE: path.join(dir, 'tokens.json'), BOT_FILE: path.join(dir, 'bot.json'), PORT: 3999, TOKEN_CHECK_INTERVAL_MS: 60 * 60 * 1000 };
+  const cfg = { ...require(path.join(root, 'core', 'config')), TOKEN_FILE: path.join(dir, 'tokens.json'), BOT_FILE: path.join(dir, 'bot.json'), TOKEN_OUTPUT_FILE: path.join(dir, 'token_output.json'), PORT: 3999, TOKEN_CHECK_INTERVAL_MS: 60 * 60 * 1000 };
   const auth = createAuth({ config: cfg, http: { post: async () => { throw new Error('kein Netz im Test'); }, get: async () => { throw new Error('kein Netz im Test'); } },
     writeJson: writeJsonAtomic, logIfChanged: () => {}, access, onBroadcasterLogin: () => {}, onBotAuthorized: () => {}, botFeatureLabels: () => 'nichts' });
   let msg = '';
@@ -84,6 +84,14 @@ check('H5 Eigene Liste ersetzt die Standard-Herkünfte', listed.isAllowedOrigin(
   fs.writeFileSync(cfg.BOT_FILE, '{ kaputt');
   check('A3 Defekte Bot-Datei: kein Bot', auth.loadBotConfig() === null);
   check('A4 Twitch-Zugriff und Endpunkte angelegt', typeof auth.twitchApi.get === 'function' && typeof auth.routes === 'function');
+
+  // Token-Ausgabe an Widgets (ADR 0029): nur { "enabled": true } schaltet ein, alles andere ist aus
+  const tokenOutputWith = text => {
+    if (text === null) fs.rmSync(cfg.TOKEN_OUTPUT_FILE, { force: true }); else fs.writeFileSync(cfg.TOKEN_OUTPUT_FILE, text);
+    return createAuth({ config: cfg, http: {}, writeJson: writeJsonAtomic, logIfChanged: () => {}, access }).tokenOutputEnabled();
+  };
+  const off = [null, '', '{ kaputt', 'null', 'true', '[]', '{}', '{"enabled":"true"}', '{"enabled":1}', '{"enabled":false}'].filter(t => tokenOutputWith(t) !== false);
+  check('A6 Token-Ausgabe: fehlende, defekte oder falsche Datei ist aus, nur enabled true ist an', off.length === 0 && tokenOutputWith('{"enabled":true}') === true, JSON.stringify(off));
 
   // Prüftimer der Tokens nur zwischen start() und stop() (ADR 0027, Abschnitt 7): Token läuft in 1 min ab, Erneuerung scheitert
   const timerDir = fs.mkdtempSync(path.join(dir, 'timer-'));

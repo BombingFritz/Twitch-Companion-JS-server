@@ -20,7 +20,7 @@ Sicherheitskorrekturen gibt es nur für den aktuellen Stand von `main` bzw. das 
 ## Was zum Server gehört
 
 Der Server läuft auf dem Streaming-PC und lauscht nur auf `127.0.0.1` und `::1`. Besonders schützenswert sind:
-- `/token` (gibt den Twitch-Zugang an Widgets heraus) und die Prüfung von Herkunft und Host (ADR 0013)
+- `/token` (gibt den Twitch-Zugang nur mit eingeschaltetem Notschalter an Widgets heraus, ADR 0029) und die Prüfung von Herkunft und Host (ADR 0013)
 - die Webkonsole unter `/TwitchCompanionAdmin` und `/api/admin/…` (ADR 0018)
 - die Laufzeitdateien im Arbeitsverzeichnis, vor allem `tokens.json` und `.env`
 

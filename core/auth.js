@@ -1,4 +1,5 @@
-// Kern: Login, Tokens, Bot-Freigabe und der zentrale Twitch-Zugriff (ADR 0027, Schritt 3a; ADR 0013, 0017, 0024).
+// Kern: Login, Tokens, Bot-Freigabe, Token-Ausgabe an Widgets und der zentrale Twitch-Zugriff (ADR 0027, Schritt 3a; ADR 0013, 0017,
+// 0024, 0029).
 // Kennt keine Funktion des Servers; was nach einer Anmeldung passieren soll, gibt server.js als Rückruf mit.
 'use strict';
 const fs = require('fs');
@@ -62,6 +63,25 @@ function createAuth(ctx) {
   function stop() {
     clearInterval(tokenCheckTimer);
     tokenCheckTimer = null;
+  }
+
+  // ── Token-Ausgabe an Widgets (ADR 0029, Spec token-ausgabe.md): Notschalter für ältere Widgets, nur über die Webkonsole ──
+  // Fehlt die Datei, ist sie defekt oder steht etwas anderes darin: aus. Gelesen wird einmal beim Start.
+  function readTokenOutput() {
+    if (!fs.existsSync(c.TOKEN_OUTPUT_FILE)) return false;
+    try { return JSON.parse(fs.readFileSync(c.TOKEN_OUTPUT_FILE, 'utf8')).enabled === true; } catch { return false; }
+  }
+
+  let tokenOutput = readTokenOutput();
+
+  // Rückgabe: true, wenn sich etwas geändert hat. Erst speichern, dann umschalten: Lässt sich die Datei nicht schreiben,
+  // wirft writeJson und der Schalter bleibt, wie er war.
+  function setTokenOutput(enabled, source) {
+    if (tokenOutput === enabled) return false;
+    ctx.writeJson(c.TOKEN_OUTPUT_FILE, { enabled });
+    tokenOutput = enabled;
+    console.log(`[${source}] Token-Ausgabe an Widgets: ${enabled ? 'an' : 'aus'}`);
+    return true;
   }
 
   // ── Bot-Account „DerBdu“ (ADR 0017): nur ID und Name, gesendet wird mit dem App-Token ──
@@ -261,12 +281,25 @@ function createAuth(ctx) {
         return res.status(403).json({ error: 'Token nur für lokale Aufrufe über localhost oder 127.0.0.1' });
       }
 
+      // Einmal je Herkunft und bekanntem Verbraucher loggen, damit sichtbar wird, wer den Token holt oder holen will.
+      const widget = knownClient(identify(req.query).client);
+      const callerKey = `${req.headers.origin || '-'}${widget ? `|${widget.client}` : ''}`;
+      const caller = `${req.headers.origin || '(keine Origin)'}${widget ? ` (${widget.client})` : ''}`;
+
+      // Vorgabe (ADR 0029): kein Token, auch ohne Anmeldung bei Twitch; der Server prüft und erneuert dafür keinen.
+      if (!tokenOutput) {
+        ctx.logIfChanged(
+          `token-disabled:${callerKey}`,
+          `[Token] Ausgabe abgelehnt für Widget-Herkunft: ${caller}. Der Server gibt keinen Twitch-Token mehr aus, bitte das Widget aktualisieren. Startet es sonst nicht: Webkonsole, Einstellungen, „Token-Ausgabe an Widgets“.`,
+          'warn'
+        );
+        return res.status(403).json({ error: 'Der Server gibt keinen Twitch-Token mehr aus. Bitte das Widget aktualisieren.', code: 'token_disabled' });
+      }
+
       try {
         const accessToken = await getValidAccessToken();
         const tokens = loadTokens();
-        // Einmal je Herkunft und bekanntem Verbraucher loggen, damit sichtbar wird, wer den Token holt.
-        const widget = knownClient(identify(req.query).client);
-        ctx.logIfChanged(`token-origin:${req.headers.origin || '-'}${widget ? `|${widget.client}` : ''}`, `[Token] Ausgabe an Widget-Herkunft: ${req.headers.origin || '(keine Origin)'}${widget ? ` (${widget.client})` : ''}`);
+        ctx.logIfChanged(`token-origin:${callerKey}`, `[Token] Ausgabe an Widget-Herkunft: ${caller}`);
         // expires_at: Widgets holen sich rechtzeitig einen neuen Token (der Server erneuert TOKEN_PROACTIVE_REFRESH_MS vor Ablauf)
         res.json({
           access_token: accessToken,
@@ -287,6 +320,7 @@ function createAuth(ctx) {
   return {
     tokenStore, twitchApi, loadTokens, saveTokens, getValidAccessToken,
     loadBotConfig, saveBotConfig, removeBotConfig, getAppAccessToken, routes,
+    tokenOutputEnabled: () => tokenOutput, setTokenOutput,
     start, stop, checkTokenExpiry,
   };
 }

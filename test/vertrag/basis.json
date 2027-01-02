@@ -66,6 +66,9 @@
     "poll_ms": "number",
     "port": "number",
     "started_at": "string",
+    "token_output": {
+      "enabled": "boolean"
+    },
     "token_valid": "boolean",
     "twitch_api": {
       "burst": "number",

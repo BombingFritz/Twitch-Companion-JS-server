@@ -163,11 +163,9 @@
       "whitelist_count=1"
     ],
     "GET /token": [
-      "status=200",
-      "access_token=\"TOKEN-ATTRAPPE\"",
-      "broadcaster_id=\"4711\"",
-      "client_id=\"<CLIENT_ID>\"",
-      "expires_at=\"<zeit>\""
+      "status=403",
+      "code=\"token_disabled\"",
+      "error=\"Der Server gibt keinen Twitch-Token mehr aus. Bitte das Widget aktualisieren.\""
     ],
     "GET /api/chat/active": [
       "status=200",
@@ -505,6 +503,7 @@
       "subgoal.status=null",
       "subgoal.target=null",
       "subgoal.title=null",
+      "token_output.enabled=false",
       "token_valid=true",
       "topics.clients=0",
       "topics.complete=false",
@@ -948,7 +947,7 @@
     "[Privat] @zuschauer hat den Privatmodus eingeschaltet (anonymisiert: laufender Stream ja, Berichte 0)",
     "[Statistik] Stream offline, Erfassung endet spätestens <zeit>",
     "[Statistik] Stream wird erfasst, Start <zeit>",
-    "[Token] Ausgabe an Widget-Herkunft: (keine Origin)",
+    "[Token] Ausgabe abgelehnt für Widget-Herkunft: (keine Origin). Der Server gibt keinen Twitch-Token mehr aus, bitte das Widget aktualisieren. Startet es sonst nicht: Webkonsole, Einstellungen, „Token-Ausgabe an Widgets“.",
     "[Topics] Modul: aktiviert, Testmodus: aus, verbundene Widgets/Plugins: 0",
     "[Topics] Neuer Stream – Intro-Topics zurückgesetzt",
     "[Topics] Thema 1/3 „Begrüßung“ (aktiv), sichtbar",

@@ -53,3 +53,7 @@ Von Claude vorgeschlagen, vom Nutzer mit dem ganzen ADR freigegeben: alles Übri
 - Kein Schutz gegen Programme auf dem Streaming-PC selbst; sie können auch `tokens.json` lesen.
 - Breaking Change für Widgets, die `/token` beim Start brauchen (Wetten-Widget bis einschließlich 0.8.4).
 - Mit der Freigabe angepasst: Nachträge in ADR 0003 und 0013, `VERBRAUCHER.md`, `webkonsole.md`. Diese Doku beschreibt den heutigen Stand und folgt deshalb erst in Stufe 4: `ARCHITEKTUR.md` (bis auf den Verweis auf die Spec), `KONTEXT.md`, `DATENKATALOG.md`, README.
+
+**Nachtrag (02.01.2027):** Stufe 4 ist umgesetzt, die Vorgabe ist aus. „Noch nicht umgesetzt“ im Status gilt damit nicht mehr.
+- **Stufe 2 erledigt:** kein Abruf von `/token` in zwei großen Streams mit Wetten und Abstimmungen (29./30.12. und 30./31.12.2026, Server-Log).
+- **Offen:** Stufe 5 (Prüfung in OBS durch den Nutzer) und Stufe 6 (Release mit „Breaking Change“ und Mindestversion 0.8.5 des Wetten-Widgets).

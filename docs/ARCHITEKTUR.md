@@ -21,7 +21,7 @@ Laufzeit: Node.js, Express 5, `ws`, `axios`, `dotenv`, `cors`; Start mit `npm st
 ## 1. Datenfluss
 
 ```
-Widget --GET /token, /api/...--> Server --twitchApi (Drosselung, ADR 0024)--> Twitch Helix
+Widget --GET /api/...--> Server --twitchApi (Drosselung, ADR 0024)--> Twitch Helix
 Twitch --EventSub WebSocket--> core/eventsub.js --Empfänger der Module--> Module
 Module --ctx.effects.schedule()--> core/effects.js (Bündeln, Warteschlange, Effekt-Modus) --POST--> HA_WEBHOOK_URL
 Module --ctx.sendChat()--> core/chat.js --Bot DerBdu oder Broadcaster--> Helix /chat/messages (ADR 0017)
@@ -50,7 +50,7 @@ Webkonsole "Beenden"/"Neustart" --Exit 0 bzw. 75--> AuthServer.cmd (bei 75 Neust
 | Datei | Aufgabe |
 |---|---|
 | `config.js` | `.env`, Version, Startzeit und die Konstanten des Kerns |
-| `auth.js` | Tokens des Broadcasters (Erneuerung vor Ablauf), Bot-Datei und App-Token, zentraler Twitch-Zugriff `twitchApi`, Routen `/login`, `/login-bot`, `/callback`, `/token` |
+| `auth.js` | Tokens des Broadcasters (Erneuerung vor Ablauf), Bot-Datei und App-Token, zentraler Twitch-Zugriff `twitchApi`, Notschalter der Token-Ausgabe (`token_output.json`, ADR 0029), Routen `/login`, `/login-bot`, `/callback`, `/token` |
 | `chat.js` | Chat-Versand über Bot oder Broadcaster mit Rückfall, Absender je Chat-Funktion (`chat_senders.json`), Shoutout über Helix |
 | `channel.js` | der eigene Kanal: Kategorie (Abo `channel.update`, Abruf nach dem Welcome, Logzeile mit Hinweisen der Module) und Chat-Abo `channel.chat.message`; verteilt Chat-Befehle an die Module nach deren EventSub-Empfängern; `isModOrBroadcaster` |
 | `eventsub.js` | EventSub-Verbindung, Keepalive, Wiederverbindung, Entdoppelung, Schritte nach dem Welcome, Verteiler je Ereignistyp, `createSubscription` |
@@ -75,7 +75,7 @@ Basismodule (`role: 'basis'`) sind immer geladen und nicht abschaltbar; alle üb
 
 | Modul | Rolle | Aufgabe | Spec / ADR |
 |---|---|---|---|
-| `admin` | Basis | Webkonsole: Seite, Übersicht, `/status`, Live-Log, Fehlerprotokoll, Modul-Schalter, Absender, Beenden und Neustart | `webkonsole.md`, ADR 0018 |
+| `admin` | Basis | Webkonsole: Seite, Übersicht, `/status`, Live-Log, Fehlerprotokoll, Modul-Schalter, Absender, Token-Ausgabe, Beenden und Neustart | `webkonsole.md`, `token-ausgabe.md`, ADR 0018 |
 | `chat-bridge` | Basis | Chat-Brücke für Verbraucher: Ereignisstrom, Senden, aktive Chatter, Kanal, Raid-Ereignis, Endstand einer beauftragten Abstimmung | `chat-bruecke.md`, ADR 0025 |
 | `clients` | Basis | Name und Version der Verbraucher, Meldungen der Widgets, Debug-Schalter je Widget | `verbraucher-kennung.md`, `widget-meldungen.md` |
 | `bdu` | Zusatz | `!BdU` über das Enigma-Widget, Limits, Funkstille | `bdu-chat.md`, ADR 0014, 0017 |
@@ -172,6 +172,7 @@ Lesen ist GET, Ändern ist POST. Alle Antworten mit `Cache-Control: no-store`.
 - Der Server lauscht nur auf `127.0.0.1` und `::1`; Home Assistant bekommt nur Webhooks.
 - Browser-Anfragen mit `Origin` nur von erlaubten Herkünften, sonst 403, bevor ein Endpunkt etwas ausführt. Standard: `http://absolute`, `null` (Widgets per `file://`), dazu immer `http://localhost:<PORT>` und `http://127.0.0.1:<PORT>`; änderbar über `CORS_ORIGINS`. Anfragen ohne `Origin` (Stream Deck, Adresszeile) sind nicht betroffen.
 - `/token` und die als „nur lokal“ markierten Endpunkte antworten nur auf Loopback-Adressen mit Host `localhost`, `127.0.0.1` oder `[::1]` (gegen DNS-Rebinding).
+- `/token` gibt in der Vorgabe keinen Token aus, sondern antwortet 403 mit `code: "token_disabled"` (ADR 0029). Der Notschalter für ältere Widgets liegt nur in der Webkonsole; ist er an, warnt die Startanzeige.
 - `/TwitchCompanionAdmin` und `/api/admin/…` sind nur lokal; ein gesetzter `Origin` muss dort genau `http://localhost:<PORT>` oder `http://127.0.0.1:<PORT>` sein.
 - Widgets werden in OBS per `file:///…` eingebunden, nicht als „Lokale Datei“: Neuere OBS-Versionen sperren Anfragen von `http://absolute` an `localhost`.
 
@@ -180,7 +181,7 @@ Lesen ist GET, Ändern ist POST. Alle Antworten mit `Cache-Control: no-store`.
 | Besitzer | Endpunkte | Spec / ADR |
 |---|---|---|
 | `core/auth.js` | `/login`, `/login-bot`, `/callback`, `/token` | `bot-account.md`, `token-ausgabe.md`, ADR 0013, 0017, 0024 |
-| `admin` | `/status`, `/TwitchCompanionAdmin`, `/api/admin/overview`, `/api/admin/log/stream`, `/api/admin/log/errors`, `POST /api/admin/modules`, `POST /api/admin/chat/sender`, `POST /api/admin/server/shutdown`, `POST /api/admin/server/restart` | `webkonsole.md` |
+| `admin` | `/status`, `/TwitchCompanionAdmin`, `/api/admin/overview`, `/api/admin/log/stream`, `/api/admin/log/errors`, `POST /api/admin/modules`, `POST /api/admin/chat/sender`, `POST /api/admin/token-output`, `POST /api/admin/server/shutdown`, `POST /api/admin/server/restart` | `webkonsole.md`, `token-ausgabe.md` |
 | `chat-bridge` | `/api/chat/stream`, `POST /api/chat/send`, `/api/chat/active`, `/api/twitch/channel` | `chat-bruecke.md` |
 | `clients` | `POST /api/widget/log`, `/api/widget/settings`, `POST /api/admin/widgets/debug` | `verbraucher-kennung.md`, `widget-meldungen.md` |
 | `bdu` | `/api/bdu/stream`, `POST /api/bdu/answer` | `bdu-chat.md` |

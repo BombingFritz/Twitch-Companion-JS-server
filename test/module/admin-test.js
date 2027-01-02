@@ -1,6 +1,6 @@
 // Modul Webkonsole ohne Gesamtserver (Issue #157, Schritt 2; ADR 0018, Spec webkonsole.md): Basismodul, /status mit und ohne
 // Anmeldung, Seite nur aus public/admin, Übersicht mit den Beiträgen der Module, Live-Log, Fehlerprotokoll, Modul-Schalter, Absender
-// je Chat-Funktion, Beenden und Neustart (process.exit ist im Test eine Attrappe). Schutz von /api/admin und Log selbst sind Kern
+// je Chat-Funktion, Token-Ausgabe an Widgets, Beenden und Neustart (process.exit ist im Test eine Attrappe). Schutz von /api/admin und Log selbst sind Kern
 // (core/http.js, core/log.js) und hier Attrappen; den ganzen Weg prüft test/admin-test.js.
 'use strict';
 const { createHarness } = require('../modul-hilfe');
@@ -15,7 +15,7 @@ const { createAdminModule, ADMIN_PAGE_PATH } = require('../../modules/admin');
   const logClients = new Set();
   const switched = [];
   h.events.on('module.switched', 'test', p => switched.push(p));
-  let beforeExit = 0, host = null;
+  let beforeExit = 0, host = null, tokenOutput = false, saveFails = false;
   const ctx = {
     server: { version: '9.9.9', port: '3000', startedAt: new Date(now).toISOString(), supervised: false, haConfigured: true },
     access: {
@@ -34,7 +34,9 @@ const { createAdminModule, ADMIN_PAGE_PATH } = require('../../modules/admin');
       setChatSender: (f, s) => { const changed = senders[f] !== s; senders[f] = s; return changed; },
     },
     chatSenderValues: ['bot', 'broadcaster'],
-    auth: { loadTokens: () => tokens, loadBotConfig: () => ({ bot_id: '99', bot_login: 'derbdu' }), twitchApi: { stats: () => ({ queued: 0, last_minute: 3 }) } },
+    auth: { loadTokens: () => tokens, loadBotConfig: () => ({ bot_id: '99', bot_login: 'derbdu' }), twitchApi: { stats: () => ({ queued: 0, last_minute: 3 }) },
+      tokenOutputEnabled: () => tokenOutput,
+      setTokenOutput: on => { if (saveFails) throw new Error('Platte voll'); const changed = tokenOutput !== on; tokenOutput = on; return changed; } },
     eventsubConnected: () => true,
     unhandledErrors: () => 0,
     clock: { current: () => ({ offsetMs: 1500, measuredAt: new Date(now).toISOString() }), level: ms => (Math.abs(ms) > 3000 ? 'warn' : 'ok') },
@@ -103,6 +105,20 @@ const { createAdminModule, ADMIN_PAGE_PATH } = require('../../modules/admin');
   r = await a.post('/api/admin/chat/sender', { feature: 'bdu', sender: 'broadcaster' });
   check('A11 Absender: unbekannte Funktion 400, ungültiger Absender 400, nur lesen 403; umgestellt', s1.status === 400 && s2.status === 400 && s3.status === 403
     && r.status === 200 && r.json.changed === true && JSON.stringify(r.json.chat_senders) === '[{"feature":"bdu","sender":"broadcaster"}]', [s1.status, s2.status, s3.status, r.body]);
+
+  // ── Token-Ausgabe an Widgets (ADR 0029) ──
+  const TOKEN_OUTPUT = '/api/admin/token-output';
+  const t1 = await a.post(TOKEN_OUTPUT, { enabled: 'true' });
+  const t2 = await a.post(TOKEN_OUTPUT, { enabled: true }, { 'x-test-nur-lesen': '1' });
+  saveFails = true;
+  const t3 = await a.post(TOKEN_OUTPUT, { enabled: true });
+  saveFails = false;
+  const stillOff = tokenOutput === false;
+  r = await a.post(TOKEN_OUTPUT, { enabled: true });
+  const inOverview = (await a.get('/api/admin/overview')).json.token_output, inStatus = 'token_output' in (await a.get('/status')).json;
+  check('A14 Token-Ausgabe: kein Wahrheitswert 400, nur lesen 403, Schreibfehler 500 ohne Umschalten; umgestellt, in der Übersicht, nicht in /status',
+    t1.status === 400 && t2.status === 403 && t3.status === 500 && stillOff && JSON.stringify(r.json) === '{"ok":true,"changed":true,"token_output":{"enabled":true}}'
+    && JSON.stringify(inOverview) === '{"enabled":true}' && !inStatus, [t1.status, t2.status, t3.status, r.body, inOverview, inStatus]);
 
   // ── Neustart und Beenden: process.exit nur als Attrappe ──
   const restart = await a.post('/api/admin/server/restart');

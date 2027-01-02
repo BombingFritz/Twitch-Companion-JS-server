@@ -16,10 +16,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionen nach
 - Stream-Kartei: `modsSavedAt` in `uboat/crew.json` nennt den Spielstand, aus dem die Mod-Liste stammt (Issue #215, Spec `stream-kartei.md`, „Aktive Mods“). Gibt ein Spielstand keine sichere Liste her, gilt die letzte sicher gelesene derselben Kampagne; Log und `uboat show` nennen den Grund.
 
 ### Changed
+- **Breaking Change für ältere Widgets:** `/token` gibt den Twitch-Token standardmäßig nicht mehr aus (Issue #57, ADR 0029, Spec `token-ausgabe.md`). Antwort: 403 mit `code: "token_disabled"`, dazu eine Warnung im Log je Herkunft und Widget.
+  - **Betroffen:** das Wetten-Widget bis 0.8.4, es startet ohne Token nicht. Vor dem Update auf 0.8.5 oder neuer bringen. SpargelPoll und CoinFlip holen den Token nur an älteren Servern.
+  - **Notschalter:** Webkonsole, Reiter „Einstellungen“, Karte „Token-Ausgabe an Widgets“. Wirkt sofort, auch im Stream, und bleibt nach einem Neustart erhalten (`token_output.json`). Eingeschaltet warnt die Startanzeige, und `/token` antwortet wie bisher.
+  - **Neu für die Webkonsole:** `POST /api/admin/token-output`, Feld `token_output` in `/api/admin/overview`.
 - Wer `!privat` nutzt, heißt überall „Anonymer Zuschauer“ statt „anonymer Schlaumeier“ (Nutzer, 31.12.2026: das alte Wort kann abwertend klingen; ADR 0022, Nachtrag). Betrifft Statistik, Berichte, `/api/stream/lucky`, die Antwort auf `!privat` und die Ergebniszeile der Wette („ein anonymer Zuschauer“). Schon gespeicherte Einträge werden nicht umgeschrieben. Wetten-Widget, CoinFlip und RimWorld-Mod haben eigene Texte.
 
 ### Documentation
-- `/token` hat jetzt eine Spec (`docs/specs/token-ausgabe.md`). Vereinbart, noch nicht umgesetzt (Issue #57, ADR 0029): Der Server gibt den Twitch-Token standardmäßig nicht mehr an Widgets aus, mit Notschalter in der Webkonsole. Neue Widgets verwenden `/token` nicht mehr.
+- `/token` hat jetzt eine Spec (`docs/specs/token-ausgabe.md`). Neue Widgets verwenden `/token` nicht mehr.
 - UBOAT: Die Spieltexte fehlen, solange das Spiel geschlossen ist, weil die Mod „Auto Clearing Cache“ sie nach jedem Spielende löscht (Spec `uboat-personalakte.md`, `modules/uboat/AGENTS.md`). Bisher hieß es, das Spiel lösche sie beim Start.
 - Entwurf `docs/specs/uboat-seesack.md` für `!SeeSack` (Issue #226): Aussehens-Felder im Spielstand, Optionen in den Spieldaten, Entscheidungen des Nutzers, Entwurf für Katalog, Code, Chat und Spiel-Mod. Noch nicht umgesetzt.
 - Abgleich mit dem Repository der Home-Assistant-Konfiguration (`HomeAssistant-Hasi-`, Stand 21.12.2026): Antwort von Home Assistant auf Webhooks und was als lokales Netz gilt (`effekt-queue.md`), `count` und `meta.giftCount` bei `gift` (`ARCHITEKTUR.md`), welche Typen die Automation auswertet (`VERBRAUCHER.md`), Gerät und offene Punkte der Anbindung (`KONTEXT.md`), wo Home Assistant Zuschauernamen speichert (`DATENKATALOG.md`), `/api/homeassistant/events` wird von Home Assistant nicht genutzt (`event-log.md`).

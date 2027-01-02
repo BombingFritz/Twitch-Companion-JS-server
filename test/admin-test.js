@@ -1,7 +1,7 @@
 // Webkonsole Stufe 1 (ADR 0018, docs/specs/webkonsole.md): Seite und /api/admin/overview nur lokal, strenge Herkunft,
 // keine Secrets, nichts außerhalb von public/admin abrufbar, /status unverändert.
 // Stufe 2: Server beenden und neu starten (process.exit wird dabei nur aufgezeichnet).
-// Attrappen: ws, axios, readline. Eigenes Arbeitsverzeichnis. Aufruf: node admin-test.js <server.js> [ablauf|alle-herkuenfte|ohne-tokens|server-beenden|server-neustart|live-log|fehler-protokoll|fehler-defekt|whitelist|module|effekte|effekte-alt|statistik]
+// Attrappen: ws, axios, readline. Eigenes Arbeitsverzeichnis. Aufruf: node admin-test.js <server.js> [ablauf|alle-herkuenfte|ohne-tokens|server-beenden|server-neustart|live-log|fehler-protokoll|fehler-defekt|whitelist|module|effekte|effekte-alt|statistik|token-ausgabe|token-ausgabe-an|token-ausgabe-defekt|…]
 // Nicht abgedeckt: Aufruf von einer fremden IP-Adresse (Test läuft über 127.0.0.1; geprüft wird der fremde Host-Header).
 const Module = require('module'), path = require('path'), fs = require('fs'), os = require('os'), http = require('http');
 const { EventEmitter } = require('events');
@@ -15,7 +15,7 @@ fs.writeFileSync(path.join(workDir, '.env'), `CLIENT_ID=<CLIENT_ID>\nCLIENT_SECR
   + (scenario === 'live-log' ? 'HA_WEBHOOK_URL=http://ha-attrappe.invalid:8123/api/webhook/geheime-webhook-id\n' : ''));
 if (scenario !== 'ohne-tokens') {
   fs.writeFileSync(path.join(workDir, 'tokens.json'), JSON.stringify({ access_token: SECRETS[1], refresh_token: SECRETS[2], broadcaster_id: '4711', broadcaster_name: 'testkanal',
-    obtained_at: Date.now(), expires_in: 99999, expires_at: Date.now() + 99999000 }));
+    obtained_at: Date.now(), expires_in: 99999, expires_at: Date.now() + (scenario === 'token-ausgabe-defekt' ? -1000 : 99999000) }));   // defekt: abgelaufen
 }
 const effects = ['eins', 'zwei', 'drei', 'vier', 'fuenf', 'sechs'].map((userName, i) => ({ type: 'follow', userName, userId: String(i), count: 1, timestamp: new Date(1000 + i).toISOString() }));
 fs.writeFileSync(path.join(workDir, 'events.json'), JSON.stringify(effects));
@@ -23,6 +23,8 @@ fs.writeFileSync(path.join(workDir, 'subgoal_cache.json'), JSON.stringify({ curr
 if (scenario === 'fehler-protokoll') fs.writeFileSync(path.join(workDir, 'error_log.json'), JSON.stringify([{ at: '2026-11-01T10:00:00.000Z', pid: 1, text: '[Test] Fehler aus einem früheren Lauf' }]));
 if (scenario === 'whitelist') fs.writeFileSync(path.join(workDir, 'whitelist.json'), JSON.stringify({ 111: 'zeta', 222: 'Alpha' }));
 if (scenario === 'effekte-alt') fs.writeFileSync(path.join(workDir, 'effect_mode.json'), JSON.stringify({ mode: 'manual' }));
+if (scenario === 'token-ausgabe-an') fs.writeFileSync(path.join(workDir, 'token_output.json'), JSON.stringify({ enabled: true }));
+if (scenario === 'token-ausgabe-defekt') fs.writeFileSync(path.join(workDir, 'token_output.json'), '{ "enabled": tru');
 if (scenario === 'fehler-defekt') fs.writeFileSync(path.join(workDir, 'error_log.json'), '{ keine gültige Liste');
 process.chdir(workDir);
 
@@ -36,8 +38,10 @@ let fakeStream = null, fakeStreamRequests = 0, fakeGoalRequests = 0;   // Antwor
 let fakePrediction = null, fakePredictionRequests = 0;                 // ebenso für helix/predictions
 let fakePoll = null, fakePollRequests = 0;                             // und helix/polls
 const pollCreates = []; let fakePollCreate = null;                     // POST helix/polls: Bodies und Antwort (Funktion, darf werfen)
+let oauthRequests = 0;                                                 // Anfragen an oauth2/token (Erneuerung)
 const fakeAxios = {
   post: async (url, body) => {
+    if (url.includes('oauth2/token')) oauthRequests += 1;
     if (url.includes('helix/polls')) { pollCreates.push(body); if (fakePollCreate) return fakePollCreate(body); }
     if (url.includes('oauth2/token') && scenario === 'abstimmung-start') return { data: { access_token: SECRETS[1], refresh_token: SECRETS[2], expires_in: 99999 } };
     if (url.includes('helix/chat/messages')) chatSent.push(body);
@@ -105,6 +109,7 @@ const ERROR_LOG = '/api/admin/log/errors';
 const WHITELIST = '/api/admin/whitelist';
 const MODULES = '/api/admin/modules';
 const EFFECT_MODE = '/api/admin/effects/mode';
+const TOKEN_OUTPUT = '/api/admin/token-output';
 const STATS = '/api/admin/stats';
 const EFFECT_CONFIRM = '/api/admin/effects/confirm';
 const JSON_TYPE = { 'Content-Type': 'application/json' };
@@ -169,7 +174,8 @@ async function ablauf() {
   check('A17 Abgelehnte Abfragen stehen in der Konsole', logs.some(l => /\[HTTP\] GET \/api\/admin\/overview -> 403/.test(l)));
   check('A18 Startanzeige nennt die Webkonsole', logs.some(l => l.includes(`Webkonsole: http://localhost:${PORT}${PAGE}`)));
 
-  // ADR 0024: /token nennt den Ablauf, die Übersicht die Anfragen an Twitch
+  // ADR 0024: /token nennt den Ablauf (nur mit eingeschalteter Ausgabe, ADR 0029), die Übersicht die Anfragen an Twitch
+  await request(TOKEN_OUTPUT, { Origin: OWN[0], ...JSON_TYPE }, 'POST', JSON.stringify({ enabled: true }));
   r = await request('/token', { Host: `localhost:${PORT}` });
   const tok = JSON.parse(r.body);
   const fileExpires = JSON.parse(fs.readFileSync(path.join(workDir, 'tokens.json'), 'utf8')).expires_at;
@@ -432,6 +438,101 @@ async function module_() {
   check('M17 UBOAT-Soldbuch ausschalten', r.status === 200 && JSON.parse(r.body).modules.uboat === false, r.body);
   r = await post({ module: 'uboat', enabled: true });
   check('M18 Einschalten ohne Ordner: Hinweis in der Konsole', r.status === 200 && logs.some(l => l.includes('UBOAT_SAVES_DIR ist nicht gesetzt')), r.body);
+}
+
+// Token-Ausgabe an Widgets (ADR 0029, Spec token-ausgabe.md). Kn = Akzeptanzkriterium n der Spec; K9 prüft der Nutzer in OBS.
+const tokenFile = () => path.join(workDir, 'token_output.json');
+const widgetToken = (query = '?client=wetten&client_version=0.8.4', headers = {}) => request(`/token${query}`, { Origin: 'null', Host: `localhost:${PORT}`, ...headers });
+const tokenWarnings = () => logs.filter(l => l.startsWith('[Token] Ausgabe abgelehnt'));
+const isDisabled = r => r.status === 403 && JSON.parse(r.body).code === 'token_disabled';
+
+async function tokenAusgabe() {
+  const own = { Origin: OWN[0], ...JSON_TYPE };
+  const post = (body, headers = own) => request(TOKEN_OUTPUT, headers, 'POST', typeof body === 'string' ? body : JSON.stringify(body));
+  const shown = async () => JSON.parse((await request(OVERVIEW)).body).token_output;
+
+  // K1 bis K3: Vorgabe aus
+  let r = await widgetToken();
+  check('T1 K1 Ohne Datei: 403 mit token_disabled, nur error und code', isDisabled(r) && Object.keys(JSON.parse(r.body)).join() === 'error,code' && /Widget aktualisieren/.test(r.body), r.body);
+  check('T2 K1 Antwort ohne Token und IDs, für das Widget lesbar (CORS)', !SECRETS.some(s => r.body.includes(s)) && !/4711|CLIENT_ID/.test(r.body) && r.headers['access-control-allow-origin'] === 'null', JSON.stringify(r.headers));
+  r = await widgetToken('', { Host: 'example.com' });
+  check('T3 K2 Fremder Host: Antwort wie bisher, ohne code', r.status === 403 && r.body === JSON.stringify({ error: 'Token nur für lokale Aufrufe über localhost oder 127.0.0.1' }), r.body);
+  r = await widgetToken('', { Origin: 'https://fremd.example' });
+  check('T4 K2 Fremde Herkunft: Antwort wie bisher, ohne code', r.status === 403 && r.body === JSON.stringify({ error: 'Herkunft nicht erlaubt', origin: 'https://fremd.example' }), r.body);
+  await widgetToken();
+  check('T5 K3 Zwei Abrufe desselben Widgets: eine Warnung mit Name, Hinweis und Ort des Schalters', tokenWarnings().length === 1 && tokenWarnings()[0].includes('null (wetten)')
+    && /Widget aktualisieren/.test(tokenWarnings()[0]) && /Webkonsole, Einstellungen, „Token-Ausgabe an Widgets“/.test(tokenWarnings()[0]), tokenWarnings().join(' | '));
+  await widgetToken('?client=coinflip&client_version=0.6.0');
+  check('T6 K3 Anderes Widget gleicher Herkunft: eigene Warnung', tokenWarnings().length === 2 && tokenWarnings()[1].includes('(coinflip)'), tokenWarnings().join(' | '));
+  await waitFor(() => logs.some(l => l.startsWith('[HTTP] GET /token?client=coinflip')));
+  check('T7 HTTP-Protokoll zeigt die Ablehnung', logs.some(l => /^\[HTTP\] GET \/token\?client=wetten\S* -> 403/.test(l)), logs.filter(l => l.includes('/token')).join(' | '));
+  const widget = JSON.parse((await request(OVERVIEW)).body).clients.widgets.find(w => w.client === 'wetten');
+  check('T8 Webkonsole kennt Name und Version des abgewiesenen Widgets', widget && widget.version === '0.8.4', JSON.stringify(widget));
+  check('T9 K5 Startanzeige ohne Zeile zum Schalter', !logs.some(l => l.startsWith('Token-Ausgabe an Widgets')));
+
+  // K6 und K7: abgewiesene Umschaltungen
+  r = await request(TOKEN_OUTPUT);
+  check('T10 GET schaltet nicht: 404', r.status === 404, String(r.status));
+  for (const origin of [undefined, 'null', 'http://absolute', 'https://fremd.example']) {
+    r = await post({ enabled: true }, { ...(origin ? { Origin: origin } : {}), ...JSON_TYPE });
+    check(`T11 K7 Umschalten mit Herkunft ${origin}: 403`, r.status === 403, String(r.status));
+  }
+  r = await post({ enabled: true }, { ...own, Host: 'example.com' });
+  check('T12 Umschalten mit fremdem Host: 403', r.status === 403, String(r.status));
+  r = await post('{"enabled":true}', { Origin: OWN[0], 'Content-Type': 'text/plain' });
+  check('T13 Umschalten ohne JSON: 415', r.status === 415, String(r.status));
+  r = await post({ enabled: true, x: 'y'.repeat(2000) });
+  check('T14 Zu großer Inhalt: 413', r.status === 413, String(r.status));
+  for (const enabled of ['true', 1, null, undefined]) {
+    r = await post({ enabled });
+    check(`T15 K6 enabled ${JSON.stringify(enabled)}: 400`, r.status === 400, String(r.status));
+  }
+  check('T16 K7 Danach weiter aus, keine Datei', isDisabled(await widgetToken()) && (await shown()).enabled === false && !fs.existsSync(tokenFile()));
+
+  // Speichern scheitert (an der Stelle der Datei liegt ein Ordner): 500, der Schalter bleibt aus
+  fs.mkdirSync(tokenFile());
+  r = await post({ enabled: true });
+  check('T17 Schreibfehler: 500 mit Meldung, Schalter bleibt aus, Fehler im Log', r.status === 500 && /Speichern fehlgeschlagen/.test(JSON.parse(r.body).error) && isDisabled(await widgetToken())
+    && (await shown()).enabled === false && logs.some(l => l.startsWith('[Webkonsole] Token-Ausgabe an Widgets nicht umgestellt')), r.body);
+  fs.rmdirSync(tokenFile());
+
+  // K4: an, aus, jeweils sofort
+  r = await post({ enabled: true });
+  check('T18 K4 Einschalten: Antwort, Datei, Übersicht, Logzeile', r.status === 200 && r.body === JSON.stringify({ ok: true, changed: true, token_output: { enabled: true } })
+    && JSON.stringify(JSON.parse(fs.readFileSync(tokenFile(), 'utf8'))) === '{"enabled":true}' && (await shown()).enabled === true && logs.includes('[Webkonsole] Token-Ausgabe an Widgets: an'), r.body);
+  r = await widgetToken();
+  const tok = JSON.parse(r.body);
+  check('T19 K4 Nächster Abruf ohne Neustart: die vier bisherigen Felder', r.status === 200 && Object.keys(tok).join() === 'access_token,broadcaster_id,client_id,expires_at' && tok.access_token === SECRETS[1]
+    && tok.broadcaster_id === '4711' && !Number.isNaN(Date.parse(tok.expires_at)), Object.keys(tok).join());
+  check('T20 Eingeschaltet: Logzeile wie bisher', logs.includes('[Token] Ausgabe an Widget-Herkunft: null (wetten)'));
+  r = await widgetToken('', { Origin: 'https://fremd.example' });
+  check('T21 Eingeschaltet: fremde Herkunft bleibt abgelehnt', r.status === 403 && !r.body.includes(SECRETS[1]), r.body);
+  const all = (await request(OVERVIEW)).body;
+  check('T22 K8 Weder Übersicht noch Log enthalten den Token', !SECRETS.some(s => all.includes(s)) && !logs.some(l => SECRETS.some(s => l.includes(s))));
+  const before = fs.statSync(tokenFile()).mtimeMs;
+  r = await post({ enabled: true });
+  check('T23 Nochmal einschalten: changed false, Datei nicht neu geschrieben', JSON.parse(r.body).changed === false && fs.statSync(tokenFile()).mtimeMs === before, r.body);
+  const warned = tokenWarnings().length;
+  r = await post({ enabled: false });
+  check('T24 K4 Ausschalten wirkt sofort und ist gespeichert', r.status === 200 && JSON.parse(r.body).token_output.enabled === false && isDisabled(await widgetToken())
+    && JSON.parse(fs.readFileSync(tokenFile(), 'utf8')).enabled === false && logs.includes('[Webkonsole] Token-Ausgabe an Widgets: aus'), r.body);
+  check('T25 K3 Keine zweite Warnung für dasselbe Widget nach dem Umschalten', tokenWarnings().length === warned, tokenWarnings().join(' | '));
+  check('T26 /status ohne das Feld', !('token_output' in JSON.parse((await request('/status')).body)));
+}
+
+// K5: Datei aus einem früheren Lauf mit „an“
+async function tokenAusgabeAn() {
+  const r = await widgetToken();
+  check('T30 K5 Schalter übersteht den Neustart: Token wird ausgegeben', r.status === 200 && JSON.parse(r.body).access_token === SECRETS[1], String(r.status));
+  check('T31 K5 Startanzeige warnt', logs.filter(l => /^Token-Ausgabe an Widgets: AN .*unsicher/.test(l)).length === 1, logs.filter(l => l.includes('Token-Ausgabe')).join(' | '));
+}
+
+// K6: defekte Datei; der Token ist außerdem abgelaufen, für die Ablehnung darf der Server ihn nicht erneuern
+async function tokenAusgabeDefekt() {
+  const before = oauthRequests;
+  const r = await widgetToken();
+  check('T40 K6 Defekte Datei: aus, keine Zeile in der Startanzeige', isDisabled(r) && !logs.some(l => l.startsWith('Token-Ausgabe an Widgets')), r.body);
+  check('T41 Abgelaufener Token wird für die Ablehnung nicht erneuert', oauthRequests === before, `${before} -> ${oauthRequests}`);
 }
 
 async function effekte() {
@@ -1378,6 +1479,11 @@ async function ohneTokens() {
   r = await request('/status');
   const s = JSON.parse(r.body);
   check('C2 Ohne Login: /status wie bisher', s.authenticated === false && !!s.message && s.pid === process.pid && !('effect_mode' in s), r.body);
+  r = await widgetToken();
+  check('C3 Ohne Login, Token-Ausgabe aus: 403 token_disabled statt 401 (ADR 0029)', isDisabled(r), r.body);
+  await request(TOKEN_OUTPUT, { Origin: OWN[0], ...JSON_TYPE }, 'POST', '{"enabled":true}');
+  r = await widgetToken();
+  check('C4 Ohne Login, Token-Ausgabe an: 401 mit Hinweis wie bisher', r.status === 401 && /login/.test(JSON.parse(r.body).hint) && !('code' in JSON.parse(r.body)), r.body);
 }
 
 (async () => {
@@ -1406,6 +1512,9 @@ async function ohneTokens() {
   else if (scenario === 'abstimmung-start') await abstimmungStart();
   else if (scenario === 'unbehandelt') await unbehandelt();
   else if (scenario === 'uhr') await uhr();
+  else if (scenario === 'token-ausgabe') await tokenAusgabe();
+  else if (scenario === 'token-ausgabe-an') await tokenAusgabeAn();
+  else if (scenario === 'token-ausgabe-defekt') await tokenAusgabeDefekt();
   else await ablauf();
 
   console.log = realLog;
